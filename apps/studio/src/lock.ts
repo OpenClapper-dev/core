@@ -18,7 +18,7 @@ const LOOK_MS = 5_000;
 const SEND_MS = 150;
 const MAX_SEND = 1_000_000;
 /** What goes through the live room: the file's body and, for a file whose lists are references, the references. */
-export interface LiveDoc { body: Record<string, unknown>; refs?: { kind: string; to: string; data?: Record<string, unknown> | null }[] }
+export interface LiveDoc { body: Record<string, unknown>; /** Its editor does not see all of it and sent it without the rest (#748): what is shown of that here stays. */ partial?: boolean; refs?: { kind: string; to: string; data?: Record<string, unknown> | null }[] }
 
 export interface EditLock {
   /** This window's token for the lock. */
@@ -129,11 +129,11 @@ export function useEditLock(file: FileRec, nameOf: (userId: string) => string, o
       ws = s; sock.current = s;
       s.onopen = () => { setLive(true); if (!held.current) void reread(false).catch(() => {}); };
       s.onmessage = (e) => {
-        let m: { type?: string; body?: Record<string, unknown>; refs?: LiveDoc["refs"]; by?: string | null; until?: string; holder?: string; draft?: Draft | null };
+        let m: { type?: string; body?: Record<string, unknown>; partial?: boolean; refs?: LiveDoc["refs"]; by?: string | null; until?: string; holder?: string; draft?: Draft | null };
         try { m = JSON.parse(String(e.data)) as typeof m; } catch { return; }
         // Another window of this person took the lock over: this one watches from now on.
         if (held.current) { if (m.type === "editor" && m.holder && m.holder !== holder) { held.current = false; setEditing(false); setBy(m.by ?? null); setUntil(m.until ?? null); } return; }
-        if (m.type === "doc" && m.body) { if (realtime.current) { remote.current?.({ body: m.body, refs: m.refs }); drawing.current?.(null); } }
+        if (m.type === "doc" && m.body) { if (realtime.current) { remote.current?.({ body: m.body, refs: m.refs, partial: m.partial }); drawing.current?.(null); } }
         else if (m.type === "draft") { if (realtime.current) drawing.current?.(m.draft ?? null); }
         else if (m.type === "saved") void reread(false).catch(() => {});
         // Let go or run out: free to edit now, and the last save is read.

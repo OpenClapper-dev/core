@@ -89,7 +89,7 @@ function Editing({ f, files, bin, projectId, active, close }: { f: FileRec; file
   const [remote, setRemote] = useState<Draft | null>(null), [saved, setSaved] = useState<SavedState>("saved");
   const page = useRef<Document | null>(null), waits = useRef<{ save?: ReturnType<typeof setTimeout>; picture?: ReturnType<typeof setTimeout> }>({}), under = useRef<Promise<unknown>>(Promise.resolve());
   const lock = useEditLock(f, nameOf, (x) => { history.clear(); show(bodyOf(x)); setRemote(null); }, () => flush(),
-    { realtime: liveNow === "realtime", onRemote: (d) => show(bodyOf({ type: f.type, body: d.body })), onDraft: setRemote });
+    { realtime: liveNow === "realtime", onRemote: (d) => show(bodyOf({ type: f.type, body: d.partial && isInstance(d.body) === isInstance(latest.current) ? { ...d.body, ...(latest.current.ext ? { ext: latest.current.ext } : {}) } : d.body })), onDraft: setRemote });
   const failed = (e: unknown) => { if (e instanceof api.ApiError && e.status === 423) lock.lost(); else toastError(e); };
   const inTurn = (fn: () => Promise<void>) => (under.current = (api.goingAway() ? Promise.resolve() : under.current).then(fn));
   const save = () => {

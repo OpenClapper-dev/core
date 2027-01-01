@@ -2,7 +2,7 @@
 // first moment that shows something, drawn as the player shows it. Uploaded after a save, with a thumbnail, so a card, a
 // row, a board and the phone have it without building a stage.
 import { toEdit } from "@openclapper/draw";
-import { coverTime, markingOf, pictureIn, shapeAt, stageAt, stageTheme, type TracksBody } from "@openclapper/model";
+import { coverTime, pictureIn, shapeAt, stageAt, stageTheme, type TracksBody } from "@openclapper/model";
 import { drawObject, load, paint, paintOnPhoto, wordsReady } from "../drawn";
 import { drawComposition } from "../composition/render";
 import { playedAt, shownBy, spotOf, type World } from "./shown";
@@ -23,7 +23,7 @@ async function drawStage(page: Document, body: TracksBody, t: number, world: Wor
       g.save();
       g.globalAlpha = at.opacity;
       g.translate(box.x + box.w / 2, box.y + box.h / 2); g.rotate((b.rot * Math.PI) / 180);
-      await drawComposition(g, page, s.drawing, { x: -box.w / 2, y: -box.h / 2, w: box.w, h: box.h }, { dark, how: markingOf({ ...c, ...at }) });
+      await drawComposition(g, page, s.drawing, { x: -box.w / 2, y: -box.h / 2, w: box.w, h: box.h }, { dark });
       g.restore();
       continue;
     }

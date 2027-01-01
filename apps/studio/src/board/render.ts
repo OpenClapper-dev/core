@@ -8,7 +8,7 @@ import { AREA, BOARD_UNIT, pictureIn, type BoardBody } from "@openclapper/model"
 import { drawComposition } from "../composition/render";
 import { drawObject, lineImage, load, paint, paintOnPhoto, shownOf, wordsReady } from "../drawn";
 import type { AreaLook } from "./area";
-import { boardMarking, layoutOf, needsLarge, type Placed } from "./placed";
+import { layoutOf, needsLarge, type Placed } from "./placed";
 
 const PLANE = { w: BOARD_UNIT, h: BOARD_UNIT };
 /** Room around what lies on the board, as a share of its longer side, and at least so many px. */
@@ -41,7 +41,7 @@ async function drawFile(g: CanvasRenderingContext2D, page: Document, o: Obj, p: 
   g.fillText(cut(g, p.label, b.x + b.w - e - l.letters * 0.5 - x1), x1, mid);
   if (!p.drawing) { g.beginPath(); g.rect(pic.x, pic.y, pic.w, pic.h); g.clip(); }
   g.fillStyle = p.clear ? token(page, "--surface") : token(page, "--photo-bg") || "#111"; g.fillRect(pic.x, pic.y, pic.w, pic.h);
-  if (p.drawing !== undefined) { await drawComposition(g, page, p.drawing, pic, { how: boardMarking(o, p, l) }); return; }
+  if (p.drawing !== undefined) { await drawComposition(g, page, p.drawing, pic); return; }
   const src = srcOf(o, p, scale), img = src ? await load(src) : null;
   if (img) { const at = p.crop ? pictureIn(p.crop) : { x: 0, y: 0, w: 1, h: 1 }; g.drawImage(img, pic.x + at.x * pic.w, pic.y + at.y * pic.h, at.w * pic.w, at.h * pic.h); }
   else {

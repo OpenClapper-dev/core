@@ -329,3 +329,9 @@ body.wm-gesture { user-select: none; }
 /* A page that fills a wide settings window: from the top, and it scrolls. */
 .st-widepage { min-height: 0; overflow: auto; display: grid; align-content: start; gap: var(--space-6); padding-right: var(--space-4); }
 .st-member:first-of-type { border-top: 0; }
+
+/* Copy to a project: the file, the projects, where it goes and what goes along. */
+.st-copyto { display: grid; gap: var(--space-4); width: 440px; max-width: 100%; }
+.st-copyto__facts { display: grid; grid-template-columns: 80px 1fr; gap: var(--space-3); align-items: center; margin: 0; }
+.st-copyto__facts dt { color: var(--text-secondary); }
+.st-copyto__facts dd { margin: 0; }

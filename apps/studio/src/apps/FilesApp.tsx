@@ -14,6 +14,7 @@ import { useBar } from "../Frame";
 import { contextMenu, toast, toastError, type MenuEntry } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { keyFor } from "../shortcuts";
+import { copyOutEntry } from "../CopyToProject";
 import { count } from "../count";
 import { dropStuck, imageUrl, retryUploads, useUploads } from "../media";
 import { download } from "../pages";
@@ -234,6 +235,7 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
       !many && f.type === "collection" && { id: "ungroup", label: "Ungroup", icon: "collection", run: () => void ungroup(root, all, f) },
       ...collectionEntries(list),
       { separator: true },
+      !many && copyOutEntry(f),
       { id: "move", label: "Move to…", icon: "folder", disabled: !free.length, title: why, run: () => ops.moveFilesTo(root, all, list, rootLabel) },
       { id: "top", label: "Move to the top level", icon: "arrow-up", disabled: free.every((x) => x.container === null), title: why, run: () => void ops.moveFiles(root, all, list, null) },
       desktop && { id: "desk", label: "Move to the desktop", icon: "desktop", disabled: free.every((x) => x.container === desktop.id), title: why, run: () => void ops.moveFiles(root, all, list, desktop.id) },
@@ -376,6 +378,7 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
       ] }, "-",
       { id: "file-rename", label: "Rename", icon: "edit", kbd: key("rename"), disabled: !one || !!one.fixed, title: why, run: () => { if (one) b.naming.rename(one); } },
       { id: "duplicate", label: "Duplicate", icon: "copy", disabled: !one || !!one.fixed, title: why, run: () => { if (one) void ops.duplicateFile(one); } },
+      ...(home ? [copyOutEntry(one) || { id: "copy-to", label: "Copy to a project…", icon: "reel" as const, disabled: true, run: () => {} }] : []),
       { id: "move", label: "Move", disabled: !free.length, items: [
         { id: "move-to", label: "Move to…", icon: "folder", run: () => ops.moveFilesTo(root, all, chosen, rootLabel) },
         { id: "move-top", label: "To the top level", icon: "arrow-up", disabled: chosen.every((x) => x.container === null), run: () => void ops.moveFiles(root, all, chosen, null) },

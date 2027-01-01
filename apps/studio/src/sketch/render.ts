@@ -1,7 +1,7 @@
 // The render of a sketch (docs/features/sketch.md): the whole surface flattened (the base photo with its look,
 // every visible object), drawn on a 2D canvas with the editor's geometry and uploaded with each save, with
 // a thumbnail. Comments are never part of it, nor is a transparent paper: its PNG keeps its alpha.
-import { MARK_ON_PAPER, type SketchBody } from "@openclapper/model";
+import type { SketchBody } from "@openclapper/model";
 import { lookFilter, toEdit } from "@openclapper/draw";
 import { fitted, readerIn, type Files } from "../composition/read";
 import { drawPlaced } from "../composition/render";
@@ -29,6 +29,6 @@ export async function renderSketch(inp: RenderInput, longEdge: number): Promise<
   const objs = fitted(body.objects, files, aspect).map(toEdit), clear = body.surface.kind === "blank" && body.surface.color === null;
   await wordsReady(page, objs);
   // Stroke widths are in thousandths of the surface's width, as in the editor.
-  for (const o of shownOf(objs)) await drawObject(g, page, o, { W, H, unit: W / 1000, clear, own: (x) => drawPlaced(g, page, x, readerIn(files).of(x.file), { w: W, h: H }, MARK_ON_PAPER, { clear }) });
+  for (const o of shownOf(objs)) await drawObject(g, page, o, { W, H, unit: W / 1000, clear, own: (x) => drawPlaced(g, page, x, readerIn(files).of(x.file), { w: W, h: H }, { clear }) });
   return new Promise((resolve, reject) => cv.toBlob((b) => (b ? resolve(b) : reject(new Error("the render could not be made"))), body.surface.kind === "photo" ? "image/jpeg" : "image/png", 0.9));
 }
