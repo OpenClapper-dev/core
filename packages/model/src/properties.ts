@@ -7,14 +7,16 @@
  * project starts with.
  */
 
+import { isEmail, isPhone, MAX_EMAIL, MAX_PHONE } from "./contact.ts";
 import { isDate } from "./dates.ts";
 import { patternError, type Pattern } from "./pattern.ts";
 import { systemError } from "./breakdown.ts";
+import { PERIODS_MEAN, periodsError, type Period, type PeriodsMean } from "./periods.ts";
 
-export const FIELD_TYPES = ["text", "long", "number", "yesno", "choice", "multi", "date", "reference", "position", "light", "composed"] as const;
+export const FIELD_TYPES = ["text", "long", "number", "yesno", "choice", "multi", "date", "periods", "phone", "email", "reference", "position", "light", "composed"] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 export const FIELD_LABELS: Record<FieldType, string> = {
-  text: "Text", long: "Long text", number: "Number", yesno: "Yes / no", choice: "Single choice", multi: "Multiple choice", date: "Date", reference: "Reference", position: "Position",
+  text: "Text", long: "Long text", number: "Number", yesno: "Yes / no", choice: "Single choice", multi: "Multiple choice", date: "Date", periods: "Periods", phone: "Phone", email: "E-mail", reference: "Reference", position: "Position",
   light: "Light", composed: "Composed",
 };
 
@@ -56,6 +58,9 @@ export interface PropertyDef {
   many?: boolean;
   /** For a number: a unit shown after it. */
   unit?: string;
+  /** For periods: what they mean (absent: "out", not available), and whether they can have times (absent: yes). */
+  means?: PeriodsMean;
+  times?: boolean;
   /** For a composed property: what it is made from (pattern.ts). Its value is calculated when read (values.ts), never stored. */
   pattern?: Pattern;
   /** For a composed property: two files with the same value are marked, nothing is refused. */
@@ -64,13 +69,15 @@ export interface PropertyDef {
   section?: string;
   /** A property the app itself brings (breakdown.ts), by its key; what the app relies on in it is fixed, and it is not deleted. */
   system?: string;
+  /** The starter it was made from (`STARTERS`, people.ts), by its key: how a view finds it again under another name. It binds nothing: the property is edited and deleted like any other. */
+  starter?: string;
   attached: Attachment[];
   /** Place in the catalogue. */
   order: number;
 }
 
 /** A value as stored, per field type. Absent or null: no value (the row is removed). */
-export type PropertyValue = string | number | boolean | string[] | { lat: number; lng: number };
+export type PropertyValue = string | number | boolean | string[] | { lat: number; lng: number } | Period[];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -81,6 +88,7 @@ export const MAX_TEXT = 500;
 export const MAX_LONG = 20_000;
 export const MAX_REFERENCES = 200;
 export const MAX_SHORT = 12;
+const STARTER_KEY = /^[a-z][a-z.]{0,39}$/;
 const TYPE_ID = /^[a-z][a-z0-9-]{0,39}$/;
 
 const colourOk = (c: unknown) => (typeof c === "number" && Number.isInteger(c) && c >= 0 && c <= 8) || (typeof c === "string" && HEX.test(c));
@@ -88,7 +96,7 @@ export const isChoice = (f: FieldType) => f === "choice" || f === "multi";
 
 /** Null when the definition is valid, else what is wrong. */
 export function definitionError(body: Record<string, unknown>): string | null {
-  for (const k of Object.keys(body)) if (!["field", "options", "dependsOn", "targets", "many", "unit", "pattern", "unique", "section", "system", "attached", "order"].includes(k)) return `a property has no "${k}"`;
+  for (const k of Object.keys(body)) if (!["field", "options", "dependsOn", "targets", "many", "unit", "means", "times", "pattern", "unique", "section", "system", "starter", "attached", "order"].includes(k)) return `a property has no "${k}"`;
   const f = body.field;
   if (!(FIELD_TYPES as readonly unknown[]).includes(f)) return `field must be one of: ${FIELD_TYPES.join(", ")}`;
   const field = f as FieldType;
@@ -124,6 +132,9 @@ export function definitionError(body: Record<string, unknown>): string | null {
     if (body.many !== undefined && typeof body.many !== "boolean") return "many is yes or no";
   } else if (body.targets !== undefined || body.many !== undefined) return "only a reference has targets";
   if (body.unit !== undefined && (field !== "number" || typeof body.unit !== "string" || body.unit.length > 12)) return "only a number has a unit, of at most 12 characters";
+  if (body.means !== undefined && (field !== "periods" || typeof body.means !== "string" || !Object.hasOwn(PERIODS_MEAN, body.means))) return `only periods mean something: ${Object.keys(PERIODS_MEAN).join(" or ")}`;
+  if (body.times !== undefined && (field !== "periods" || typeof body.times !== "boolean")) return "only periods have times or not";
+  if (body.starter !== undefined && (typeof body.starter !== "string" || !STARTER_KEY.test(body.starter))) return "starter is the key of a property a view offers";
   if (body.system !== undefined) { const e = systemError(body); if (e) return e; }
   if (field === "composed") return body.unique !== undefined && typeof body.unique !== "boolean" ? "unique is yes or no" : patternError(body.pattern);
   return body.pattern !== undefined || body.unique !== undefined ? "only a composed property has a pattern" : null;
@@ -137,6 +148,9 @@ export function valueError(def: PropertyDef, v: unknown, parent?: unknown): stri
     case "number": return typeof v === "number" && Number.isFinite(v) ? null : "a number";
     case "yesno": return typeof v === "boolean" ? null : "yes or no";
     case "date": return isDate(v) ? null : "a date as YYYY-MM-DD";
+    case "periods": return periodsError(v, def.times !== false);
+    case "phone": return isPhone(v) ? null : `a phone number of digits, at most ${MAX_PHONE} characters`;
+    case "email": return isEmail(v) ? null : `an e-mail address, at most ${MAX_EMAIL} characters`;
     case "light": return isLight(v) ? null : `one of: ${LIGHTS.join(", ")}`;
     case "composed": return "made from its pattern, not set";
     case "position": return isObj(v) && Object.keys(v).length === 2 && typeof v.lat === "number" && typeof v.lng === "number" && Math.abs(v.lat) <= 90 && Math.abs(v.lng) <= 180 ? null : "a position: latitude and longitude";
@@ -206,7 +220,11 @@ export const optionId = (label: string, taken: Iterable<string> = []): string =>
 };
 
 /** A property a view can add with one click. */
-export interface Starter { name: string; def: Omit<PropertyDef, "order"> }
+export interface Starter {
+  name: string; def: Omit<PropertyDef, "order">;
+  /** A choice whose options depend on another starter's: its key, and the map as in `dependsOn`. */
+  dependsOn?: { starter: string; map: Record<string, string[]> };
+}
 
 /**
  * A new project starts without properties (07-organisation.md, changed by #426): a view that needs one

@@ -1,9 +1,10 @@
 import {
   BIN_RETENTION_DAYS, canBeInternal, defaultFolders, defaultKeyOf, checkFile, containerTypes, copyName, copyStem, matchesSearch, FIXED_FOLDERS, fileType, SETTINGS_PAGE_NAMES, SETTINGS_PAGES, type SettingsPage, fileTypes, isCompositionType, MAX_BULK, MAX_CONTAINER_DEPTH,
-  insideError, nameError, placementError, siblingNames, type Body, type FileType, type PresetBody, type PropertyDef, type Ref, type RootKind, type Shut, keepGuarded, keepShut, withoutShut, isInstance } from "@openclapper/model";
+  insideError, nameError, placementError, siblingNames, type Body, type FileType, type PresetBody, type PropertyDef, type Ref, type RootKind, type Shut, accountOf, keepGuarded, keepShut, withoutShut, isInstance } from "@openclapper/model";
 import { keptOwn, writeEntryRefs } from "./entries.ts";
 import { hidden, hiddenId, notForThisAccount, shutFolders } from "./gate.ts";
 import { tellRoom } from "./live.ts";
+import { assertAccount } from "./members.ts";
 import { assertUuid, HttpError, json, readObject, type Router } from "@openclapper/service-kit";
 import type { Ctx, Env } from "./index.ts";
 import { assertNotLocked, assertPresetChange, assertPresetsFree, copyFrames, copyRenders, removeRenders, renderKeys } from "./sketches.ts";
@@ -609,6 +610,8 @@ export function registerFileRoutes(r: Router<Ctx>) {
 
     if (t.type === "property" && save && (!stored || b.body !== undefined) && root.projectId) await assertComposed(env, root.projectId, { id: fid, name }, save.body as unknown as PropertyDef, stored ? (parseBody(stored) as unknown as PropertyDef) : null);
     if (t.type === "property" && save && (save.body.system ?? null) !== ((stored ? parseBody(stored).system : null) ?? null)) throw new HttpError(400, "a property the app brings is made by the server and stays one");
+    const account = save && accountOf({ type: t.type, body: save.body });
+    if (account && root.projectId && account !== (stored ? accountOf({ type: t.type, body: parseBody(stored) }) : null)) await assertAccount(ctx, root.projectId, account);
     if (t.type === "naming" && save && root.projectId) await assertShownAs(env, root.projectId, save.body, stored ? parseBody(stored) : null);
 
     // A changed definition takes the values it has along, in the same batch; one that would lose something stops the save.

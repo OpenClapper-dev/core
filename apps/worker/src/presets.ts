@@ -12,14 +12,14 @@ interface Framed { kind: string; preset?: string | null; focal?: number }
 /** Lenses with one more focal length: a prime, or a zoom that reaches it. */
 const withFocal = (l: Lenses, f: number): Lenses => (offers(l, f) ? l : l.kind === "primes" ? { ...l, primes: [...l.primes, f] } : { ...l, from: Math.min(l.from, f), to: Math.max(l.to, f) });
 
-/** What the frames need in the project: statements for their own batch, the presets those change, and each frame as the project has it. */
-export async function ownPresets(ctx: Ctx, projectId: string | null, frames: readonly Framed[], at: string): Promise<{ stmts: D1PreparedStatement[]; changed: string[]; of: <F extends Framed>(f: F) => F }> {
+/** What the frames need in the project: statements for their own batch, the presets those change, and each frame as the project has it. `from`: the project their presets are another one's of, where a photo is copied from it (copyto.ts); null: the caller's home. */
+export async function ownPresets(ctx: Ctx, projectId: string | null, frames: readonly Framed[], at: string, from: { projectId: string } | null = null): Promise<{ stmts: D1PreparedStatement[]; changed: string[]; of: <F extends Framed>(f: F) => F }> {
   const { env, tenant } = ctx, to = new Map<string, string>(), stmts: D1PreparedStatement[] = [], changed: string[] = [];
   const of = <F extends Framed>(f: F): F => { const id = f.kind === "preset" && f.preset ? to.get(f.preset.toLowerCase()) : undefined; return id ? { ...f, preset: id } : f; };
   const named = projectId ? [...new Set(frames.flatMap((f) => (f.kind === "preset" && f.preset ? [f.preset.toLowerCase()] : [])))] : [];
   if (!named.length) return { stmts, changed, of };
-  const { results } = await env.DB.prepare("SELECT id, name, body FROM files WHERE id IN (SELECT value FROM json_each(?1)) AND home_of = ?2 AND type = 'preset' AND deleted_at IS NULL")
-    .bind(JSON.stringify(named), tenant.userId).all<{ id: string; name: string; body: string }>();
+  const { results } = await env.DB.prepare(`SELECT id, name, body FROM files WHERE id IN (SELECT value FROM json_each(?1)) AND ${from ? "project_id" : "home_of"} = ?2 AND type = 'preset' AND deleted_at IS NULL`)
+    .bind(JSON.stringify(named), from?.projectId ?? tenant.userId).all<{ id: string; name: string; body: string }>();
   for (const own of results) {
     const id = await idFrom(`openclapper:preset:${projectId}:${own.id}`);
     const there = await env.DB.prepare("SELECT project_id, type, body, deleted_at FROM files WHERE id = ?1").bind(id).first<{ project_id: string | null; type: string; body: string; deleted_at: string | null }>();

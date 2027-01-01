@@ -5,7 +5,7 @@ import "./types.ts";
 
 test("one folder per type one makes, in the launcher's order, Breakdown's inside Breakdown", () => {
   const all = defaultFolders(), top = all.filter((d) => !d.in);
-  assert.deepEqual(top.map((d) => d.name), ["Photos", "Shots", "Sets", "Locations", "Sketches", "Compositions", "Templates", "Boards", "Shot lists", "Timelines", "Scripts", "Breakdown"]);
+  assert.deepEqual(top.map((d) => d.name), ["Photos", "Shots", "Sets", "Locations", "Team", "Sketches", "Compositions", "Templates", "Boards", "Shot lists", "Timelines", "Scripts", "Breakdown"]);
   assert.deepEqual(all.filter((d) => d.in).map((d) => [d.in, d.name]).slice(0, 3), [["breakdown", "Scenes"], ["breakdown", "Characters"], ["breakdown", "Extras"]]);
   for (const d of all) if (d.in) assert.ok(all.findIndex((x) => x.key === d.in) < all.indexOf(d), "what holds another is made first");
   assert.ok(fixedRank("photo") < fixedRank("shot") && fixedRank("script") < fixedRank("desktop") && fixedRank("desktop") < fixedRank("settings"));

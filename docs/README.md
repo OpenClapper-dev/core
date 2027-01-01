@@ -44,6 +44,7 @@ Reference documentation for the whole app. Start with [architecture](architectur
 | [features/media.md](features/media.md) | Photos and collections: the three stored images, facts and angle of view, import in the Studio, the Media and Photo apps |
 | [features/schedule.md](features/schedule.md) | Shooting days, daylight phases, forecast, shootable windows |
 | [features/shot-list.md](features/shot-list.md) | The shot list, one shooting day's shots in order, each left, done or skipped, with the day's light, forecast and plan; the Studio's window, the phone's and tablet's tab, marks offline |
+| [features/team.md](features/team.md) | The people of a project: crew, cast and extras as files, the starter properties and the job list, who plays whom and who is needed |
 | [features/timeline.md](features/timeline.md) | Progressions and timelines: the stage, tracks, clips and keyframes, their one editor, chapters, placeholders, the master timeline (#611) |
 | [features/offline.md](features/offline.md) | The phone and the tablet without a connection: whether the server is there, making a project available offline, the outbox every change of a file goes through, what happens when both sides changed something |
 | [features/phone-app.md](features/phone-app.md) | Phone shell: 5 tabs, gates, pushed screens, header and sync state, Settings hub, shared components |

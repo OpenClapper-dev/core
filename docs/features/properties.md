@@ -10,10 +10,12 @@ A definition is a file of the type `property` in the project's **Settings** fold
 
 | Part | Meaning |
 | --- | --- |
-| `field` | `text` (one line, 500 characters), `long` (20 000), `number` (with an optional `unit`), `yesno`, `choice`, `multi`, `date` (YYYY-MM-DD), `reference` (files), `position` (latitude and longitude), `light` (the light a file needs, see below), `composed` (made from other properties, see below) |
+| `field` | `text` (one line, 500 characters), `long` (20 000), `number` (with an optional `unit`), `yesno`, `choice`, `multi`, `date` (YYYY-MM-DD), `periods`, `phone`, `email` ([see below](#phone-e-mail-and-periods)), `reference` (files), `position` (latitude and longitude), `light` (the light a file needs, see below), `composed` (made from other properties, see below) |
 | `pattern`, `unique` | For a composed property: what it is made from, and whether its values should differ |
 | `options` | For a choice: `{ id, label, color, short? }` each; `short` is its abbreviation (12 characters), the short form in composed properties. Values store the id, so renaming an option keeps its values. Colour 0 (none), 1–8 (the categorical colours) or #rrggbb |
-| `dependsOn` | For a choice: `{ property, map }`, the options it offers per option of another single choice (line → station). Changing the parent clears a value that no longer fits |
+| `dependsOn` | For a choice: `{ property, map }`, the options it offers per option of another single choice (line → station). Changing the parent clears a value that no longer fits, and what depended on that one, to the end of the chain |
+| `means`, `times` | For periods: what they mean (`out` Not available, the default; `in` Available), and whether they can have times (yes unless `false`) |
+| `starter` | The key of the starter it was made from, kept through a rename, so a view finds it again ([team](team.md#the-starter-properties)); it binds nothing |
 | `targets`, `many` | For a reference: the file types it may point at (empty: any) and whether it holds several |
 | `section` | A heading that groups properties in lists; visual only |
 | `attached` | `[{ type, hidden? }]`: the file types that carry it; hidden keeps the values |
@@ -47,7 +49,14 @@ Properties are stored by id, so a rename breaks nothing. A property that would b
 
 **Deleting** a definition bins it with its values; restoring brings both back; purging removes them and the references they kept.
 
-**A new project starts without properties** (#426; project templates come later). A view that needs one offers to add it with one click, made as "New property" makes one (`STARTERS` in `packages/model/src/properties.ts`): the map a Position on locations, a set's "Shots that play here" a Set on shots (a reference to one set), a location's "Sets filmed here" Locations on sets (a reference to any number). They are ordinary definitions: change, hide or delete them.
+**A new project starts without properties** (#426; project templates come later). A view that needs one offers to add it with one click, made as "New property" makes one (`STARTERS` in `packages/model/src/properties.ts`): the map a Position on locations, a set's "Shots that play here" a Set on shots (a reference to one set), a location's "Sets filmed here" Locations on sets (a reference to any number). They are ordinary definitions: change, hide or delete them. Those for people, extras and a location's "Not available" are in [team](team.md#the-starter-properties).
+
+### Phone, e-mail and periods
+
+- **Phone** (`contact.ts`): kept as it was written, at most 40 characters: digits with what people put between them, a plus only in front. Only its link is brought into one form (`telLink`); the "(0)" behind a country's code is not dialled.
+- **E-mail**: one address of at most 254 characters. Whether mail arrives there is not checked.
+- **Periods** (`periods.ts`): a list of `{ from, to, start?, end?, note? }`, at most 200. `from` and `to` are days, both included; `start` is a time on the first day, `end` one on the last, if the property has times. They keep the order they were entered in and are read the earliest first; a list shows how many there are, sorts by the first day and filters by empty or set. **Nothing plans with them** ([team](team.md#the-starter-properties)).
+- **Changing the field type** converts a text that is a number or an address, either of them to text, and a date to a period of one day. Periods that lose their times ask first, with the rule "Keep the days, without the times".
 
 ## Changing a definition
 

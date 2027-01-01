@@ -40,6 +40,15 @@ async function managed(ctx: Ctx, id: string): Promise<ProjectRef> {
   return p;
 }
 
+/**
+ * Refuses to link a person to an account (#743) that does not reach the project, or that the caller may not know of here:
+ * both answer the same. The link grants nothing, so one that is there stays when the account loses its access.
+ */
+export async function assertAccount(ctx: Ctx, projectId: string, userId: string): Promise<void> {
+  const p = await assertProject(ctx, projectId, "editor"), r = await rowOf(ctx, p, userId);
+  if (!r || !known(ctx, p, r) || !roleIn(standing(r))) throw new HttpError(400, "account: nobody of this project");
+}
+
 export function registerMemberRoutes(r: Router<Ctx>) {
   /**
    * Who reaches the project: { members: [{ user_id, email, name, role, workspace_role, project_role }], can_manage }.

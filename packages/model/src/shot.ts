@@ -11,7 +11,7 @@ export const MAX_CONTENT = 1000;
 export type ShotBody = Record<string, never>;
 export const emptyShot = (): ShotBody => ({});
 
-/** Null when the body and the references of a shot, a set or a location are valid: a content list, nothing else. */
+/** Null when the body and the references of a shot, a set, a location or a person are valid: a content list, nothing else. */
 export function placeError(what: string, b: Record<string, unknown>, refs: readonly Ref[]): string | null {
   const extra = Object.keys(b);
   if (extra.length) return `a ${what} has no "${extra[0]}"`;

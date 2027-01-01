@@ -43,7 +43,7 @@ function Row({ name, def, value, parent, onOpen, onChange }: { id: string; name:
   const s = useStyles();
   const names = useNames(), files = useProjectFiles();
   switch (def.field) {
-    case "text": case "long": case "number": case "position":
+    case "text": case "long": case "number": case "position": case "phone": case "email":
       return <TypedRow name={name} def={def} value={value} onChange={onChange} />;
     case "yesno":
       return (
@@ -96,7 +96,7 @@ function TypedRow({ name, def, value, onChange }: { name: string; def: PropertyD
     <Block style={{ paddingVertical: 8 }}>
       <Text style={s.label}>{name}{def.unit ? ` (${def.unit})` : ""}</Text>
       <TextInput value={text} onChangeText={setText} onEndEditing={commit} multiline={def.field === "long"} returnKeyType={def.field === "long" ? "default" : "done"}
-        keyboardType={def.field === "number" ? "decimal-pad" : "default"} placeholder={def.field === "position" ? "Latitude, longitude" : "Not set"} placeholderTextColor={c.textDim}
+        keyboardType={def.field === "number" ? "decimal-pad" : def.field === "phone" ? "phone-pad" : def.field === "email" ? "email-address" : "default"} autoCapitalize={def.field === "email" ? "none" : undefined} placeholder={def.field === "position" ? "Latitude, longitude" : "Not set"} placeholderTextColor={c.textDim}
         style={[s.input, def.field === "long" && { minHeight: 96, textAlignVertical: "top" }, !!wrong && { borderColor: c.danger }]} />
       {!!wrong && <Hint>{`Not saved: ${wrong}.`}</Hint>}
     </Block>

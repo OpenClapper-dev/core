@@ -7,6 +7,7 @@
 import { systemDef } from "./breakdown.ts";
 import { isDate, showDate } from "./dates.ts";
 import { fileType } from "./files.ts";
+import { inOrder, periodsCount, periodsText, type Period } from "./periods.ts";
 import { BY_NAME, FACT_LABELS, FACTS, partReads, partTexts, patternParts, type CounterPart, type DateFormat, type FactId, type PartFormat, type Pattern, type PatternPart } from "./pattern.ts";
 import { attachedTo, canLabel, isEmptyValue, isLight, LIGHT_LABELS, LIGHTS, MAX_TEXT, type FieldType, type Named, type PropertyDef, type ShownAs } from "./properties.ts";
 
@@ -44,6 +45,9 @@ export const CONTRACT: Record<FieldType, FieldContract> = {
     sort: (d, v) => options(d, v).map((o) => String(d.options!.indexOf(o)).padStart(3, "0")).sort().join(),
   },
   date: { text: (_, v) => (isDate(v) ? showDate(v) : String(v)), short: (_, v) => String(v), sort: (_, v) => String(v) },
+  periods: { text: (_, v) => periodsText(v as Period[]), short: (_, v) => periodsCount(v as Period[]), sort: (_, v) => inOrder(v as Period[])[0].from },
+  phone: written,
+  email: written,
   reference: same((_, v, labelOf) => list(v).map((id) => labelOf(id) ?? "Missing file").join(", ")),
   position: { text: (_, v) => latLng(v, 5), short: (_, v) => latLng(v, 3), sort: (_, v) => (v as { lat: number }).lat },
   light: { text: (_, v) => (isLight(v) ? LIGHT_LABELS[v] : ""), short: (_, v) => (v === "golden" ? "Golden" : isLight(v) ? LIGHT_LABELS[v] : ""), sort: (_, v) => LIGHTS.indexOf(v as (typeof LIGHTS)[number]) },
