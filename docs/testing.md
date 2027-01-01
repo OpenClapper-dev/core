@@ -46,6 +46,8 @@ A file type that a later build step brings can be stood in for in a test: `files
 - `list`: B's response never contains any of A's ids or marks.
 - `exempt`: not workspace-scoped; say why (the preview socket picks the room by the caller's own id).
 
+**Access per project** (#748) runs the same map: each way of having no access to a project of a workspace one knows (kept out, added to others only, let into another project, removed) is refused on every route that reaches a project, and each way of only looking gets reads and no changes. The rule itself is a table of every combination in `test/unit/tenancy.test.ts`; who may change it, and open sockets, in `test/routes/members.test.ts`.
+
 Account homes have a test of their own in the same file: another user's home file answers 404 on every route, and nothing crosses between a home and a project.
 
 References to another workspace's rows inside a body (a new file in A's project, B's file into A's folder, A's file in a bulk request next to B's, …) are a separate table in the same file: refused with 400/403/404 and nothing changed. New routes that take such references add a line there. The one reference that is accepted on purpose is a file's `refs`: it is kept as sent, shows as missing, and never counts as a use of the other workspace's file.

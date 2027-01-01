@@ -9,13 +9,13 @@ import { assertNotLocked, assertPresetChange, assertPresetsFree, copyFrames, cop
 import { copyPhotos, objectsOf, removeOrphans } from "./photos.ts";
 import { assertComposed, assertShownAs, changeDefinition, nextName, searchTexts, valuesOf } from "./properties.ts";
 import { systemStatements } from "./system.ts";
-import { assertAccess, assertProjectRef, assertRank, touch, type Access, type Role } from "./tenancy.ts";
+import { assertProject, assertProjectRef, assertRole, touch, type Access, type Role } from "./tenancy.ts";
 
 /**
  * Files (docs/rewrite/07-organisation.md, 10-conclusion.md): one set of routes for every type. A
  * file is one row with the same columns whatever it is, plus its body, which `@openclapper/model`
- * checks on every save. A file belongs to a project (access by workspace role) or to the caller's
- * account home (only theirs).
+ * checks on every save. A file belongs to a project (access by the caller's role there, tenancy.ts)
+ * or to the caller's account home (only theirs).
  *
  * The recycle bin: binning marks a file and takes along everything inside it and its internal
  * files (`deleted_with`); restoring brings them back together. References are left alone, so a
@@ -93,7 +93,7 @@ function checkAccess(a: Access, f: FileRow | null, min: Role): FileRow {
   if (!f) throw new HttpError(404, "file not found");
   if (f.home_of) {
     if (f.home_of !== a.tenant.userId) throw new HttpError(404, "file not found");
-  } else assertRank(a, f.ws, min, "file not found");
+  } else assertRole(a.tenant, f.ws ? { id: f.project_id!, workspace_id: f.ws } : null, min, "file not found");
   touch(a, f.project_id ?? `home:${f.home_of}`, min);
   return f;
 }
@@ -145,7 +145,7 @@ async function rootFrom(ctx: Ctx, projectId: unknown, home: unknown, min: Role, 
   if (wantsHome) { touch(ctx, `home:${ctx.tenant.userId}`, min); return { kind: "home", projectId: null, userId: ctx.tenant.userId }; }
   const pid = assertUuid(projectId, "project_id");
   if (inBody) await assertProjectRef(ctx, pid, min);
-  else await assertAccess(ctx, "project", pid, min);
+  else await assertProject(ctx, pid, min);
   return { kind: "project", projectId: pid, userId: null };
 }
 

@@ -98,6 +98,8 @@ export async function buildWorld(user: User): Promise<World> {
   await ok(api(t, "PUT", `/api/workspaces/${w.workspace}`, { name: `${mark} ws` }));
   await ok(api(t, "POST", `/api/workspaces/${w.workspace}/members`, { email: memberUser.email, role: "editor" }));
   await ok(api(t, "PUT", `/api/projects/${w.project}`, { name: `${mark} project`, workspace_id: w.workspace }));
+  // The member looks only in this project, so that there is something the project says about them (#748).
+  await ok(api(t, "POST", `/api/projects/${w.project}/members`, { email: memberUser.email, role: "viewer" }));
   const p = { project_id: w.project };
   await ok(api(t, "PUT", `/api/files/${w.folder}`, folderBody(p, `${mark} folder`)));
   await ok(api(t, "PUT", `/api/files/${w.shortcut}`, shortcutBody(w.project, `${mark} shortcut`, { container: w.folder })));

@@ -19,7 +19,7 @@ The owner talks to you in English.
 
 | Path | What |
 | --- | --- |
-| `apps/worker/src` | API routes (`files.ts`: one set for every file type; `projects.ts`, `workspaces.ts`; registered in `routes.ts`), `authn/` (sign-in, sessions, the provider seam), `tenancy.ts` (workspace access checks) |
+| `apps/worker/src` | API routes (`files.ts`: one set for every file type; `projects.ts`, `workspaces.ts`; registered in `routes.ts`), `authn/` (sign-in, sessions, the provider seam), `tenancy.ts` (who may do what in a workspace or a project, one rule) |
 | `apps/admin` | Admin plane: its own Worker (`src/index.ts`) and board (`ui/`, on `@openclapper/design`) behind its own Cloudflare Access app; user management across the installation |
 | `apps/worker/migrations` | D1 schema, numbered, additive; `0001_rewrite_baseline.sql` is the rebuild's baseline |
 | `packages/model` | The rebuild's shared model (`@openclapper/model`): file types, the rules for their bodies and references, placement; used by the Worker and the rebuilt clients |

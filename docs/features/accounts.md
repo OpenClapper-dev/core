@@ -22,11 +22,28 @@ Epic [#107](https://github.com/OpenClapper-dev/core/issues/107). OpenClapper has
   | Owner | also manage admins; cannot leave, and is never removed or re-roled here |
 
   Anyone can leave a workspace they do not own.
+- **New members reach every project** (a switch of the workspace, on): off, who is added from then on reaches only the projects they are added to. Who is a member already keeps what they have.
 - **What belongs where:**
   - Projects and rigs belong to a workspace. Everything inside a project follows its project.
   - Devices and viewfinder layouts belong to a user. A phone is a person's; a phone signed in to another account takes its device row over.
   - Shots, timelines and days never move to a project of another workspace.
-- **Lists** (projects, shots, locations, …) cover all of the caller's workspaces, so the phone and the Studio need no workspace picker. A row of a workspace you are not in answers like a missing one (404). The rules are in [api](../api.md#sign-in-authn-epic-107).
+- **Lists** (projects, shots, locations, …) cover everything the caller reaches, so the phone and the Studio need no workspace picker. What you do not reach answers like a missing one (404). The rules are in [api](../api.md#sign-in-authn-epic-107).
+
+## Access per project
+
+A role in the workspace holds in every project of it, unless the project says otherwise (#748; `apps/worker/src/tenancy.ts` `roleIn`, `members.ts`):
+
+| Someone who is | Reaches | As |
+| --- | --- | --- |
+| Owner or admin of the workspace | Every project of it | That; a project does not narrow them, they manage its members |
+| Editor or viewer of the workspace | Every project of it, unless it says "No access to this project"; with "New members reach every project" off when they came, only those they are added to | Their role there, or the one the project gives them, lower or higher |
+| Added to one project | That project, and nothing else of the workspace | Viewer, editor or admin of it |
+| Anybody else | Nothing: the project answers as if it did not exist | |
+
+- **A project has no owner of its own.** Its admins manage its editors and viewers; its admins are made by an admin or the owner of the workspace.
+- **Removing** someone from the workspace takes them out of all its projects, also where one had given them a role. Nobody lifts a narrowing themselves; who was added to a single project can leave it.
+- **At once, also in open windows:** the next request goes by it, and the [live rooms](sketch.md) close the sockets of whoever lost access. Access taken away past the app's own routes (a blocked account) is noticed by a room within ten seconds, before it sends anything more.
+- **What stays:** images a browser or a phone had loaded before may still lie in its own cache.
 
 ## Studio
 
