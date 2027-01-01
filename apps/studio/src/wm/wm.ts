@@ -61,6 +61,8 @@ export interface Win {
   bounds: Rect;
   min: Size;
   z: number;
+  /** The z it was opened with: of two windows the later one has the larger. */
+  opened?: number;
   mode: WinMode;
   /** Which half, while mode is "snapped". */
   snap?: SnapHalf;
@@ -205,7 +207,7 @@ export function open(intent: OpenIntent): string {
   }
   const min = intent.minSize ?? MIN_DEFAULT;
   const bounds = clampBounds(intent.bounds ?? place(intent.size ?? SIZE_DEFAULT), min, front);
-  const win: Win = { id: crypto.randomUUID(), app: intent.app, desk: active, surface: front, resource: intent.resource ?? null, title: intent.title, bounds, min, z: ++zTop, mode: "normal", state: intent.state };
+  const win: Win = { id: crypto.randomUUID(), app: intent.app, desk: active, surface: front, resource: intent.resource ?? null, title: intent.title, bounds, min, z: ++zTop, opened: zTop, mode: "normal", state: intent.state };
   windows = [...windows, win];
   focused = win.id;
   notify();
@@ -260,7 +262,7 @@ export function openPanel(of: string, panel: { id: string; title: string }, size
   if (there) { focus(there.id); return there.id; }
   const surface = at?.surface ?? owner.surface;
   const spot = at ?? { x: owner.bounds.x + 48, y: owner.bounds.y + 64 };
-  const win: Win = { id: crypto.randomUUID(), app: owner.app, desk: owner.desk, surface, resource: null, title: `${panel.title} – ${owner.title}`, panel: { of, id: panel.id }, min: PANEL_MIN, mode: "normal", z: ++zTop, bounds: clampBounds({ x: spot.x, y: spot.y, ...size }, PANEL_MIN, surface) };
+  const win: Win = { id: crypto.randomUUID(), app: owner.app, desk: owner.desk, surface, resource: null, title: `${panel.title} – ${owner.title}`, panel: { of, id: panel.id }, min: PANEL_MIN, mode: "normal", z: ++zTop, opened: zTop, bounds: clampBounds({ x: spot.x, y: spot.y, ...size }, PANEL_MIN, surface) };
   windows = [...windows, win];
   if (surface === front || !isShown(surface)) focused = win.id; else { turnTo(surface); focused = win.id; }
   notify();
@@ -331,13 +333,12 @@ export function setResource(id: string, resource: ResourceRef | null): boolean {
   return true;
 }
 
-/** A window's button moved in the taskbar: the window goes before `before` in the order (the end when null). */
-export function reorder(id: string, before: string | null) {
-  const w = windows.find((x) => x.id === id);
-  if (!w || id === before) return;
-  const rest = windows.filter((x) => x.id !== id);
-  const at = before ? rest.findIndex((x) => x.id === before) : -1;
-  windows = at < 0 ? [...rest, w] : [...rest.slice(0, at), w, ...rest.slice(at)];
+/** The taskbar's buttons in another order: the windows of `ids` stand in it so, among themselves; the others keep their places. */
+export function reorder(ids: readonly string[]) {
+  const named = new Set(ids), mine = new Map(windows.map((w) => [w.id, w])), next = ids.flatMap((id) => mine.get(id) ?? []);
+  if (next.length !== named.size) return;
+  let i = 0;
+  windows = windows.map((w) => (named.has(w.id) ? next[i++] : w));
   notify();
 }
 

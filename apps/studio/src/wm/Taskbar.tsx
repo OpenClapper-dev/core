@@ -120,6 +120,16 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
     if (w) contextMenu(e, windowMenu(w, w.panel ? [] : [{ id: "pin", label: "Pin app to taskbar", icon: "pin", run: () => togglePin(projectId, prefs.pins, { app: w.app }) }, { separator: true }]));
   };
 
+  const onGroupMenu = (ids: string[], e: MouseEvent) => {
+    const wins = windows.filter((w) => ids.includes(w.id)), app = wins[0]?.app;
+    if (app) contextMenu(e, [
+      ...winEntries(wins), { separator: true },
+      { id: "pin", label: pinned(app) ? "Unpin from taskbar" : "Pin app to taskbar", icon: pinned(app) ? "pinned" : "pin", run: () => togglePin(projectId, prefs.pins, { app }) },
+      { separator: true },
+      { id: "close", label: `Close ${wins.length} windows`, icon: "close", danger: true, run: () => { for (const w of wins) void requestClose(w.id); } },
+    ]);
+  };
+
   // Files dragged here from Files or the desktop are pinned at that place.
   const drops = useDropTargets();
   const [pinAt, setPinAt] = useState<number | null>(null);
@@ -173,14 +183,14 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
         leading={<TaskbarButton icon="task-view" label={`${tip("Task view", "wm", "taskView")} · ${desks.find((d) => d.id === active)?.name ?? ""}`} active={overlay === "taskview"} count={desks.length > 1 ? desks.findIndex((d) => d.id === active) + 1 : undefined}
           onClick={() => openOverlay(overlay === "taskview" ? null : "taskview")} onContextMenu={deskMenu} />}
         onPinMove={(from, to) => setPins(projectId, prefs.pins, [...moved(appPins, from, to), ...filePins])} onFileMove={(from, to) => setPins(projectId, prefs.pins, [...appPins, ...moved(filePins, from, to)])}
-        onTaskMove={(from, to) => wm.reorder(running[from].id, moved(running, from, to)[to + 1]?.id ?? null)}
+        onTaskOrder={wm.reorder} onForward={wm.focus} onTaskClose={(id) => void requestClose(id)} onGroupMenu={onGroupMenu} holds={(d) => !!ops.FILES.in(d)}
         pinAt={pinAt} groupProps={pinTarget} onTask={onTask} onTaskMenu={onTaskMenu}
         pinned={appPins.map((p) => {
           const wins = winsOf(p);
           return { id: pinId(p), title: wins.length > 1 ? `${appDef(p.app)?.name} · ${wins.length} windows` : wins[0]?.title ?? appDef(p.app)?.name ?? "", icon: <AppIcon {...appSlate(p.app)} size={20} />, state: wins.some(isActive) ? "active" as const : wins.length ? "running" as const : undefined, count: wins.length };
         })}
         files={filePins.flatMap((p) => { const f = fileMap.get(p.file); return f ? [{ id: pinId(p), title: labelOf(f), icon: <AppIcon {...lookOf(f, fileMap).slate} size={20} /> }] : []; })}
-        tasks={running.map((w) => ({ id: w.id, title: w.title, icon: <WinIcon win={w} size={20} />, state: isActive(w) ? "active" as const : w.mode === "min" ? "minimized" as const : "running" as const }))}>
+        tasks={running.map((w) => ({ id: w.id, title: w.title, app: w.app, appName: appDef(w.app)?.name, used: w.z, opened: w.opened, marked: !!w.mark, icon: <WinIcon win={w} size={20} />, state: isActive(w) ? "active" as const : w.mode === "min" ? "minimized" as const : "running" as const }))}>
         {extra && <TaskbarButton icon="window" label={`${wm.surfaceName(surface)}: closing it sends its windows to the main window`} onClick={(e) => contextMenu(below(e), osWindowMenu().slice(1))}>{wm.surfaceName(surface)}</TaskbarButton>}
         {!extra && canOpen && waiting.length > 0 && <>
           <TaskbarButton icon="restore" className="st-reopen" label={`${waiting.map((s) => wm.surfaceName(s.id)).join(", ")} of this desktop: open again`} onClick={reopen}>Reopen {count(waiting.length, "OS window")}</TaskbarButton>

@@ -38,6 +38,15 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Ctrl + Alt + 1–9 | Go to desktop 1–9 |
 | Ctrl + Alt + Shift + 1–9 | Move the window to desktop 1–9 |
 
+## Taskbar, and the lists of windows that open from it
+
+| Keys | What |
+| --- | --- |
+| ↑ / ↓ | On “»” or an app's button: open the list (on a bar at the side ← →) · in the list: the window above or below |
+| A letter | In the list: the next window whose name starts with it (several typed quickly count together) |
+| ↵ | In the list: go to the window |
+| Del / Middle-click | In the list: close the window (the middle button also on a window's button) |
+
 ## Files
 
 | Keys | What |

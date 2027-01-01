@@ -40,7 +40,18 @@ export interface DropTarget {
   onDrop: (d: Dragged, e: PointerEvent, el: HTMLElement, mode: DropMode) => void;
 }
 
-const targets = new Map<string, DropTarget>();
+/**
+ * A place that takes nothing, and lets nothing around it take it either, but does something when the drag rests on it: a
+ * window's button in the taskbar brings its window forward, so the thing can be dropped in there.
+ */
+export interface HoldTarget {
+  /** What resting here does, for the label ("Hold to bring forward"), and doing it; what `run` answers is called when the drag is over. null: nothing, for this thing. */
+  hold: (d: Dragged, el: HTMLElement) => { says: string; run: () => (() => void) | void } | null;
+}
+/** How long a drag rests on a `HoldTarget` before it does its work. */
+export const HOLD_MS = 500;
+
+const targets = new Map<string, DropTarget | HoldTarget>();
 /** Who hears which target the pointer is over (its id, or null). */
 const watchers = new Set<(id: string | null) => void>();
 let hooks = 0;
@@ -59,33 +70,42 @@ export function useDropTargets() {
     watchers.add(hear);
     return () => { watchers.delete(hear); for (const id of targets.keys()) if (id.startsWith(own.current)) targets.delete(id); };
   }, []);
-  return { over, target: (key: string, t: DropTarget): { "data-drop": string; id?: undefined } => { const id = own.current + key; targets.set(id, t); return { "data-drop": id }; } };
+  return { over, target: (key: string, t: DropTarget | HoldTarget): { "data-drop": string; id?: undefined } => { const id = own.current + key; targets.set(id, t); return { "data-drop": id }; } };
 }
 
-/** The target under the pointer that takes the thing: the innermost first, then what lies around it. */
-function under(d: Dragged, { view, e }: Over): { id: string; t: DropTarget; el: HTMLElement; says: string } | null {
+interface Under { id: string; el: HTMLElement; says: string | null; t?: DropTarget; run?: () => (() => void) | void }
+/** The target under the pointer that takes the thing: the innermost first, then what lies around it, up to a place to rest on. */
+function under(d: Dragged, { view, e }: Over): Under | null {
   for (let el = view.document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-drop]"); el; el = el.parentElement?.closest<HTMLElement>("[data-drop]")) {
-    const id = el.dataset.drop!, t = targets.get(id), says = t?.takes(d, modeOf(e), e, el);
-    if (t && says) return { id, t, el, says };
+    const id = el.dataset.drop!, t = targets.get(id);
+    if (!t) continue;
+    if ("hold" in t) { const h = t.hold(d, el); return { id, el, says: h?.says ?? null, run: h?.run }; }
+    const says = t.takes(d, modeOf(e), e, el);
+    if (says) return { id, t, el, says };
   }
   return null;
 }
 
-/** The thing over the targets of the pages it may go to: tells them as the pointer moves, and the one under the release takes it. */
-function carry(from: Element, d: Dragged) {
-  const home = viewOf(from);
-  let at: ReturnType<typeof under> = null;
+/** The thing over the targets of the pages it may go to: tells them as the pointer moves, and the one under the release takes it. `changed`: resting did something, so what the label says may be another. */
+function carry(from: Element, d: Dragged, changed?: () => void) {
+  const home = viewOf(from), ends: (() => void)[] = [];
+  let at: Under | null = null, rest = 0, rested = false;
+  const over = () => { to(null, null); for (const end of ends.splice(0)) end(); };
   const to = (next: typeof at, e: PointerEvent | null) => {
-    if (at && at.id !== next?.id) at.t.onOver?.(d, null, at.el);
-    if (at?.id !== next?.id) for (const hear of watchers) hear(next?.id ?? null);
+    if (at?.id !== next?.id) {
+      at?.t?.onOver?.(d, null, at.el);
+      for (const hear of watchers) hear(next?.id ?? null);
+      home.clearTimeout(rest); rested = false;
+      if (next?.run) rest = home.setTimeout(() => { rested = true; const end = at?.run?.(); if (end) ends.push(end); changed?.(); }, HOLD_MS);
+    }
     at = next;
-    if (next && e) next.t.onOver?.(d, e, next.el);
+    if (next && e) next.t?.onOver?.(d, e, next.el);
   };
   return {
     /** What a drop there does; null: nothing takes it. */
-    move: (m: PointerEvent): string | null => { const over = across(home, m); to(under(d, over), over.e); return at?.says ?? null; },
-    drop: (u: PointerEvent) => { const over = across(home, u), hit = under(d, over); to(null, null); if (hit && over.view !== home) arrived(over.view); hit?.t.onDrop(d, over.e, hit.el, modeOf(over.e)); return !!hit; },
-    leave: () => to(null, null),
+    move: (m: PointerEvent): string | null => { const over = across(home, m); to(under(d, over), over.e); return rested ? null : at?.says ?? null; },
+    drop: (u: PointerEvent) => { const on = across(home, u), hit = under(d, on); over(); if (!hit?.t) return false; if (on.view !== home) arrived(on.view); hit.t.onDrop(d, on.e, hit.el, modeOf(on.e)); return true; },
+    leave: over,
   };
 }
 
@@ -110,7 +130,7 @@ export function dragThing(e: PointerEvent, what: () => Dragged | null, onEnd?: (
     start: () => {
       const d = thing = what();
       if (!d) return false;
-      ride = carry(el, d);
+      ride = carry(el, d, follow);
       card = doc.createElement("div");
       card.className = "oc-dragcard-at";
       layerOf(el).append(card);

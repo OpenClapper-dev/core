@@ -60,6 +60,22 @@ test("setResource re-targets a window unless another one shows that resource", (
   assert.equal(openApp("timeline", { resource: { type: "timeline", id: "t2" } }), list);
 });
 
+test("reorder puts the named windows in their new order and leaves the others where they stand", () => {
+  fresh();
+  const [a, b, c, d] = ["a", "b", "c", "d"].map((x) => openApp(x));
+  wm.reorder([d, a, c]);
+  assert.deepEqual(wm.getWindows().map((w) => w.id), [d, b, a, c]);
+  wm.reorder([a, "gone"]);
+  assert.deepEqual(wm.getWindows().map((w) => w.id), [d, b, a, c], "a window that closed meanwhile: as it was");
+});
+
+test("a window knows when it was opened, whatever is used later", () => {
+  fresh();
+  const a = openApp("a"), b = openApp("b");
+  wm.focus(a);
+  assert.ok(get(a).opened! < get(b).opened! && get(a).z > get(b).z);
+});
+
 test("toggleDesktop minimizes everything and brings it back; focusDesktop clears focus", () => {
   fresh();
   const a = openApp("x");

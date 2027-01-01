@@ -10,6 +10,9 @@ export const GLYPHS = {
   // A composition: shapes that make one piece; a template: the one piece its instances are made from.
   "composition": ["custom", "<path d=\"M10 14h-5a1 1 0 0 1 -1 -1v-8a1 1 0 0 1 1 -1h8a1 1 0 0 1 1 1v5\"/> <path d=\"M10 15a5 5 0 1 0 10 0a5 5 0 1 0 -10 0\"/>"],
   "template": ["custom", "<path d=\"M9 6l3 3l3 -3l-3 -3z\"/> <path d=\"M3 12l3 3l3 -3l-3 -3z\"/> <path d=\"M15 12l3 3l3 -3l-3 -3z\"/> <path d=\"M9 18l3 3l3 -3l-3 -3z\"/>"],
+  // The windows a taskbar has no room for: on along the bar, at the side on downwards (#735).
+  "more-along": ["chevrons-right", "<path d=\"M7 7l5 5l-5 5\"/> <path d=\"M13 7l5 5l-5 5\"/>"],
+  "more-down": ["chevrons-down", "<path d=\"M7 7l5 5l5 -5\"/> <path d=\"M7 13l5 5l5 -5\"/>"],
   // A timeline: clips on two tracks. A flow: two keyframes and the curve between them. A collection: photos one behind the other.
   "tracks": ["custom", "<path d=\"M4 5h9a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-9a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1z\"/><path d=\"M9 13h11a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-11a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1z\"/><path d=\"M15 13v6\"/>"],
   "keyframes": ["custom", "<path d=\"M5 15l2 2l-2 2l-2 -2z\"/><path d=\"M19 5l2 2l-2 2l-2 -2z\"/><path d=\"M7 17c5.5 0 4.5 -10 10 -10\"/>"],
