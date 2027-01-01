@@ -83,6 +83,8 @@ curl -H "Authorization: Bearer $T" localhost:8787/api/projects
 
 More accounts: `node scripts/user.mjs --email you@example.com` (password from `OPENCLAPPER_PASSWORD` or asked). `--features flows-hardware` gives the account Flows and hardware ([accounts](features/accounts.md#features)); `make init` gives it to `dev@localhost`. A database from before has accounts without: run `make init` again, or use the local admin plane.
 
+**The second local account**, `lena@localhost` with the same password (`make init`, #748), is what most people are: without the feature, and, once the seed ran, an editor of Ruinenlust and of nothing else. Look at a change with both: nothing of Flows, lights, remotes or other projects may show with Lena's. In one browser a second profile or a private window keeps both signed in.
+
 Worker tests (unit and route tests, see [testing](testing.md)): `pnpm -C apps/worker test`.
 
 Agents can click through the Studio with the Playwright MCP: headless Chrome against `localhost:5173` (`pnpm dev` running). It is set up per machine, not in the repo: `claude mcp add playwright -- npx -y @playwright/mcp@latest --headless --isolated`, then `npx playwright install --with-deps chrome`. Snapshots land in `.playwright-mcp/` (gitignored). The phone app cannot be driven this way.
@@ -203,7 +205,7 @@ export default defineBoard({
 - **Real code**: frames import `@openclapper/design`, and Studio parts through the alias `@studio/…` (`apps/studio/src`). Only parts that need neither the Studio's store nor a server run there: most Studio parts reach the store, the API client or `instance.ts` (which asks the server for its build on import) through `fileKinds.ts` or `shots/picture.ts`; what cannot run without them is rebuilt in the prototype. Check with a build (`pnpm -C apps/specimen build`) that `/api/` calls did not come along.
 - **When it is decided**, the board is removed, or what it settled becomes a design-system component with its card.
 
-Two boards at the moment, both of the round #756 and to decide on before anything is built: `folders-tasks` (the default folder per file type of #746 with candidates for its icon, and the task manager of #742) and `home` (#748: the account's Home as a desktop beside a project's, what lives where, the feature gate per account, access per project; its default folders use `folders-tasks/FolderIcon.tsx` until an icon is chosen). `menus` and `icons` (#709), `property-graph` (#731) and `taskbar-overflow` (#735) are built and gone; what they settled is in [design](design.md), [properties](features/properties.md#the-graph) and [desktop](features/desktop.md#taskbar-launcher-palette). To add one, create `apps/specimen/src/boards/<id>.tsx` as above; it appears in the navigation by itself.
+No board at the moment. `menus` and `icons` (#709), `property-graph` (#731), `taskbar-overflow` (#735), `folders-tasks` (#742, #746) and `home` (#748) are built and gone; what they settled is in [design](design.md), [properties](features/properties.md#the-graph), [desktop](features/desktop.md#taskbar-launcher-palette), [files](features/files.md#default-folders), [home](features/home.md) and [accounts](features/accounts.md). To add one, create `apps/specimen/src/boards/<id>.tsx` as above; it appears in the navigation by itself.
 
 ### Links
 

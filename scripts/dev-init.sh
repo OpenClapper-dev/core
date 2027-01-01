@@ -41,5 +41,7 @@ pnpm -C "$root/apps/worker" migrate:local
 
 # The phone always signs in (epic #107); locally a user of its own gets a
 # known login. Local database only.
-echo "Local sign-in: dev@localhost / openclapper-local-dev"
+echo "Local sign-in: dev@localhost / openclapper-local-dev (and lena@localhost, without Flows and hardware)"
 OPENCLAPPER_PASSWORD="openclapper-local-dev" node "$root/scripts/user.mjs" --email dev@localhost --name Dev --features flows-hardware --iterations 10000 >/dev/null
+# Somebody else, as most people are (#748): no feature, and nothing but the project the seed lets them into.
+OPENCLAPPER_PASSWORD="openclapper-local-dev" node "$root/scripts/user.mjs" --email lena@localhost --name Lena --features "" --iterations 10000 >/dev/null

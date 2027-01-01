@@ -46,7 +46,7 @@ setFocusSource(() => wm.ownerOf(wm.getFocusedId()));
 
 /** The place whose desktop the wm store holds right now; saves go there. */
 let desktopOf: string | null = null;
-wm.subscribe(() => { if (desktopOf) desktopState.save(desktopOf, wm.snapshot()); });
+wm.subscribe(() => { if (desktopOf) desktopState.save(wm.snapshot()); });
 
 /**
  * Swap the wm store to a place's desktop: write out the old one, restore the new one as it was
@@ -171,7 +171,7 @@ function SignedIn() {
   useEffect(() => (ready ? startOsWindows() : undefined), [!!ready]);
   useStartUp(!list ? (error ? "over" : "Projects") : asks && !valid ? "over" : ready && ready === valid ? "clap" : "Desktop");
   useEffect(() => {
-    const flush = () => { const as = beforeQuit(); if (as && desktopOf) desktopState.save(desktopOf, as); desktopState.flush(); };
+    const flush = () => { const as = beforeQuit(); if (as && desktopOf) desktopState.save(as); desktopState.flush(); };
     main.addEventListener("pagehide", flush);
     return () => main.removeEventListener("pagehide", flush);
   }, []);

@@ -5,7 +5,7 @@ Issue [#748](https://github.com/OpenClapper-dev/core/issues/748). The account's 
 ## Where one is, and the way to another place
 
 - **The place button** stands at the start of the taskbar, beside the launcher: the house and "Home", or the reel and the project's name. Its menu (`wm/placeMenu.ts`) has Home, the projects one reaches, New project… and All projects…. Search (Ctrl + K) lists the other places too. Settings › Taskbar can hide the button.
-- **Each place keeps its own** desktops, windows, extra OS windows (per browser), pins, desktop icons and side-bar pins (with the account). A switch puts one desktop away and brings the other back as it was left; an app with unsaved work may stop it. A window of a home file does not stay open in a project.
+- **Each place keeps its own** desktops, windows, extra OS windows (per browser and account), pins, desktop icons and side-bar pins (with the account). A switch puts one desktop away and brings the other back as it was left; an app with unsaved work may stop it. A window of a home file does not stay open in a project.
 - **Where the Studio starts** (Settings › Appearance): in the place used last (default), at Home, or it asks each time. A page that is loaded again stays where it was. A place out of reach gives way to Home, which says so.
 - **A new account** lands in Home, with a card that says what it is, how a project starts and how one joins one (`wm/FirstHome.tsx`; it goes with the first project). Somebody who was added to a project is told when they look at the Studio again, with the way there.
 

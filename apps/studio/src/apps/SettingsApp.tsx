@@ -49,7 +49,8 @@ export function ShortcutList() {
  */
 export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
   const st = win.state as { tab?: string; open?: ResourceRef } | undefined, own = win.app === "yours" || isHome(projectId), first: Tab = own ? "appearance" : "general";
-  const fits = (t: Tab | null): t is Tab => !!t && (YOUR_PAGES.includes(t) || t.startsWith("ws:")) === own;
+  const granted = featuresOf(useUser()).length > 0;
+  const fits = (t: Tab | null): t is Tab => !!t && (t !== "extensions" || granted) && (YOUR_PAGES.includes(t) || t.startsWith("ws:")) === own;
   const asked = st?.tab;
   const { files } = store.useRoot(placeRoot(projectId));
   const home = store.useRoot("home");
@@ -75,7 +76,7 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
   const [theme, setTheme] = useTheme();
   const prefs = usePrefs();
   const saved = usePrefsState();
-  const instance = useInstance(), granted = featuresOf(useUser()).length > 0;
+  const instance = useInstance();
   const sections: { label: string; items: { id: string; label: string; icon: IconName }[] }[] = own ? [
         { label: "You", items: [{ id: "appearance", label: "Appearance", icon: "palette" }, { id: "files", label: "Files", icon: "folder" }, { id: "taskbar", label: "Taskbar", icon: "taskbar" }, { id: "account", label: "Account", icon: "user" }, { id: "shortcuts", label: "Shortcuts", icon: "keyboard" }, { id: "about", label: "About", icon: "info" }] },
         { label: "Workspaces", items: [{ id: "workspaces", label: "All workspaces", icon: "users" }, ...(wsList.list ?? []).map((w) => ({ id: `ws:${w.id}`, label: w.name, icon: (w.personal ? "user" : "users") as "user" | "users" }))] },
@@ -91,7 +92,7 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
   return (
     <Frame app={win.app} slate={appSlate("settings")} name={title} menus={[{ id: "view", label: "View", entries: tab === "properties" ? [...properties.entries, ...pages] : pages }]}><SettingsLayout value={tab} onChange={go} title={titleOf(tab)} wide={tab === "properties" || tab === "naming" || tab === "members" || tab.startsWith("ws:")}
       sections={sections}>
-      {(PROJECT_TABS as readonly string[]).includes(tab) && (tab !== "extensions" || granted) && <ProjectPage tab={tab as ProjectTab} winId={win.id} projectId={projectId} properties={properties} />}
+      {(PROJECT_TABS as readonly string[]).includes(tab) && <ProjectPage tab={tab as ProjectTab} winId={win.id} projectId={projectId} properties={properties} />}
       {tab === "appearance" && (
         <>
           <SettingsGroup title="Theme">

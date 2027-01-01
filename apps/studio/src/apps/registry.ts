@@ -4,6 +4,7 @@ import { extensionDefs, extensionOpen, showCompositionParts } from "@openclapper
 import { isHome } from "../place";
 import { getProjectId } from "../project";
 import { toast } from "../hosts";
+import { featuresOf } from "../user";
 import * as wm from "../wm/wm";
 import type { ResourceRef, Size, Win } from "../wm/wm";
 import { BinApp } from "./BinApp";
@@ -129,8 +130,10 @@ export function registerApp(def: AppDef) {
   if (i >= 0) APPS[i] = def; else APPS.push(def);
 }
 
+/** Whether the account has an app at all: one of an extension behind a feature only who was given that. */
+const given = (a: Pick<AppDef, "extension">): boolean => !a.extension || extensionOpen(a.extension, featuresOf());
 /** Whether an app has a window in the place one is in: one at work there, or one of the account's seen from a project. */
-export const worksHere = (a: Pick<AppDef, "lives" | "away">): boolean => (isHome(getProjectId()) ? a.lives !== "project" && !a.away : true);
+export const worksHere = (a: Pick<AppDef, "lives" | "away" | "extension">): boolean => given(a) && (isHome(getProjectId()) ? a.lives !== "project" && !a.away : true);
 /** Whether it shows what is the account's while one is in a project: its window and its icon say so. */
 export const fromHome = (id: string): boolean => !isHome(getProjectId()) && appDef(id)?.lives === "home";
 /** The apps of the place one is in: the core's and those of the extensions it has on. */
@@ -150,7 +153,7 @@ export function launch(asked: OpenIntent): string | null {
   // A link to a page of Settings opens the window its scope has here.
   const tab = (asked.state as { tab?: unknown } | undefined)?.tab, intent = (asked.app === "settings" || asked.app === "yours") && tab ? { ...asked, app: settingsFor(yours(tab) ? "home" : "project") } : asked.app === "yours" ? { ...asked, app: settingsFor("home") } : asked;
   const d = appDef(intent.app);
-  if (!d) return null;
+  if (!d || !given(d)) return null;
   if (!worksHere(d)) { toast(`${d.name} belongs to a project`, { tone: "info" }); return null; }
   const there = d.follows && wm.getAllWindows().find((w) => w.app === d.id && !w.panel);
   if (there) { wm.bringTo(there.id); return there.id; }
