@@ -18,6 +18,7 @@ import { emptyScript, forgetInScript, remapScript, scriptError, scriptRefs, type
 import { defaultPattern, definitionError, MAX_DIGITS } from "./properties.ts";
 import { propertyGraphError } from "./propertyGraph.ts";
 import { deviceKind } from "./extensions.ts";
+import { personError } from "./people.ts";
 import { emptyShotList, SHOT_ENTRIES, shotListError } from "./shotlist.ts";
 
 const noKeys = (body: Body, what: string): string | null => {
@@ -398,6 +399,16 @@ export const LOCATION: FileType = {
   check: (body, refs) => placeError("location", body, refs),
 };
 
+/**
+ * A person of the production (#743, people.ts): crew, cast or extra is a property, not a type. Properties (department, position,
+ * phone), a content list whose first photo is the portrait, and the account it may be linked to. Only in a project: there is no address book.
+ */
+export const PERSON: FileType = {
+  type: "person", label: "Person", plural: "People", roots: ["project"], refs: ["content"], version: 1,
+  empty: () => ({}),
+  check: (body, refs) => personError(body) ?? placeError("person", {}, refs),
+};
+
 registerFileType(PROPERTY);
 registerFileType(NAMING);
 registerFileType(FILTER);
@@ -405,6 +416,7 @@ registerFileType(SHOT);
 registerFileType(PROGRESSION);
 registerFileType(SET);
 registerFileType(LOCATION);
+registerFileType(PERSON);
 
 /**
  * A sketch (docs/features/sketch.md): a drawing on a fixed paper, or on one photo (the "base" reference), with

@@ -225,6 +225,8 @@ export const GLYPHS = {
   "color-filter": ["color-filter", "<path d=\"M13.58 13.79c.27 .68 .42 1.43 .42 2.21c0 1.77 -.77 3.37 -2 4.46a5.93 5.93 0 0 1 -4 1.54c-3.31 0 -6 -2.69 -6 -6c0 -2.76 1.88 -5.1 4.42 -5.79\"/> <path d=\"M17.58 10.21c2.54 .69 4.42 3.03 4.42 5.79c0 3.31 -2.69 6 -6 6a5.93 5.93 0 0 1 -4 -1.54\"/> <path d=\"M6 8a6 6 0 1 0 12 0a6 6 0 1 0 -12 0\"/>"],
   "puzzle": ["puzzle", "<path d=\"M4 7h3a1 1 0 0 0 1 -1v-1a2 2 0 0 1 4 0v1a1 1 0 0 0 1 1h3a1 1 0 0 1 1 1v3a1 1 0 0 0 1 1h1a2 2 0 0 1 0 4h-1a1 1 0 0 0 -1 1v3a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-1a2 2 0 0 0 -4 0v1a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1h1a2 2 0 0 0 0 -4h-1a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1\"/>"],
   "extension": ["puzzle", "<path d=\"M4 7h3a1 1 0 0 0 1 -1v-1a2 2 0 0 1 4 0v1a1 1 0 0 0 1 1h3a1 1 0 0 1 1 1v3a1 1 0 0 0 1 1h1a2 2 0 0 1 0 4h-1a1 1 0 0 0 -1 1v3a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-1a2 2 0 0 0 -4 0v1a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1h1a2 2 0 0 0 0 -4h-1a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1\"/>"],
+  "phone": ["phone", "<path d=\"M5 4h4l2 5l-2.5 1.5a11 11 0 0 0 5 5l1.5 -2.5l5 2v4a2 2 0 0 1 -2 2a16 16 0 0 1 -15 -15a2 2 0 0 1 2 -2\"/>"],
+  "mail": ["mail", "<path d=\"M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10\"/> <path d=\"M3 7l9 6l9 -6\"/>"],
   // Film-specific. "custom" = drawn in-house to Tabler rules (assets/icons/film/).
   "shortcut": ["arrow-up-right","<path d=\"M17 7l-10 10\" /> <path d=\"M8 7l9 0l0 9\" />"],
   "thirds": ["grid-3x3","<path d=\"M3 8h18\" /> <path d=\"M3 16h18\" /> <path d=\"M8 3v18\" /> <path d=\"M16 3v18\" />"],
@@ -239,6 +241,8 @@ export const GLYPHS = {
   "framing": ["custom","<path d=\"M3 9v-2a1 1 0 0 1 1 -1h3\"/><path d=\"M17 6h3a1 1 0 0 1 1 1v2\"/><path d=\"M21 15v2a1 1 0 0 1 -1 1h-3\"/><path d=\"M7 18h-3a1 1 0 0 1 -1 -1v-2\"/><path d=\"M12 10v4\"/><path d=\"M10 12h4\"/>"],
   "sensor-size": ["custom","<path d=\"M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z\"/><path d=\"M8 10a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1z\"/>"],
   "focal-reducer": ["custom","<path d=\"M3 6h4l8 3v6l-8 3h-4z\"/><path d=\"M15 10h3v4h-3\"/><path d=\"M21 10v4\"/>"],
+  // What everyone on a set wears: a person of the production, and the team. The bare head is the account, two heads are members.
+  "crew-pass": ["custom","<path d=\"M7 6h10a2 2 0 0 1 2 2v11a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2\"/><path d=\"M10 6v-2a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v2\"/><path d=\"M10 11.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0\"/><path d=\"M9 18a3 2.5 0 0 1 6 0\"/>"],
   "light-fixture": ["custom","<path d=\"M5 6a2 2 0 0 1 2 -2h6a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2z\"/><path d=\"M15 5l4 -2v10l-4 -2\"/><path d=\"M10 12v5\"/><path d=\"M10 17l-4 4\"/><path d=\"M10 17l4 4\"/>"],
   "camera-layout": ["custom","<path d=\"M2 7a2 2 0 0 1 2 -2h16a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2z\"/><path d=\"M17 5v14\"/><path d=\"M2 15h15\"/><path d=\"M19.5 12h.01\"/>"],
   "slate": ["custom","<path d=\"M4 11h16v7a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z\"/><path d=\"M4 11l15.6 -3.1l-.5 -2.9a1 1 0 0 0 -1.2 -.8l-13.7 2.7a1 1 0 0 0 -.8 1.2z\"/><path d=\"M8.6 6.9l2.4 3\"/><path d=\"M13.6 5.9l2.4 3\"/>"],
@@ -257,7 +261,7 @@ export type IconName = keyof typeof GLYPHS;
  */
 export const TYPE_GLYPHS = {
   folder: "folder", shortcut: "shortcut", photo: "image", collection: "collection", filter: "filter",
-  shot: "film-frame", progression: "slideshow", set: "stage", location: "location", timeline: "tracks", shotlist: "list",
+  shot: "film-frame", progression: "slideshow", set: "stage", location: "location", person: "crew-pass", timeline: "tracks", shotlist: "list",
   sketch: "brush", composition: "composition", template: "template", board: "board",
   script: "script", scene: "scene", character: "character", extra: "crowd", prop: "key", vehicle: "car", costume: "shirt", makeup: "perfume", animal: "paw", sound: "volume", effect: "wand", dressing: "armchair",
   preset: "lens", layout: "camera-layout", device: "mobile", property: "tag", naming: "edit", settings: "settings", preferences: "settings",
@@ -269,11 +273,11 @@ const SCRIPT = 14;
 /**
  * The colour of every file type (`--app-0` to `--app-14`), extensions' included: that of the app that opens it (#536,
  * docs/design.md, "Icons"); one that no app of its own opens (a collection, a filter, a progression) has its own. Compositions
- * and templates share Sketch's, since every app colour is taken, and are told apart by the glyph.
+ * and templates share Sketch's, and people the camera layouts' cyan, since every app colour is taken; the glyph tells them apart.
  */
 export const TYPE_COLORS: Record<string, number> = {
   folder: 5, shortcut: 0, preferences: 0, settings: 0, device: 9, layout: 10, photo: 4, collection: 4, shot: 1, filter: 8, property: 0, naming: 0,
-  sketch: 7, composition: 7, template: 7, board: 13, preset: 8, set: 2, location: 3, timeline: 6, progression: 10, shotlist: 11, flow: 11, remote: 9,
+  sketch: 7, composition: 7, template: 7, board: 13, preset: 8, set: 2, location: 3, person: 10, timeline: 6, progression: 10, shotlist: 11, flow: 11, remote: 9,
   script: SCRIPT, scene: SCRIPT, character: SCRIPT, extra: SCRIPT, prop: SCRIPT, vehicle: SCRIPT, costume: SCRIPT, makeup: SCRIPT, animal: SCRIPT, sound: SCRIPT, effect: SCRIPT, dressing: SCRIPT,
 };
 export const typeColor = (type: string): number => TYPE_COLORS[type] ?? 0;

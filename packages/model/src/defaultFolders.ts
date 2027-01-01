@@ -11,12 +11,14 @@ import { fileType, type RootKind } from "./files.ts";
 /** The key of the folder that holds one folder per type a script's breakdown makes: the only one that is no type's. */
 export const BREAKDOWN_FOLDER = "breakdown";
 /** The types with a folder at the top, in the order the apps have in the launcher, which is the folders' own. */
-const TOP: string[] = ["photo", "shot", "set", "location", "sketch", "composition", "template", "board", "shotlist", "timeline", "script"];
+const TOP: string[] = ["photo", "shot", "set", "location", "person", "sketch", "composition", "template", "board", "shotlist", "timeline", "script"];
 /**
  * The same of a home: what one makes there without a production. Presets and camera layouts have one too, since at home they
  * are what one keeps, not a setting beside a project's files. Devices have none: they register themselves, and Devices lists them.
  */
 const HOME: string[] = ["photo", "sketch", "composition", "template", "board", "script", "preset", "layout"];
+/** A folder that is called something else than its files: a project's people are its team (#743). */
+const NAMES: Record<string, string> = { person: "Team" };
 /** Types an extension brings: which one, and the root they live in. */
 const BROUGHT = new Map<string, { extension: string; root: RootKind }>();
 /** Gives an extension's type a default folder: in a project made when it has the extension on and kept when it is switched off, at home made for who has the extension's feature. */
@@ -25,7 +27,7 @@ export function registerDefaultFolder(type: string, extension: string, root: Roo
 export interface DefaultFolder { key: string; name: string; /** The key of the default folder it is in; null: the top of the project. */ in: string | null; /** Only with this extension. */ extension?: string }
 /** Every default folder there can be in a kind of root, in their order; one that holds another comes before it. */
 export function defaultFolders(root: RootKind = "project"): DefaultFolder[] {
-  const of = (key: string, inside: string | null, extension?: string): DefaultFolder => ({ key, name: fileType(key)?.plural ?? key, in: inside, ...(extension ? { extension } : {}) });
+  const of = (key: string, inside: string | null, extension?: string): DefaultFolder => ({ key, name: NAMES[key] ?? fileType(key)?.plural ?? key, in: inside, ...(extension ? { extension } : {}) });
   const brought = [...BROUGHT].filter(([, b]) => b.root === root).map(([t, b]) => of(t, null, b.extension));
   if (root === "home") return [...HOME.map((t) => of(t, null)), ...brought];
   return [

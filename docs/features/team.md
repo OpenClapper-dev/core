@@ -1,0 +1,46 @@
+# Team
+
+The people of a production (#743): crew, cast and extras, how to reach them, and who plays whom. In one sentence: **every person is a file of a project**, and everything said about them is a property like any other. The rules are `packages/model/src/people.ts`, the same for the Worker and both clients.
+
+## A person
+
+A file of the type `person` ("Person", "People"), **in a project only**: there is no address book, and none at Home. New ones start in the default folder **Team**. It has properties, a content list (photos and other files; **the first photo is the portrait**, as a shot's first picture is its cover) and, at most, the account it is linked to.
+
+- **Crew, cast or extra is a property**, not a type, so somebody can change from one to the other and a project can name its groups differently.
+- **Contact details are seen by everyone who can open the project**, viewers too.
+- **Somebody who works on another project too** is copied there: [Copy to a project](files.md#at-home). The pictures in their content go along, and their values as far as the other project has the same properties; the starters it lacks are made there. Plays, the account, files that are no pictures, and values of a property the other project does not have stay behind, and the copy says which.
+
+## The starter properties
+
+A project starts without any (as for [every property](properties.md)); the Team app offers them together (`TEAM_STARTERS`), and afterwards they are edited, renamed and deleted like one's own.
+
+| Property | Field type | On |
+| --- | --- | --- |
+| Group | Single choice: Crew, Cast, Extra | Person |
+| Department | Single choice, depends on Group | Person |
+| Position | Single choice, depends on Department | Person |
+| Phone, Agency's phone | [Phone](properties.md#phone-e-mail-and-periods) | Person |
+| E-mail | [E-mail](properties.md#phone-e-mail-and-periods) | Person |
+| Agency | Text | Person |
+| Plays | Reference to characters, several | Person |
+| Not available | [Periods](properties.md#phone-e-mail-and-periods) | Person, Location |
+| Head count | Number | Extra (of the breakdown) |
+| People | Reference to people, several | Extra (of the breakdown) |
+
+- **The job list** (`JOBS`): 17 departments with 79 positions. The cast and the extras are departments of their own group, so Group → Department → Position is one chain: changing one clears what no longer fits below it, down to the end.
+- **They are found by where they came from**, not by their name: a definition made from a starter carries its key (`starter`). The Team app, "Played by" and the crew list go on working after a rename. One that was deleted, or became another field type, is simply not there, and offered again.
+- "Not available" is one property: added for locations where people have it already, it is put on locations too.
+
+**Nothing plans with "Not available".** It is entered, shown, sorted and filtered, and that is all: no check, no warning, nothing in a shot list reads it. Planning against it is a production calendar, and a later step.
+
+## Who is needed
+
+`teamOf` reads it from the people's **Plays** and the breakdown's lists; nothing is stored a second time.
+
+- **Played by**: the people whose Plays names a character. Several are possible (a child and a grown-up, a double).
+- **A scene** needs the characters and extras it names, **a shot** those of its scene, unless a property of the shot's own that refers to characters (or extras) has a value: then those count. **A shot list** needs those of its shots, without the ones skipped that day.
+- **An extra** keeps its head count and may name people; those not named are only counted.
+
+## The account
+
+A person may be linked to an account that reaches the project (`account` in the file's body, [data model](../data-model.md)). The link says that the two are the same human and **grants nothing**: who may open the project is set in Settings › Members. It stays when the account loses its access.

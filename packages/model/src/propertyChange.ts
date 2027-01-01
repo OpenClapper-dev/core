@@ -4,12 +4,16 @@
  * before saving, the Worker on the save itself, so both call the same values conflicts.
  */
 import { isDate, readDate } from "./dates.ts";
+import { isEmail, isPhone } from "./contact.ts";
+import { periodsText, withoutTimes, type Period } from "./periods.ts";
 import { fitValue, fold, isEmptyValue, isLight, LIGHT_LABELS, LIGHTS, valueError, type FieldType, type PropertyDef, type PropertyValue } from "./properties.ts";
 
 /** A value a file has; `parent`: that of the property this one depends on. */
 export interface HeldValue { id: string; value: unknown; parent?: unknown }
 
 const isText = (f: FieldType) => f === "text" || f === "long";
+/** Kept as a line of text that has to be something: a text that is one converts, the other way always. */
+const isContact = (f: FieldType) => f === "phone" || f === "email";
 /** The value when it fits the definition, else null. */
 const valid = (to: PropertyDef, v: unknown, parent?: unknown): PropertyValue | null => (isEmptyValue(v) || valueError(to, v, parent) ? null : (v as PropertyValue));
 /** The option (or the one of several alike) a text names: as written first, else folded. */
@@ -29,15 +33,17 @@ function exactly(was: PropertyDef, to: PropertyDef, v: unknown): unknown {
   if (from === "multi" && at === "choice") return Array.isArray(v) && v.length === 1 ? v[0] : null;
   if (from === "choice" && at === "multi") return [v];
   if (isText(at)) {
-    if (from === "number" || from === "date") return String(v);
+    if (from === "number" || from === "date" || isContact(from)) return String(v);
     if (from === "choice" || from === "multi") return labelsOf(was, v);
     if (from === "light") return isLight(v) ? LIGHT_LABELS[v] : null;
   }
+  if (from === "date" && at === "periods") return [{ from: v, to: v }];
   if (isText(from)) {
     const t = String(v).trim();
     // Only a number written as it would be shown: "007" and "35.0" say more than 7 and 35.
     if (at === "number") return String(Number(t)) === t ? Number(t) : null;
     if (at === "date") return isDate(t) ? t : null;
+    if (isContact(at)) return t;
     if (at === "choice") return optionLabelled(to, t);
     if (at === "multi") { const o = optionLabelled(to, t); return o && [o]; }
   }
@@ -72,6 +78,7 @@ function asText(was: PropertyDef, v: unknown, nameOf: (id: string) => string | u
     case "choice": case "multi": return labelsOf(was, v);
     case "light": return isLight(v) ? LIGHT_LABELS[v] : null;
     case "position": { const p = v as { lat: number; lng: number }; return `${p.lat}, ${p.lng}`; }
+    case "periods": return periodsText(v as Period[]);
     case "reference": { const names = (v as string[]).map(nameOf); return names.includes(undefined) ? null : names.join(", "); }
     default: return String(v);
   }
@@ -96,6 +103,10 @@ export function suggestValue(was: PropertyDef, to: PropertyDef, v: unknown, pare
       case "date": return /^\D*\d.*\b\d{4}\b|^\d{4}-/.test(text) && !/^[+-]/.test(text) ? readDate(text, "2000-01-01") : null;
       case "choice": return optionLabelled(to, text);
       case "multi": { const all = text.split(",").map((t) => optionLabelled(to, t)); return all.includes(null) ? null : [...new Set(all)]; }
+      // The one number or address among other words.
+      case "phone": { const all = text.match(/\+?\d[\d\s()/.\-–]*\d/g)?.filter(isPhone) ?? []; return all.length === 1 ? all[0] : null; }
+      case "email": { const all = text.split(/[\s,;<>()]+/).filter(isEmail); return all.length === 1 ? all[0] : null; }
+      case "periods": { const day = /\b\d{4}\b/.test(text) ? readDate(text, "2000-01-01") : null; return day && [{ from: day, to: day }]; }
       case "yesno": return fold(text) === "yes" ? true : fold(text) === "no" ? false : null;
       case "light": return LIGHTS.find((l) => fold(LIGHT_LABELS[l]) === fold(text)) ?? null;
       default: return null;
@@ -119,6 +130,7 @@ export function changeRules(was: PropertyDef, to: PropertyDef): ChangeRule[] {
     return [first, last, { id: "order", label: "Keep the one that comes first in the options", pick: pick((l) => to.options?.find((o) => l.includes(o.id))?.id) }];
   }
   if (was.field === "reference" && to.field === "reference" && !to.many) { const [first, last] = one((x) => [x]); return [first, last]; }
+  if (was.field === "periods" && to.field === "periods") return [{ id: "days", label: "Keep the days, without the times", pick: (v) => valid(to, withoutTimes(v as Period[])) }];
   if (isText(was.field) && to.field === "number") return [{ id: "number", label: "Take the first number in the text", pick: (v) => valid(to, numbersIn(String(v))[0]) }];
   return [];
 }

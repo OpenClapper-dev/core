@@ -217,14 +217,21 @@ export async function changeDefinition({ env, tenant }: Ctx, projectId: string, 
   for (const h of own) if (changed.has(h.id) && listed(h.value).some((x) => names.has(x) && !listed(changed.get(h.id)).includes(x))) refuse();
   const stmts = writeValues(env, d.id, changed);
   if (was.field === "reference" || to.field === "reference") stmts.push(...parts([...changed.keys()]).flatMap((p) => propertyRefs(env, JSON.parse(p) as string[])));
-  for (const x of await definitions(env, projectId)) {
-    if (x.def.dependsOn?.property !== d.id) continue;
-    const lost = new Map<string, unknown>();
-    for (const h of await held(x.id, d.id)) {
-      const fit = fitValue(x.def, h.value, next.has(h.id) ? next.get(h.id) : h.parent);
-      if (JSON.stringify(fit) !== JSON.stringify(h.value)) lost.set(h.id, fit);
+  const all = await definitions(env, projectId), done = new Set([d.id]);
+  // Down the chain: what a choice lost changes what depends on that one.
+  for (const wave = [{ id: d.id, to: next }]; wave.length;) {
+    const parent = wave.pop()!;
+    for (const x of all) {
+      if (x.def.dependsOn?.property !== parent.id || done.has(x.id)) continue;
+      done.add(x.id);
+      const lost = new Map<string, unknown>();
+      for (const h of await held(x.id, parent.id)) {
+        const fit = fitValue(x.def, h.value, parent.to.has(h.id) ? parent.to.get(h.id) : h.parent);
+        if (JSON.stringify(fit) !== JSON.stringify(h.value)) lost.set(h.id, fit);
+      }
+      stmts.push(...writeValues(env, x.id, lost));
+      if (lost.size) wave.push({ id: x.id, to: lost });
     }
-    stmts.push(...writeValues(env, x.id, lost));
   }
   return { conflicts, stmts };
 }
@@ -288,12 +295,14 @@ async function setValues(ctx: Ctx, ids: string[], change: Change) {
         if (wrong) throw new HttpError(400, `"${d.name}": ${wrong}`);
       }
     }
-    // Dependent choices whose parent was changed keep only what still fits.
-    for (const d of defs.values()) {
-      if (!d.def.dependsOn || !(d.def.dependsOn.property in change) || d.id in change) continue;
-      if (now[d.id] === undefined) continue;
-      const fit = fitValue(d.def, now[d.id], now[d.def.dependsOn.property]);
-      if (JSON.stringify(fit) !== JSON.stringify(now[d.id])) now[d.id] = fit;
+    // Dependent choices whose parent was changed keep only what still fits, and so on down the chain (group, department, position).
+    for (const moved = new Set(Object.keys(change)), at = [...moved]; at.length;) {
+      const parent = at.pop()!;
+      for (const d of defs.values()) {
+        if (d.def.dependsOn?.property !== parent || moved.has(d.id) || now[d.id] === undefined) continue;
+        const fit = fitValue(d.def, now[d.id], now[parent]);
+        if (JSON.stringify(fit) !== JSON.stringify(now[d.id])) { now[d.id] = fit; moved.add(d.id); at.push(d.id); }
+      }
     }
     for (const [id, v] of Object.entries(now)) {
       if (!(id in change) && v === current.get(f.id)?.[id]) continue;

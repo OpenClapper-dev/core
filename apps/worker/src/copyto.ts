@@ -1,16 +1,19 @@
 /**
- * "Copy to a project…" (#748; docs/features/files.md): a file of one's own home, copied into a project one may change, with
- * what it needs to be whole there: what lies inside it, its internal files, what is placed in it, the photo under it, the
- * template it is made from, a script's checkpoints, the optics presets its photos' frames name. The copy is detached:
- * nothing in it points back, and nothing of the home changes. Only out of the caller's own home, only into a project.
+ * "Copy to a project…" (#748, #743; docs/features/files.md): a file of one's own home, or a person of a project, copied into
+ * a project one may change, with what it needs to be whole there: what lies inside it, its internal files, what is placed in
+ * it, the photo under it, the template it is made from, a script's checkpoints, the optics presets its photos' frames name.
+ * With a person go the pictures of them and their property values, as far as the other project has the same properties; the
+ * starters for people it lacks are made there. The copy is detached: nothing in it points back, and nothing of where it
+ * came from changes.
  */
 import { assertUuid, HttpError, json, readObject, type Router } from "@openclapper/service-kit";
-import { copyName, defaultKeyOf, fileType, MAX_BULK, nameError, placementError, type Body, type CaptureFrame, type PhotoFrame } from "@openclapper/model";
-import { accessFile, assertPlace, fileOut, fixedOf, namesBeside, type Root } from "./files.ts";
+import { attachedTo, copyName, defaultKeyOf, fileType, isEmptyValue, MAX_BULK, nameError, placementError, startersFor, valueError, type Body, type CaptureFrame, type PhotoFrame, type PropertyDef } from "@openclapper/model";
+import { accessFile, assertPlace, fileOut, fixedOf, inRoot, namesBeside, type Root } from "./files.ts";
 import { hidden } from "./gate.ts";
 import type { Ctx } from "./index.ts";
 import { copyPhotosAcross } from "./photos.ts";
 import { ownPresets } from "./presets.ts";
+import { definitions, propertyRefs, seenValues, valuesOf } from "./properties.ts";
 import { copyRenders, frameStatements } from "./sketches.ts";
 import { assertProjectRef } from "./tenancy.ts";
 
@@ -18,11 +21,13 @@ interface Row { id: string; type: string; name: string; container: string | null
 const list = (v: readonly unknown[]) => JSON.stringify(v);
 /** What a project can hold of a home: no device, layout, remote or settings page, no fixed folder. */
 const goes = (f: Row) => !f.fixed && f.type !== "settings" && !!fileType(f.type)?.roots.includes("project");
+/** What goes with a person: pictures, with what is placed in those. Not the locations, scripts and boards their content may name. */
+const WITH_PERSON = ["photo", "sketch", "composition", "template"];
 
-/** The file, checked: the caller's own, at home, live, and of a type a project has. */
+/** The file, checked: the caller's own at home and of a type a project has, or a person of a project they reach; live. */
 async function source(ctx: Ctx, id: string) {
   const f = await accessFile(ctx, assertUuid(id, "id"), "viewer"), t = fileType(f.type)!;
-  if (!f.home_of) throw new HttpError(400, "only a file of your home is copied to a project");
+  if (!f.home_of && f.type !== "person") throw new HttpError(400, "only a file of your home or a person is copied to a project");
   if (f.deleted_at) throw new HttpError(409, "the file is in the recycle bin; restore it first");
   const wrong = f.fixed ? `the ${f.name} folder cannot be copied` : t.made === "system" ? `the ${f.name} settings page cannot be copied` : t.type === "shortcut" ? "a shortcut is not copied; copy what it opens" : placementError(t, null, "project");
   if (wrong) throw new HttpError(400, wrong);
@@ -30,11 +35,11 @@ async function source(ctx: Ctx, id: string) {
 }
 
 /** The file and everything that goes along, each once. What is binned, or not there for the caller, does not. */
-async function belongings({ env, tenant }: Ctx, id: string): Promise<Map<string, Row>> {
-  const out = new Map<string, Row>(), asked = new Set([id]);
+async function belongings({ env, tenant }: Ctx, { id, project_id, home_of }: { id: string; project_id: string | null; home_of: string | null }): Promise<Map<string, Row>> {
+  const out = new Map<string, Row>(), asked = new Set([id]), fits = (f: Row) => goes(f) && (!project_id || f.id === id || WITH_PERSON.includes(f.type));
   for (let wave = [id]; wave.length;) {
-    const rows = (await env.DB.prepare(`SELECT f.id, f.type, f.name, f.container, f.internal_of, f.fixed FROM files f WHERE f.home_of = ?2 AND f.deleted_at IS NULL AND NOT ${hidden("f", tenant.shut)} AND f.id IN (SELECT value FROM json_each(?1))`)
-      .bind(list(wave), tenant.userId).all<Row>()).results.filter(goes);
+    const rows = (await env.DB.prepare(`SELECT f.id, f.type, f.name, f.container, f.internal_of, f.fixed FROM files f WHERE ${inRoot("f", 2)} AND f.deleted_at IS NULL AND NOT ${hidden("f", tenant.shut)} AND f.id IN (SELECT value FROM json_each(?1))`)
+      .bind(list(wave), project_id, home_of).all<Row>()).results.filter(fits);
     for (const f of rows) out.set(f.id, f);
     if (out.size > MAX_BULK) throw new HttpError(400, `at most ${MAX_BULK} files in one copy`);
     // A shortcut in a folder opens what goes along anyway, or is left out below.
@@ -51,13 +56,63 @@ async function belongings({ env, tenant }: Ctx, id: string): Promise<Map<string,
   return out;
 }
 const along = (files: ReadonlyMap<string, Row>, id: string) => [...files.values()].filter((f) => f.id !== id).map(({ id: x, type, name }) => ({ id: x, type, name }));
+/**
+ * Property values of copied files in another project, by what is the same property there: made from the same starter or
+ * brought by the app, else of the same name and field type. What a value names goes only as far as it was copied along; a
+ * choice by its option's id, else its label. `left`: the properties whose values stay behind, by name.
+ */
+async function valuesAcross(ctx: Ctx, from: string, to: string, ids: ReadonlyMap<string, string>, types: ReadonlyMap<string, string>, at: string): Promise<{ stmts: D1PreparedStatement[]; left: string[] }> {
+  const { env, tenant } = ctx, values = await seenValues(ctx, await valuesOf(env, [...ids.keys()])), stmts: D1PreparedStatement[] = [], left = new Set<string>();
+  const used = new Set([...values.values()].flatMap((v) => Object.keys(v)));
+  const live = async (project: string) => (await definitions(env, project)).filter((d) => !d.deleted);
+  const all = await live(from), here = await live(to);
+  // A choice somebody has goes with the one it depends on.
+  for (const d of [...all].reverse().concat(all)) if (used.has(d.id) && d.def.dependsOn) used.add(d.def.dependsOn.property);
+  const theirs = all.filter((d) => used.has(d.id));
+  // The starters for people the project lacks; each after the one it depends on, as the catalogue has them.
+  const lacks: string[] = startersFor("person", here).filter((k) => !here.some((d) => d.def.starter === k)), same = new Map<string, { id: string; name: string; def: PropertyDef }>();
+  const settings = (await fixedOf(env, { projectId: to, userId: null })).get("settings") ?? null;
+  let order = Math.floor(here.reduce((m, d) => Math.max(m, d.def.order), -1));
+  for (const d of theirs.sort((a, b) => lacks.indexOf(a.def.starter ?? "") - lacks.indexOf(b.def.starter ?? ""))) {
+    const key = d.def.starter ?? d.def.system, name = d.name.trim().toLowerCase();
+    const twin = here.find((x) => x.def.field === d.def.field && !!key && (x.def.starter ?? x.def.system) === key) ?? here.find((x) => x.def.field === d.def.field && x.name.trim().toLowerCase() === name);
+    if (twin) { same.set(d.id, twin); continue; }
+    if (!d.def.starter || !lacks.includes(d.def.starter)) continue;
+    const parent = d.def.dependsOn && same.get(d.def.dependsOn.property), def: PropertyDef = { ...d.def, attached: [{ type: "person" }], order: ++order };
+    if (parent) def.dependsOn = { property: parent.id, map: d.def.dependsOn!.map }; else delete def.dependsOn;
+    const made = { id: crypto.randomUUID(), name: d.name, def };
+    same.set(d.id, made);
+    stmts.push(env.DB.prepare("INSERT INTO files (id, project_id, type, name, container, created_by, created_at, body, body_version) VALUES (?1, ?2, 'property', ?3, ?4, ?5, ?6, ?7, 1)").bind(made.id, to, made.name, settings, tenant.userId, at, JSON.stringify(def)));
+  }
+  const fitted = (was: PropertyDef, def: PropertyDef, v: unknown): unknown => {
+    if (def.field === "reference") return (v as string[]).flatMap((x) => ids.get(x) ?? []);
+    if (def.field !== "choice" && def.field !== "multi") return v;
+    const option = (id: string) => def.options?.find((o) => o.id === id)?.id ?? def.options?.find((o) => o.label === was.options?.find((x) => x.id === id)?.label)?.id;
+    return Array.isArray(v) ? v.flatMap((x) => option(String(x)) ?? []) : option(String(v));
+  };
+  const rows: [string, string, string][] = [];
+  for (const [file, set] of values) {
+    const next: Record<string, unknown> = {};
+    for (const d of theirs) if (set[d.id] !== undefined) { const t = same.get(d.id), v = t && attachedTo(t.def, types.get(file) ?? "") ? fitted(d.def, t.def, set[d.id]) : null; if (!isEmptyValue(v)) next[t!.id] = v; }
+    for (const d of theirs) {
+      if (set[d.id] === undefined) continue;
+      const t = same.get(d.id), v = t && next[t.id];
+      if (t && v !== undefined && !valueError(t.def, v, t.def.dependsOn ? next[t.def.dependsOn.property] : undefined)) rows.push([ids.get(file)!, t.id, JSON.stringify(v)]); else { if (t) delete next[t.id]; left.add(d.name); }
+    }
+  }
+  if (rows.length) stmts.push(env.DB.prepare("INSERT INTO property_values (file_id, definition_id, value) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(?1)").bind(JSON.stringify(rows)), ...propertyRefs(env, [...new Set(rows.map((r) => r[0]))]));
+  return { stmts, left: [...left] };
+}
 const checkpointsOf = async (ctx: Ctx, ids: readonly string[]) => (await ctx.env.DB.prepare("SELECT id FROM checkpoints WHERE file_id IN (SELECT value FROM json_each(?1))").bind(list(ids)).all<{ id: string }>()).results.map((c) => c.id);
 
+const typesOf = (files: ReadonlyMap<string, Row>) => new Map([...files].map(([id, f]) => [id, f.type]));
+
 export function registerCopyRoutes(r: Router<Ctx>) {
-  /** What a copy would take along, to say before it is made: { along: [{ id, type, name }], checkpoints }. */
+  /** What a copy would take along, to say before it is made: { along: [{ id, type, name }], checkpoints, left }; `left`: the properties whose values `?project_id=` has no place for. */
   r.on("GET", "/api/files/:id/copy-to", async (ctx, { id }) => {
-    const f = await source(ctx, id), files = await belongings(ctx, f.id);
-    return json({ along: along(files, f.id), checkpoints: (await checkpointsOf(ctx, [...files.keys()])).length });
+    const f = await source(ctx, id), files = await belongings(ctx, f), to = ctx.url.searchParams.get("project_id");
+    const left = f.project_id && to ? (await valuesAcross(ctx, f.project_id, (await assertProjectRef(ctx, assertUuid(to, "project_id"))).id, new Map([...files.keys()].map((x) => [x, x])), typesOf(files), "")).left : [];
+    return json({ along: along(files, f.id), checkpoints: (await checkpointsOf(ctx, [...files.keys()])).length, left });
   });
 
   /**
@@ -67,9 +122,10 @@ export function registerCopyRoutes(r: Router<Ctx>) {
   r.on("POST", "/api/files/:id/copy-to", async (ctx, { id }) => {
     const { env, tenant } = ctx, b = await readObject(ctx.request);
     const src = await source(ctx, id), copyId = assertUuid(b.id, "id"), project = (await assertProjectRef(ctx, assertUuid(b.project_id, "project_id"))).id;
+    if (src.project_id === project) throw new HttpError(400, "the file is in this project already; duplicate it there");
     if (await env.DB.prepare("SELECT 1 FROM files WHERE id = ?1").bind(copyId).first()) {
       if ((await accessFile(ctx, copyId, "editor")).project_id !== project) throw new HttpError(409, "id is taken");
-      return json({ file: await fileOut(ctx, copyId), along: [] });
+      return json({ file: await fileOut(ctx, copyId), along: [], left: [] });
     }
     const root: Root = { kind: "project", projectId: project, userId: null }, t = fileType(src.type)!;
     const wrongName = b.name === undefined ? null : nameError(b.name);
@@ -80,7 +136,7 @@ export function registerCopyRoutes(r: Router<Ctx>) {
     const wanted = b.name === undefined ? src.name : (b.name as string).trim(), beside = await namesBeside(env, { name: wanted, type: src.type, internal_of: null }, root, container);
     const name = b.name === undefined && beside.some((n) => n.trim().toLowerCase() === wanted.toLowerCase()) ? copyName(wanted, beside) : wanted;
 
-    const files = await belongings(ctx, src.id), ids = new Map([...files.keys()].map((x) => [x, x === src.id ? copyId : crypto.randomUUID()])), at = new Date().toISOString();
+    const files = await belongings(ctx, src), ids = new Map([...files.keys()].map((x) => [x, x === src.id ? copyId : crypto.randomUUID()])), at = new Date().toISOString();
     const to = (x: string | null) => (x ? ids.get(x) ?? null : null);
     // Each where it was among what is copied; what comes along from elsewhere starts in its type's folder, as a file made in the project.
     const rows = [...files.values()].map((f) => (f.id === src.id ? [f.id, copyId, name, container, null] : [f.id, ids.get(f.id)!, f.name, to(f.container) ?? (to(f.internal_of) ? null : placeOf(f.type)), to(f.internal_of)]));
@@ -113,6 +169,14 @@ export function registerCopyRoutes(r: Router<Ctx>) {
       if (ft.remap) body = ft.remap(body, ids);
       stmts.push(env.DB.prepare("UPDATE files SET body = ?2 WHERE id = ?1").bind(ids.get(f.id), JSON.stringify(body)));
     }
+    let left: string[] = [];
+    if (src.project_id) {
+      // A person's account may be nobody in the other project; the link is offered again there.
+      stmts.push(env.DB.prepare("UPDATE files SET body = '{}' WHERE id = ?1").bind(copyId));
+      const values = await valuesAcross(ctx, src.project_id, project, ids, typesOf(files), at);
+      stmts.push(...values.stmts);
+      left = values.left;
+    }
     // Photos, with the presets their frames name: those that go along are the copies, one's others get into the project as with a photo taken there.
     const photos = [...files.values()].filter((f) => f.type === "photo");
     if (photos.length) {
@@ -121,7 +185,7 @@ export function registerCopyRoutes(r: Router<Ctx>) {
         .bind(list(photos.map((f) => f.id))).all<{ id: string; frames: string | null; frame: string | null }>()).results
         .map((f) => ({ id: f.id, frames: f.frames ? (JSON.parse(f.frames) as PhotoFrame[]) : null, frame: f.frame ? (JSON.parse(f.frame) as CaptureFrame) : null }));
       const copied = <F extends { preset?: string | null }>(f: F): F => (f.preset && ids.has(f.preset.toLowerCase()) ? { ...f, preset: ids.get(f.preset.toLowerCase())! } : f);
-      const every = framed.flatMap((f) => [...(f.frames ?? []), ...(f.frame ? [f.frame] : [])]).filter((f) => copied(f) === f), own = await ownPresets(ctx, project, every, at);
+      const every = framed.flatMap((f) => [...(f.frames ?? []), ...(f.frame ? [f.frame] : [])]).filter((f) => copied(f) === f), own = await ownPresets(ctx, project, every, at, src.project_id ? { projectId: src.project_id } : null);
       stmts.push(...own.stmts);
       for (const f of framed) {
         const copy = ids.get(f.id)!;
@@ -133,6 +197,6 @@ export function registerCopyRoutes(r: Router<Ctx>) {
     }
     await env.DB.batch(stmts);
     await copyRenders(env, new Map([...files.values()].filter((f) => fileType(f.type)?.rendered).map((f) => [f.id, ids.get(f.id)!])));
-    return json({ file: await fileOut(ctx, copyId), along: along(files, src.id).map((f) => ({ ...f, id: ids.get(f.id)! })) }, 201);
+    return json({ file: await fileOut(ctx, copyId), along: along(files, src.id).map((f) => ({ ...f, id: ids.get(f.id)! })), left }, 201);
   });
 }

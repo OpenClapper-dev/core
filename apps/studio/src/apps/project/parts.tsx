@@ -6,7 +6,7 @@ import { AppIcon, Button, Checkbox, ColorChooser, colorCss, DateInput, Popover, 
 import { FIELD_LABELS, LIGHT_LABELS, LIGHTS, NAME_TOKENS, patternProblems, type Colour, type FieldType, type PropertyDef } from "@openclapper/model";
 import { kindOf } from "../../fileKinds";
 
-export const FIELD_ICON: Record<FieldType, IconName> = { text: "note", long: "notes", number: "ruler", yesno: "check", choice: "tag", multi: "tag", date: "calendar", reference: "link", position: "pin", light: "sun", composed: "stencil" };
+export const FIELD_ICON: Record<FieldType, IconName> = { text: "note", long: "notes", number: "ruler", yesno: "check", choice: "tag", multi: "tag", date: "calendar", periods: "calendar", phone: "phone", email: "mail", reference: "link", position: "pin", light: "sun", composed: "stencil" };
 export const fieldLabel = (f: FieldType) => FIELD_LABELS[f];
 
 /** A property's field type in words: what a reference refers to, how many options a choice has. */

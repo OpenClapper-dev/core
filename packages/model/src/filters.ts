@@ -66,7 +66,7 @@ export const SYSTEM_FIELDS: readonly FilterField[] = [
 /** The type whose files a "belongs to" field is asked about, else null. */
 export const ownerOf = (field: string): OwnerType | null => OWNER_TYPES.find((t) => field === `belongs:${t}`) ?? null;
 
-const KIND: Record<PropertyDef["field"], FilterKind> = { text: "text", long: "text", number: "number", yesno: "enum", choice: "enum", multi: "set", date: "date", reference: "ref", position: "presence", light: "enum", composed: "text" };
+const KIND: Record<PropertyDef["field"], FilterKind> = { text: "text", long: "text", number: "number", yesno: "enum", choice: "enum", multi: "set", date: "date", periods: "presence", phone: "text", email: "text", reference: "ref", position: "presence", light: "enum", composed: "text" };
 export function propertyField(id: string, name: string, def: PropertyDef): FilterField {
   const kind = KIND[def.field];
   const options = def.field === "yesno" ? [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }] : def.field === "light" ? LIGHTS.map((l) => ({ id: l as string, label: LIGHT_LABELS[l] })) : def.options?.map((o) => ({ id: o.id, label: o.label }));
