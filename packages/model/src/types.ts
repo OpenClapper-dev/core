@@ -18,6 +18,7 @@ import { emptyScript, forgetInScript, remapScript, scriptError, scriptRefs, type
 import { defaultPattern, definitionError, MAX_DIGITS } from "./properties.ts";
 import { propertyGraphError } from "./propertyGraph.ts";
 import { deviceKind } from "./extensions.ts";
+import { crewListError } from "./crewList.ts";
 import { personError } from "./people.ts";
 import { emptyShotList, SHOT_ENTRIES, shotListError } from "./shotlist.ts";
 
@@ -200,15 +201,16 @@ export const SETTINGS_PAGE_NAMES: Record<SettingsPage, string> = { general: "Gen
  * Customizations) in its Settings folder, a person's (Appearance, Files, Taskbar, Account, Shortcuts) in their home's. The property
  * definitions and naming patterns stay files of their own in the Settings folder; the browser lists the pages only. It names its page; what the page sets
  * lives where it always did (the project, the preferences file, the account), so the file is how a
- * page is found, opened and pinned. Only Properties keeps something itself, how the project's graph is laid out
- * (`graph`, propertyGraph.ts): the one part of a page a client changes. Made by the server with the folder; never renamed or deleted.
+ * page is found, opened and pinned. Two keep something themselves, the one part of a page a client changes: Properties how the project's
+ * graph is laid out (`graph`, propertyGraph.ts), General what the crew list shows (`crewList`, crewList.ts). Made by the server with the folder; never renamed or deleted.
  */
 export const SETTINGS: FileType = {
   type: "settings", label: "Settings page", plural: "Settings pages", roots: ["project", "home"], onlyIn: "settings", made: "system", version: 1,
   empty: () => ({ page: "general" }),
   check(body) {
-    for (const k of Object.keys(body)) if (k !== "page" && !(k === "graph" && body.page === "properties")) return `a settings page has no "${k}"`;
+    for (const k of Object.keys(body)) if (k !== "page" && !(k === "graph" && body.page === "properties") && !(k === "crewList" && body.page === "general")) return `a settings page has no "${k}"`;
     if (typeof body.page !== "string" || !(body.page in SETTINGS_PAGES)) return "page is not a settings page";
+    if (body.crewList !== undefined) return crewListError(body.crewList);
     return body.graph === undefined ? null : propertyGraphError(body.graph);
   },
 };
