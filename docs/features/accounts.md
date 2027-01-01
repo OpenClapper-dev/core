@@ -69,7 +69,7 @@ Some of the app is for accounts that were given it (#748). Today that is one fea
 
 ## Studio
 
-- **Sign-in page** (the design system's `SignIn`): shown by the shell (`wm/Shell.tsx`) while `user.ts` knows no user; an eye button in the password field shows what was typed. Signing in as another account starts from fresh data. Window layouts are per browser and project, so they come back; preferences are the account's ([desktop](desktop.md#preferences-prefsts-themets)).
+- **Sign-in page** (the design system's `SignIn`): shown by the shell (`wm/Shell.tsx`) while `user.ts` knows no user; an eye button in the password field shows what was typed. Signing in as another account starts from fresh data. Window layouts are per browser, account and place, so they come back and nobody else sees them; preferences are the account's ([desktop](desktop.md#preferences-prefsts-themets)).
 - **Taskbar**: the account button (last before the clock) shows who is signed in, and opens Account or signs out. The palette (Ctrl + K) can sign out too.
 - **Settings › Account** (`apps/AccountPage.tsx`, `#/settings/account`):
   - Who is signed in, and Sign out.

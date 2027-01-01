@@ -15,6 +15,9 @@ import { readSeed } from "./seed/data.mjs";
 import { sketchPictures } from "./seed/draw.mjs";
 import { imageOf, readPictures, sizeOf } from "./seed/pictures.mjs";
 
+/** The second local account (scripts/dev-init.sh). */
+const GUEST = "lena@localhost";
+
 async function run() {
   const dir = fileURLToPath(new URL("../seeds/ruinenlust", import.meta.url)), api = localApi();
   // Data and pictures are read before anything is written, so what is wrong with them leaves no half project.
@@ -77,6 +80,12 @@ async function run() {
   for (const f of [...photos, ...files]) if (Object.keys(f.values).length) await send("PUT", `/api/files/${f.id}/properties`, { values: Object.fromEntries(Object.entries(f.values).map(([k, v]) => [ids.get(k) ?? own.get(k), v])) }, f.key);
   if (project.picture) await send("PUT", `/api/projects/${project_id}/picture`, pictures.get(project.picture), "the project's picture", "application/octet-stream");
   await send("PUT", `/api/projects/${project_id}`, { name: project.name, master: project.master }, "the master timeline");
+  // The second local account (make init) is let into this project alone; one that is in it already keeps its role.
+  const { members, can_manage } = await get(`/api/projects/${project_id}/members`);
+  if (can_manage && !members.some((m) => m.email === GUEST)) {
+    const r = await go(`/api/projects/${project_id}/members`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: GUEST, role: "editor" }) });
+    console.log(r.ok ? `${GUEST} is an editor of it.` : `${GUEST} is not let into it (${r.status}): make init makes the account.`);
+  }
   for (const [why, list] of [["In the recycle bin", binned], ["Being edited in the Studio", open]]) if (list.length) console.log(`${why}, left as it is: ${[...new Set(list)].join(", ")}.`);
   console.log(`"${project.name}" is ready. Compositions, boards and what shows a composition get their pictures when the project is opened in the Studio.`);
 }
