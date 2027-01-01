@@ -18,6 +18,7 @@ import { usePeople } from "./people";
 import { CollectionSections, PhotoFactsSections, thumbOf } from "./photoParts";
 import { PropertySections } from "./propertyEditors";
 import { inNameOrder, labelOf, labelTip, readerOf } from "./props";
+import { AccountSection } from "./team/Account";
 import { NeedsSection, PlayedBy } from "./team/Needs";
 import { useUser } from "./user";
 
@@ -93,6 +94,7 @@ function OneFile({ f, files, map, facts, where, who, onOpen, icon, props }: { f:
         )}
         {props}
         {(f.type === "scene" || f.type === "shot") && f.project_id && <NeedsSection f={f} files={files} map={map} projectId={f.project_id} />}
+        {f.type === "person" && f.project_id && <AccountSection f={f} files={files} projectId={f.project_id} />}
         {f.type === "character" && f.project_id && <PlayedBy f={f} files={files} map={map} projectId={f.project_id} />}
         {f.type === "scene" && <SceneShots scene={f} map={map} />}
         <PropertySection title="System" icon="clock" defaultOpen={f.type !== "photo"}>
