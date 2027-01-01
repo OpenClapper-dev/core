@@ -2,8 +2,8 @@
 // its sections or as a graph, narrowed by file type and section, and the editor of the one selected. Every change is
 // saved at once, a text once its field is left; how, and what is asked first: changes.tsx.
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { AppIcon, Button, Checkbox, Combobox, colorCss, FormField, Icon, ResizablePanel, Segmented, Select, TextInput, cx } from "@openclapper/design";
-import { FIELD_TYPES, isChoice, isSystemOption, LIGHT_LABELS, systemProperty, LIGHT_SPANS, LIGHTS, MAX_SHORT, type FieldType, type PropertyDef } from "@openclapper/model";
+import { AppIcon, Button, Checkbox, Combobox, colorCss, FormField, Icon, ResizablePanel, Segmented, Select, Switch, TextInput, cx } from "@openclapper/design";
+import { FIELD_TYPES, isChoice, isSystemOption, LIGHT_LABELS, systemProperty, LIGHT_SPANS, LIGHTS, MAX_SHORT, PERIODS_MEAN, type FieldType, type PeriodsMean, type PropertyDef } from "@openclapper/model";
 import type { FileRec } from "../../api";
 import { kindOf } from "../../fileKinds";
 import { toastError } from "../../hosts";
@@ -124,7 +124,7 @@ function Editor({ d, files, changes, onGone }: { d: Definition; files: FileRec[]
   return (
     <>
       <FormField label="Name"><TextInput value={d.name} required maxLength={120} onCommit={(to) => changes.rename(d.id, to).catch(toastError)} /></FormField>
-      <FormField label="Field type" hint={own ? "Fixed: this property comes with the app." : draft.field === "reference" ? "Refers to files; search, filters and groups work with it." : draft.field === "position" ? "A place as latitude and longitude."
+      <FormField label="Field type" hint={own ? "Fixed: this property comes with the app." : draft.field === "reference" ? "Refers to files; search, filters and groups work with it." : draft.field === "position" ? "A place as latitude and longitude." : draft.field === "phone" ? "A number to call." : draft.field === "email" ? "An address to write to." : draft.field === "periods" ? "Stretches of days, each with a note. They are kept and shown; nothing plans with them."
         : draft.field === "light" ? "The light a file needs. Its values are fixed."
           : draft.field === "composed" ? "Made from other properties by a pattern, never typed." : undefined}>
         <Select value={draft.field} disabled={!!own} onChange={(v) => setField(v as FieldType)} options={FIELD_TYPES.map((f) => ({ value: f, label: fieldLabel(f) }))} />
@@ -140,6 +140,12 @@ function Editor({ d, files, changes, onGone }: { d: Definition; files: FileRec[]
           </div>
         </FormField>
       )}
+      {draft.field === "periods" && (
+        <FormField label="Its periods mean">
+          <span><Segmented label="Its periods mean" value={draft.means ?? "out"} onChange={(m) => save((now) => ({ ...now, means: m as PeriodsMean }))} options={(Object.keys(PERIODS_MEAN) as PeriodsMean[]).map((m) => ({ value: m, label: PERIODS_MEAN[m] }))} /></span>
+        </FormField>
+      )}
+      {draft.field === "periods" && <Switch checked={draft.times !== false} onChange={(times) => save((now) => ({ ...now, times }), { title: `“${d.name}” without times?`, action: "Change" })}>Periods can have times</Switch>}
       {draft.field === "light" && (
         <FormField label="Values" hint="Fixed. No value on a file: any time.">
           <div className="pc-lights">{LIGHTS.map((l) => <div key={l}><strong>{LIGHT_LABELS[l]}</strong><span>{LIGHT_SPANS[l]}</span></div>)}</div>

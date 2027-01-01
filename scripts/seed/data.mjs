@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { flowRefs } from "../../packages/ext-flows/src/index.ts";
 import {
-  boardRefs, canTag, checkFile, compare, compositionRefs, defaultFolders, defaultKeyOf, drawings, entryValuesError, fileLayout, fileType, middleOf, paperSize, placedAt, readFountain, reviewOf, SHOT_ENTRIES, sketchRefs, STAGE_SQUARE,
+  boardRefs, canTag, checkFile, compare, compositionRefs, defaultFolders, defaultKeyOf, drawings, entryValuesError, fileLayout, fileType, middleOf, paperSize, placedAt, planStarters, readFountain, reviewOf, SHOT_ENTRIES, sketchRefs, STAGE_SQUARE, startersFor,
   SYSTEM_PROPERTIES, textHeight, tracksRefs, valueError, photoFramesError,
 } from "../../packages/model/src/index.ts";
 import { SeedError, uuid } from "./client.mjs";
@@ -15,7 +15,7 @@ import { SeedError, uuid } from "./client.mjs";
 const json = (path) => { try { return JSON.parse(readFileSync(path, "utf8")); } catch (e) { throw new SeedError(`${path}: ${e.message}`); } };
 const KEY = /^[a-z]+:[a-z0-9-]+$/, NAMED = /^(p:)?@([a-z]+:[a-z0-9-]+)$/;
 /** The order files are made in: what a file needs to be there comes first. */
-const ORDER = ["folder", "collection", "preset", "property", "naming", "set", "location", "composition", "shot", "sketch", "progression", "board", "flow", "timeline", "shotlist", "filter", "shortcut"];
+const ORDER = ["folder", "collection", "preset", "property", "naming", "set", "location", "person", "composition", "shot", "sketch", "progression", "board", "flow", "timeline", "shotlist", "filter", "shortcut"];
 const NAMES = { rect: "Rectangle", ellipse: "Ellipse", line: "Line", arrow: "Arrow", pen: "Pen", text: "Text" };
 /** The pictures of the seed are 4:3; the editor of a board corrects the height of a file that is not. */
 const PHOTO = 4 / 3;
@@ -38,6 +38,13 @@ function dayOf(text, today) {
 export function readSeed(dir, { today = new Date() } = {}) {
   const project = json(join(dir, "project.json")), album = json(join(dir, "photos.json"));
   const entries = readdirSync(join(dir, "files")).filter((f) => f.endsWith(".json")).sort().flatMap((f) => json(join(dir, "files", f)));
+  // The properties offered for these file types (packages/model, people.ts), as the Team app adds them: "property:team-<starter>".
+  for (const type of project.starters ?? []) {
+    const have = entries.filter((e) => e.body?.starter).map((e) => ({ id: `@${e.key}`, name: e.name, def: e.body })), keyed = (k) => `property:team-${k}`, wanted = startersFor(type, have);
+    const plan = planStarters(type, wanted, have, (() => { let n = 0; const made = wanted.filter((k) => !have.some((d) => d.def.starter === k)); return () => `@${keyed(made[n++])}`; })());
+    for (const m of plan.make) entries.push({ key: m.id.slice(1), name: m.name, in: "settings", body: { ...m.def, order: 100 + entries.length } });
+    for (const a of plan.attach) entries.find((e) => `@${e.key}` === a.id).body = a.def;
+  }
   const idOf = (key) => uuid(`${project.key}:${key}`), keys = new Set(), typeOf = (key) => key.slice(0, key.indexOf(":"));
   for (const { key } of [...album.photos, ...entries]) {
     if (!KEY.test(key ?? "")) throw new SeedError(`a file's key is "<type>:<slug>", not "${key}"`);
@@ -141,8 +148,9 @@ export function readSeed(dir, { today = new Date() } = {}) {
   for (const p of SYSTEM_PROPERTIES) defs.set(p.key, { ...p.def, order: 0 });
   /** Values by property: "property:light", or the key of one the app brings ("shot.scene"). */
   const valuesOf = (e) => {
-    const values = resolved(e.values ?? {}, e.key);
-    for (const [k, v] of Object.entries(values)) { const def = defs.get(k), no = def ? valueError(def, v) : "there is no such property"; if (no) wrong(e.key, `${k}: ${no}`); }
+    const values = resolved(e.values ?? {}, e.key), keyOf = (id) => [...defs.keys()].find((k) => idOf(k) === id);
+    for (const [k, v] of Object.entries(values)) if (defs.get(k)?.field === "periods") values[k] = v.map((x) => ({ ...x, from: dayOf(x.from, today), to: dayOf(x.to, today) }));
+    for (const [k, v] of Object.entries(values)) { const def = defs.get(k), no = def ? valueError(def, v, def.dependsOn ? values[keyOf(def.dependsOn.property)] : undefined) : "there is no such property"; if (no) wrong(e.key, `${k}: ${no}`); }
     return values;
   };
   const files = entries.map((e, i) => [e, i]).sort(([a, i], [b, j]) => at(a) - at(b) || i - j).map(([raw]) => {
@@ -159,6 +167,8 @@ export function readSeed(dir, { today = new Date() } = {}) {
     if (!/^\d\d:\d\d:\d\d$/.test(p.taken)) wrong(p.key, "taken is a time of day, HH:MM:SS");
     return { key: p.key, id: idOf(p.key), picture: p.key.slice(6), name: p.name, ...place(p), taken_at: `${p.date ?? album.date}T${p.taken}.000Z`, exif: { Make: c.make, Model: c.model, FocalLength: c.focal, FocalLengthIn35mmFilm: c.focal35 }, readout: { make: c.make, model: c.model }, frames, values: valuesOf(p) };
   });
+  // Values of what the breakdown makes, by its keys.
+  if (script) script.made = Object.entries(project.script.values ?? {}).map(([k, values]) => ({ key: k, id: ref(k, "project.json"), values: valuesOf({ key: k, values }) }));
   const { key, name, description = "", extensions = [], live, picture, master = [] } = project;
   return { project: { id: uuid(`project:${key}`), name, description, extensions, ...(live ? { live } : {}), master: master.map((k) => ref(k, "project.json")), picture: picture && (ref(picture, "project.json"), picture.slice(6)) }, photos, files, script };
 }

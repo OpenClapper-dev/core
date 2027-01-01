@@ -1,4 +1,4 @@
-// The Shot, Set and Location apps (docs/features/shots.md): one window per file. In the middle the stage: one of a shot's
+// The Shot, Set and Location apps (docs/features/shots.md), and a person's window in Team (docs/features/team.md): one window per file. In the middle the stage: one of a shot's
 // progressions in its editor (tracks/), or an item of the content looked at; a sketch is edited in place there. Beside it the
 // tools, the files and the properties, below it the progression's tracks and the content list. What is made inside a shot is
 // an internal file of it; a progression is one too (#426 feedback 4).
@@ -53,6 +53,7 @@ import { usePlaying } from "../tracks/clock";
 import { Editing } from "./SketchApp";
 import { StartScreen } from "./StartScreen";
 import { count } from "../count";
+import { PersonHead } from "../team/parts";
 import { useAppView, usePrefs } from "../prefs";
 import type { AppProps } from "./registry";
 import { FileLabel } from "../labels";
@@ -63,12 +64,14 @@ const PANELS: DockLayout = { left: { dir: "row", kids: [{ tabs: ["tools"] }, { t
 const PLACE_PANELS: DockLayout = { left: { tabs: ["files"], collapsed: true }, right: { tabs: ["props"] }, bottom: { tabs: ["content"] } };
 const isPicture = (f: FileRec | undefined) => !!f && PICTURE_TYPES.includes(f.type);
 
+/** A person's: their content is the window, there is no stage to look at it on. */
+const PERSON_PANELS: DockLayout = { left: { tabs: ["files"], collapsed: true }, right: { tabs: ["props"] } };
 /** A shot, set or location (by the window's app); opened without one, the start screen of that type (#426). */
 export function ShotApp(p: AppProps) {
   return p.resource ? <ShotView {...p} /> : <StartScreen winId={p.win.id} projectId={p.projectId} type={p.win.app} setTitle={p.setTitle} setRoute={p.setRoute} />;
 }
 
-function ShotView({ win, resource, projectId, setTitle, setRoute, focused }: AppProps) {
+export function ShotView({ win, resource, projectId, setTitle, setRoute, focused }: AppProps) {
   const id = resource?.id ?? "";
   const { files, bin } = store.useRoot(placeRoot(projectId));
   const f = files?.find((x) => x.id === id);
@@ -79,9 +82,9 @@ function ShotView({ win, resource, projectId, setTitle, setRoute, focused }: App
   return <ShotWindow key={f.id} f={f} files={files} bin={bin ?? []} projectId={projectId} active={focused} />;
 }
 
-/** The window of one shot, set or location. */
+/** The window of one shot, set, location or person. */
 function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: FileRec[]; bin: FileRec[]; projectId: string; active: boolean }) {
-  const shot = f.type === "shot", kind = kindOf(f.type), clipMs = usePrefs().clipHoldMs;
+  const shot = f.type === "shot", person = f.type === "person", kind = kindOf(f.type), clipMs = usePrefs().clipHoldMs;
   const lockRef = useRef<EditLock | null>(null);
   const { doc, change, flush: flushDoc, reset } = useDoc(f, shot ? lockRef : undefined);
   const map = useMemo(() => new Map([...bin, ...files].map((x) => [x.id, x])), [files, bin]);
@@ -120,7 +123,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
   const [about, setAbout] = useState<"item" | "clip">("clip");
   const [uses, setUses] = useState<FileUse[]>([]);
   useEffect(() => { void api.fetchUses(f.id).then(setUses, () => setUses([])); }, [f.id, f.updated_at]);
-  const [panels, setPanels, resetPanels] = usePanels(f.type, shot ? PANELS : PLACE_PANELS);
+  const [panels, setPanels, resetPanels] = usePanels(person ? "team" : f.type, shot ? PANELS : person ? PERSON_PANELS : PLACE_PANELS);
   const open = (x: FileRec) => openFile(x, map);
   const previewing = preview != null && doc.content.includes(preview) ? preview : null;
   /** Without a progression there is only what is looked at. */
@@ -155,7 +158,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
   /** Moves a file to the top of the content (adding it when it is not listed): what the shot is shown by, among its kind. */
   const toTop = (id: string) => {
     change((x) => ({ content: [id, ...x.content.filter((c) => c !== id)] }));
-    toast(`“${map.get(id) ? labelOf(map.get(id)!) : "It"}” is the thumbnail now`, { tone: "info" });
+    toast(`“${map.get(id) ? labelOf(map.get(id)!) : "It"}” is the ${person ? "portrait" : "thumbnail"} now`, { tone: "info" });
   };
   const removeEntry = (i: number) => {
     const id = doc.content[i], x = map.get(id), content = doc.content.filter((_, j) => j !== i);
@@ -298,10 +301,10 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
   const usedBy = uses.filter((x) => x.id !== f.id);
   const fileTab = (
     <>
-      <header className="sh-head">
+      {person ? <PersonHead f={f} files={files} map={map} /> : <header className="sh-head">
         <span className="sh-head__art sh-box">{cover ? <Pic seen={see(cover.to, map)} /> : <AppIcon {...fileSlate(f)} size={48} />}</span>
                 <span className="sh-head__type"><AppIcon {...fileSlate(f)} size={20} />{kind.label}<small>{!cover ? "" : cover.type === "progression" ? ` · thumbnail: the start of ${map.get(cover.to)?.name ?? "its progression"}` : " · thumbnail: its first picture"}</small></span>
-      </header>
+      </header>}
       <PropertyList key={f.id}>
         <PropertySections projectId={projectId} targets={[f]} defs={defs} files={files} />
         {f.type === "set" && <PropertySection title={`Shots that play here · ${pointsHere.length}`} icon="film-frame">{pointsHere.length ? <div className="sh-chips">{pointsHere.map((x) => <Chip key={x.id} f={x} onOpen={open} />)}</div> : !pointers("shot").length && !systemDef(defs, "shot.scene") ? offer("set", "Set") : <p className="sh-note">No shot plays here yet: none names this set{systemDef(defs, "shot.scene") ? ", or a scene that plays here" : ""}.</p>}</PropertySection>}
@@ -368,8 +371,8 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
   const menuItems = (id: string, i: number) => {
     const { x, missing } = entryOf(id), first = i === thumbAt;
     // A progression with something on it stands for the shot before any picture does.
-    const can = x?.type === "progression" ? allClips(x.id === progFile?.id ? tracks.body : tracksOf(x.body)).length > 0 : cover?.type !== "progression";
-    const thumb = { id: "thumb", label: first ? "Is the thumbnail" : "Use as thumbnail", icon: "image" as const, disabled: first || readonly || missing || !can };
+    const can = person ? x?.type === "photo" : x?.type === "progression" ? allClips(x.id === progFile?.id ? tracks.body : tracksOf(x.body)).length > 0 : cover?.type !== "progression";
+    const thumb = { id: "thumb", label: person ? (first ? "Is the portrait" : "Use as the portrait") : first ? "Is the thumbnail" : "Use as thumbnail", icon: "image" as const, disabled: first || readonly || missing || !can };
     const rename = { id: "rename", label: "Rename", icon: "edit" as const, kbd: keyFor("shot", "rename") };
     if (missing || !x) return [{ id: "remove", label: "Remove the item", icon: "close" as const }];
     if (x.type === "progression") return [thumb, { id: "show", label: "Open it here", icon: "slideshow" as const }, rename, { id: "dup", label: "Duplicate", icon: "copy" as const }, { separator: true as const }, { id: "remove", label: "Delete…", icon: "trash" as const, danger: true }];
@@ -438,8 +441,9 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
         onContextMenu={(e) => { e.preventDefault(); if (!readonly) contextMenu(e, [{ id: "list", label: "List it in the content", icon: "plus", run: () => change((c) => ({ content: [...c.content, id] })) }, named(x) && { id: "rename", label: "Rename", icon: "edit", kbd: keyFor("shot", "rename"), run: () => naming.rename(x) }]); }}><AppIcon {...fileSlate(x)} size={16} />{labelOf(x)}</button>; })}</div>
     </details>
   );
+  const thumbName = person ? "Portrait" : "Thumbnail";
   const isCur = (id: string) => (map.get(id)?.type === "progression" ? id === progFile?.id : previewing === id && (!progFile || mode !== "programme"));
-  const contentBody = !doc.content.length && !through.length ? <p className="sh-note">Nothing yet. Add photos, sketches or progressions.</p> : lines === "list" ? (
+  const contentBody = !doc.content.length && !through.length ? <p className="sh-note">{person ? "No photos yet. The first one is the portrait, in every list and on the crew list." : "Nothing yet. Add photos, sketches or progressions."}</p> : lines === "list" ? (
     <>
       <ul className="sh-lines">
         {doc.content.map((id, i) => {
@@ -447,7 +451,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
           return (
             <li key={id} data-sort data-file-id={id} role="button" tabIndex={0} className={cx("sh-line", isCur(id) && "is-current", missing && "is-missing")} style={sortL.style(i)} onPointerDown={readonly ? undefined : sortL.start(i)} onKeyDown={readonly ? undefined : sortL.keys(i)} onClick={() => clickEntry(id)} onDblClick={() => openEntry(id)} onContextMenu={rightMenu(id, i)}>
               <Icon name="grip" size={12} /><span className="sh-line__art sh-box"><Pic seen={s} /></span>
-              <span className="sh-line__name">{missing ? missingName(x) : naming.edit(x!) ?? <FileLabel f={x!} />}{i === thumbAt && <> <Badge tone="accent">Thumbnail</Badge></>}</span>
+              <span className="sh-line__name">{missing ? missingName(x) : naming.edit(x!) ?? <FileLabel f={x!} />}{i === thumbAt && <> <Badge tone="accent">{thumbName}</Badge></>}</span>
               <span className="sh-line__type">{x && !missing && <><AppIcon {...fileSlate(x)} size={20} />{metaOf(x)}</>}</span>
               {menuOf(id, i)}
             </li>
@@ -464,7 +468,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
           const { s, x, missing } = entryOf(id);
           return (
             <div key={id} data-sort data-file-id={id} role="button" tabIndex={0} className={cx("sh-tile", isCur(id) && "is-current", id === progFile?.id && "is-active", missing && "is-missing")} style={sortC.style(i)} onPointerDown={readonly ? undefined : sortC.start(i)} onKeyDown={readonly ? undefined : sortC.keys(i)} onClick={() => clickEntry(id)} onDblClick={() => openEntry(id)} onContextMenu={rightMenu(id, i)}>
-              <span className="sh-tile__art sh-box"><Pic seen={s} />{x && !missing && x.type !== "photo" && <span className="sh-tile__type"><AppIcon {...fileSlate(x)} size={20} /></span>}{x?.internal_of && <span className="sh-tile__lock" title="An internal file"><Icon name="lock" size={10} /></span>}{i === thumbAt && <span className="sh-tile__thumb">Thumbnail</span>}</span>
+              <span className="sh-tile__art sh-box"><Pic seen={s} />{x && !missing && x.type !== "photo" && <span className="sh-tile__type"><AppIcon {...fileSlate(x)} size={20} /></span>}{x?.internal_of && <span className="sh-tile__lock" title="An internal file"><Icon name="lock" size={10} /></span>}{i === thumbAt && <span className="sh-tile__thumb">{thumbName}</span>}</span>
               <span className="sh-tile__name" title={missing ? undefined : labelTip(x!)}>{missing ? missingName(x) : naming.edit(x!) ?? labelOf(x!)}</span>
               <span className="sh-tile__meta">{!missing && metaOf(x)}</span>
               {menuOf(id, i)}
@@ -479,13 +483,14 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
 
   const intoContentTarget: FilesTarget = { id: "content", where: "the content", takes, used: (id) => (doc.content.includes(id) ? 1 : 0), add: (ids) => addContent(ids) };
   const filesTargets: FilesTarget[] = [intoContentTarget, ...(shot ? [{ id: "prog", where: progFile ? progFile.name : "a new progression", takes: TAKES.progression, again: true, used: (id: string) => clips.filter((c) => c.file === id).length, add: intoProgression }] : [])];
+  const contentList = <div ref={contentRef} className={cx("sh-content", drops.over === "content" && "is-drop")} {...intoContent}>{contentBody}</div>;
   const dockPanels: DockPanel[] = [
     // Without a progression there is nothing to draw on.
     ...(shot && progFile ? [{ id: "tools", title: "Tools", icon: "brush" as const, slim: true, body: onStage ? <StageTools ed={ed} /> : null }] : []),
     { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={filesTargets} takes={shot ? "photos and sketches; compositions in a progression" : undefined} disabled={readonly} session={filesSession} /> },
     { id: "props", title: "Properties", icon: "info", body: <div className="sh-side"><div className="sh-tabs"><Segmented label="Side panel" value={entryLabel ? tab : "file"} onChange={setTab} options={[{ value: "file", label: kind.label, icon: kind.glyph }, ...(entryLabel ? [{ value: "entry", label: entryLabel, icon: onStage && !itemFirst ? (ed.chosen.length ? "tracks" as const : "aspect" as const) : kindOf(tabFile!.type).glyph }] : [])]} /></div>{tab === "entry" && entryLabel ? entryTab : fileTab}</div> },
     ...(shot ? [{ id: "prog", title: "Progression", icon: "slideshow" as const, actions: progHead || undefined, body: progBody }] : []),
-    { id: "content", title: "Content", icon: "files", actions: contentActions, body: <div ref={contentRef} className={cx("sh-content", drops.over === "content" && "is-drop")} {...intoContent}>{contentBody}</div> },
+    ...(person ? [] : [{ id: "content", title: "Content", icon: "files" as const, actions: contentActions, body: contentList }]),
   ];
 
   const tk = useTracksMenus(ed, scale, !onStage);
@@ -506,10 +511,10 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
     ...(shot ? [tk.clip, tk.playback] : []),
   ];
   return (
-    <Frame app={f.type} file={f} slate={fileSlate(f)} name={f.name} onRename={readonly ? undefined : (to) => store.rename(f, to, lock.editing && shot ? lock.holder : undefined)} menus={menus}
+    <Frame app={person ? "team" : f.type} file={f} slate={fileSlate(f)} name={f.name} onRename={readonly ? undefined : (to) => store.rename(f, to, lock.editing && shot ? lock.holder : undefined)} menus={menus}
       lock={shot ? <LockControl what="shot" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(async () => { await flush(); })} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} /> : undefined}
       saved={shot && progFile && lock.editing ? <SavedMark state={tracks.saved} /> : undefined}
-      bar={shot ? ["undo", "redo", "stage-zoom-out", "stage-fit", "stage-zoom-in", BAR_GAP, "stage"] : ["add-files", "new-sketch"]}
+      bar={shot ? ["undo", "redo", "stage-zoom-out", "stage-fit", "stage-zoom-in", BAR_GAP, "stage"] : person ? [] : ["add-files", "new-sketch"]}
       options={onStage && !readonly ? <DrawOptions draw={ed.draw} /> : undefined}
       dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zones: editing ? ["bottom"] : undefined, oneSide: true, zoneSizes: { left: 540, right: 340, bottom: shot ? 300 : 220 } }}
       status={<>{doc.content.length} in the content{through.length > 0 && <>, {through.length} more through progressions</>}{progFile && <> · {progFile.name}: {count(clips.length, "clip")}, {clock(lengthOf(tracks.body))}{ed.sel.length > 0 && <>, <strong>{ed.sel.length} selected</strong></>}</>}{internal.length > 0 && <> · {count(internal.length, "internal file")}</>}{playing && <> · playing</>}{editing && <> · editing <strong>{editFile && labelOf(editFile)}</strong> in place</>}{readonly && <> · read-only{lock.live ? ", live" : ", read again every 5 s"}</>}</>}>
@@ -524,7 +529,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
           </div>
           <Editing key={editFile.id} holderRef={sketchHolder} file={editFile} files={files} projectId={projectId} active={active} hosted live={liveNow} me={{ id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" }} nameOf={nameOf} />
         </div>
-      ) : (
+      ) : person ? <div className="sh-whole">{contentActions}{contentList}</div> : (
         <StageSplit mode={progFile ? mode : "source"} name={progFile?.name ?? ""} source={<div className={cx("sh-stage", "sh-stage--source", drops.over === "stage" && "is-drop")} {...ontoStage}>{source}</div>}><EditStage ed={ed} /></StageSplit>
       )}
       {gapLine && createPortal(<i className="oc-drop-line" style={gapLine.at} />, gapLine.layer)}

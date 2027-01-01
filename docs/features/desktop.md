@@ -132,6 +132,7 @@ An app declares its name, glyph and colour (every app and extension its own colo
 | Files | `apps/FilesApp.tsx` | The files of the place: its folders, one window per folder ([files](files.md)). A project starts with a folder per type: Photos (collections, import; [media](media.md)), Shots, Sets and so on, as an OS's Pictures or Documents (#426, #746) |
 | Photo | `apps/PhotoApp.tsx` | One photo with its facts, one window per photo ([media](media.md#photo-app-appsphotoapptsx-route-photoid)) |
 | Shot, Set, Location, Sketch, Board, Timeline, [Script](script.md) | `apps/ShotApp.tsx`, `SketchApp.tsx`, `BoardApp.tsx`, `TimelineApp.tsx`, `ScriptApp.tsx` | One file per window; Timeline also shows the project's master timeline ([timeline](timeline.md)) |
+| Team | `apps/TeamApp.tsx` | The project's people: a list by department, cards, lanes; a person opens in a window ([team](team.md)) |
 | Task manager | `apps/TasksApp.tsx` | Every window of every desktop ([above](#task-manager)) |
 | Recycle bin | `apps/BinApp.tsx` | What was deleted: restore, delete permanently, empty |
 

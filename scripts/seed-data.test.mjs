@@ -21,7 +21,7 @@ test("every file of the seed is valid, and the same on every run", () => {
 
 test("the seed has something for every part of the app", () => {
   const types = new Set(seed.files.map((f) => f.type));
-  for (const t of ["folder", "collection", "property", "preset", "set", "location", "shot", "progression", "sketch", "composition", "template", "board", "flow", "timeline", "shotlist", "filter", "shortcut"]) assert.ok(types.has(t), t);
+  for (const t of ["folder", "collection", "property", "preset", "set", "location", "person", "shot", "progression", "sketch", "composition", "template", "board", "flow", "timeline", "shotlist", "filter", "shortcut"]) assert.ok(types.has(t), t);
   const made = new Set(seed.script.plan.make.map((m) => m.type));
   for (const t of ["scene", "character", "extra", "prop", "vehicle", "costume", "makeup", "animal", "sound", "effect", "dressing"]) assert.ok(made.has(t), t);
   assert.ok(!made.has("set"), "the headings name the sets that are there");
@@ -32,10 +32,11 @@ test("days are counted from today", () => {
 });
 
 test("the data names no account, address or device", () => {
+  // Mail addresses of invented people are in the one domain nobody can have.
   const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && !e.name.endsWith(".jpg")).map((e) => join(e.parentPath, e.name));
   for (const f of files) {
     const text = readFileSync(f, "utf8");
-    assert.doesNotMatch(text, /[\w.+-]+@[\w-]+\.\w+|\b(?:\d{1,3}\.){3}\d{1,3}\b|(?:[0-9a-f]{2}:){5}[0-9a-f]{2}/i, f);
+    assert.doesNotMatch(text, /[\w.+-]+@(?!(?:[\w-]+\.)*example\b)[\w-]+(?:\.\w+)+|\b(?:\d{1,3}\.){3}\d{1,3}\b|(?:[0-9a-f]{2}:){5}[0-9a-f]{2}/i, f);
     assert.doesNotMatch(text, /[0-9a-f]{8}-[0-9a-f]{4}-/i, `${f}: files are named by their keys, never by an id`);
   }
 });

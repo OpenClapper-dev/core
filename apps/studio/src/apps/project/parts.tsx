@@ -39,6 +39,8 @@ export function FieldPreview({ name, def }: { name: string; def: PropertyDef }) 
             : def.field === "number" ? <TextInput size="sm" readOnly placeholder={def.unit ? `0 ${def.unit}` : "0"} style={{ width: 90 }} />
               : def.field === "date" ? <DateInput size="sm" value={null} onCommit={() => {}} />
                 : def.field === "reference" ? <span className="pc-ref">{target && <AppIcon kind="file" glyph={target.glyph} color={target.color} size={20} />}{def.many ? `Pick ${target ? target.plural.toLowerCase() : "files"}` : `Pick a ${target ? target.label.toLowerCase() : "file"}`}</span>
+                  : def.field === "periods" ? <Button size="sm" variant="quiet" icon="plus">Add a period</Button>
+                  : def.field === "phone" || def.field === "email" ? <TextInput size="sm" icon={FIELD_ICON[def.field]} readOnly placeholder={def.field === "phone" ? "+49 30 …" : "name@…"} style={{ width: 150 }} />
                   : def.field === "position" ? <Button size="sm" variant="quiet" icon="pin">Set position</Button>
                     : def.field === "light" ? <Select size="sm" value="" onChange={() => {}} options={[{ value: "", label: "Any time" }, ...LIGHTS.map((l) => ({ value: l as string, label: LIGHT_LABELS[l] }))]} />
                       : def.field === "composed" ? <TextInput size="sm" readOnly placeholder="Made from its pattern" style={{ width: 150 }} />

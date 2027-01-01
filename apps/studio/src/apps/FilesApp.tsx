@@ -378,7 +378,7 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
       ] }, "-",
       { id: "file-rename", label: "Rename", icon: "edit", kbd: key("rename"), disabled: !one || !!one.fixed, title: why, run: () => { if (one) b.naming.rename(one); } },
       { id: "duplicate", label: "Duplicate", icon: "copy", disabled: !one || !!one.fixed, title: why, run: () => { if (one) void ops.duplicateFile(one); } },
-      ...(home ? [copyOutEntry(one) || { id: "copy-to", label: "Copy to a project…", icon: "reel" as const, disabled: true, run: () => {} }] : []),
+      ...(home || is("person") ? [copyOutEntry(one) || { id: "copy-to", label: "Copy to a project…", icon: "reel" as const, disabled: true, run: () => {} }] : []),
       { id: "move", label: "Move", disabled: !free.length, items: [
         { id: "move-to", label: "Move to…", icon: "folder", run: () => ops.moveFilesTo(root, all, chosen, rootLabel) },
         { id: "move-top", label: "To the top level", icon: "arrow-up", disabled: chosen.every((x) => x.container === null), run: () => void ops.moveFiles(root, all, chosen, null) },

@@ -4,7 +4,7 @@
  * location can be used, a car is rented: the property says what its periods mean. Kept, shown and found like any other
  * value; nothing plans with it.
  */
-import { isClock, isDate, showDate } from "./dates.ts";
+import { addDays, isClock, isDate, showDate, weekdayOf } from "./dates.ts";
 
 /** One stretch: both days are in it. Without `start` it begins with its first day, without `end` it lasts to the end of its last. */
 export interface Period { from: string; to: string; start?: string; end?: string; note?: string }
@@ -49,5 +49,20 @@ export const periodsCount = (v: readonly Period[]): string => (v.length === 1 ? 
 
 /** The same days without their times, for a property whose periods are whole days from now on. */
 export const withoutTimes = (v: readonly Period[]): Period[] => v.map(({ start: _s, end: _e, ...p }) => p);
-/** The period a new row starts with: the day after the last one entered, or the day given. */
-export const nextPeriod = (v: readonly Period[], today: string): Period => { const day = v.length ? v[v.length - 1].to : today; return { from: day, to: day }; };
+/** The period a new row starts with: the day after the last one entered, or today. */
+export const nextPeriod = (v: readonly Period[], today: string): Period => { const day = v.length ? addDays(v[v.length - 1].to, 1) : today; return { from: day, to: day }; };
+/** A period with one of its parts changed, and the others brought along where they no longer fit: the last day never before the first, on one day no end before its start. */
+export function withPart(p: Period, part: Partial<Period>): Period {
+  const n: Period = { ...p, ...part };
+  if (n.to < n.from) { if ("to" in part) n.from = n.to; else n.to = n.from; }
+  if (n.from === n.to && n.start && n.end && n.end <= n.start) { if ("end" in part) delete n.start; else delete n.end; }
+  for (const k of ["start", "end", "note"] as const) if (!n[k]) delete n[k];
+  return n;
+}
+/** The first day of a small calendar over the periods: the Monday of the first one that is not over, else of the last one. */
+export function periodsFrom(v: readonly Period[], today: string): string {
+  const all = inOrder(v), at = all.find((p) => p.to >= today) ?? all[all.length - 1], day = at ? (at.from < today && at.to >= today ? today : at.from) : today;
+  return addDays(day, -weekdayOf(day));
+}
+/** The period a day lies in, if any. */
+export const periodOn = (v: readonly Period[], day: string): Period | undefined => v.find((p) => p.from <= day && day <= p.to);

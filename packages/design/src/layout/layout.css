@@ -50,6 +50,7 @@ button.oc-card:focus-visible{outline:0;box-shadow:var(--ring)}
 .oc-props__linelabel{flex:none;width:7.5ch;min-width:60px;color:var(--text-secondary);font-size:var(--font-size-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .oc-props__linectl{flex:1;min-width:0;display:flex;align-items:center;gap:var(--space-3)}
 .oc-props__linectl>.oc-input,.oc-props__linectl>.oc-selectbox{min-width:0}
+.oc-props__block{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:var(--space-3);padding:5px var(--space-5) var(--space-3) var(--space-7);line-height:18px}
 .oc-props__row{display:grid;grid-template-columns:minmax(72px,40%) minmax(0,1fr);align-items:start;gap:var(--space-4);min-height:var(--row-h);padding:5px var(--space-5) 5px var(--space-7);box-sizing:border-box;line-height:18px}
 .oc-props__row--control{align-items:center;padding-block:2px}
 .oc-props__label{color:var(--text-secondary);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:break-word}

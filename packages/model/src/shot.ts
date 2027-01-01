@@ -29,11 +29,12 @@ export const PICTURE_TYPES: readonly string[] = ["photo", "sketch"];
 /**
  * What a shot, a set or a location is shown by (#611): the stage at the start of its first progression that has something on
  * it, else the first photo or sketch of its content. `typeOf` says what a referenced file is (null: missing), `filled`
- * whether a progression has a clip.
+ * whether a progression has a clip; `of`: the type of the file whose content it is.
  */
-export function shotCover(refs: readonly Ref[], typeOf: (id: string) => string | null, filled: (id: string) => boolean): Cover | null {
+export function shotCover(refs: readonly Ref[], typeOf: (id: string) => string | null, filled: (id: string) => boolean, of: string = "shot"): Cover | null {
   const content = refs.filter((r) => r.kind === "content").map((r) => ({ to: r.to, type: typeOf(r.to) ?? "" }));
-  const c = content.find((x) => x.type === "progression" && filled(x.to)) ?? content.find((x) => PICTURE_TYPES.includes(x.type));
+  // A person has a portrait (#743): a photo, and no drawing stands in for it.
+  const c = of === "person" ? content.find((x) => x.type === "photo") : content.find((x) => x.type === "progression" && filled(x.to)) ?? content.find((x) => PICTURE_TYPES.includes(x.type));
   return c ? (c as Cover) : null;
 }
 

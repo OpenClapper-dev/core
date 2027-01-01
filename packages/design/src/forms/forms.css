@@ -184,6 +184,34 @@ html[data-touch] .oc-swatches>*{width:30px;height:30px}
 .oc-clock__cols{display:flex;align-items:center;gap:var(--space-2)}
 .oc-clock__col{position:relative;flex:1;display:grid;height:204px;overflow:auto;scrollbar-width:thin}
 
+/* Periods: the rows they are entered in, the lines they read as, the small calendar. */
+.oc-periods{display:grid;gap:var(--space-4);justify-items:start;width:100%}
+.oc-periods__row{display:grid;gap:var(--space-2);width:100%;padding-bottom:var(--space-4);border-bottom:var(--border-w) solid var(--border-divider)}
+.oc-periods__days{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);min-width:0}
+.oc-periods__days>.oc-input{flex:1 1 128px;min-width:0}
+.oc-periods__days>span:not(.oc-input){color:var(--text-secondary)}
+.oc-periods__note{display:flex;align-items:center;gap:var(--space-2);min-width:0}
+.oc-periods__note>.oc-input{flex:1;min-width:0}
+.oc-periods__acts{display:inline-flex;flex:none}
+.oc-periodlist{display:grid;gap:var(--space-3);margin:0;padding:0;list-style:none}
+.oc-periodlist>li{display:flex;align-items:flex-start;gap:var(--space-3);min-width:0;line-height:1.4}
+.oc-periodlist>li>.oc-icon{flex:none;margin-top:2px;color:var(--text-secondary)}
+.oc-periodlist>li>span{min-width:0;overflow-wrap:anywhere}
+.oc-periodlist strong{font-weight:var(--weight-medium)}
+.oc-periodlist small{display:block;color:var(--text-secondary);font-size:var(--font-size-sm)}
+.oc-strip{display:grid;grid-template-columns:repeat(7,30px);gap:2px;font:var(--weight-medium) var(--font-size-2xs)/1 var(--font-mono)}
+.oc-strip__head{grid-column:1/-1;gap:var(--space-2);display:flex;align-items:center;justify-content:space-between;color:var(--text-secondary);font:var(--weight-regular) var(--font-size-2xs)/1.3 var(--font-sans);white-space:nowrap}
+.oc-strip__head>span:last-child{display:inline-flex}
+.oc-strip__wd{padding-bottom:2px;color:var(--text-secondary);text-align:center}
+.oc-strip__day{display:grid;place-items:center;box-sizing:border-box;height:24px;border:var(--border-w) solid var(--border-divider);border-radius:var(--radius-xs);color:var(--text)}
+.oc-strip__day.is-weekend{color:var(--text-secondary)}
+.oc-strip__day.is-today{border-color:var(--text)}
+.oc-strip__day.is-hit{border-color:var(--_mark);background:var(--_tint);color:var(--text);font-weight:var(--weight-bold)}
+.oc-strip__day.is-hit.is-part{background:linear-gradient(135deg,var(--_tint) 50%,transparent 50%)}
+.oc-strip{--_mark:var(--warning);--_tint:var(--warning-tint)}
+.oc-strip--in{--_mark:var(--success);--_tint:var(--success-tint)}
+.oc-strip--out .oc-strip__day.is-hit:not(.is-part){text-decoration:line-through}
+
 /* A name edited where it stands (NameEdit, #587): the field has the name's own type and size, so nothing around it moves. */
 .oc-nameedit{position:relative;display:flex;min-width:0;max-width:100%;color:var(--text);cursor:text}
 .oc-nameedit__el{box-sizing:border-box;width:100%;min-width:0;height:22px;margin:-3px 0;padding:0 var(--space-2);border:var(--border-w) solid var(--focus);border-radius:var(--radius-xs);outline:0;background:var(--field);color:inherit;font:inherit;text-align:inherit;user-select:text;box-shadow:var(--ring)}

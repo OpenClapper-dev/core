@@ -53,7 +53,7 @@ const LISTED = 12;
 /** What a board takes: what can be placed, and a template, which makes an instance (#616). */
 const TAKES: readonly string[] = [...PLACEABLE, "template"];
 /** The placed files whose menu makes an area of them: the ones other files are gathered under. */
-const AREA_OF: readonly string[] = ["shot", "set", "location"];
+const AREA_OF: readonly string[] = ["shot", "set", "location", "person"];
 const AREA_TOOL = [{ id: "area", icon: "window", label: "Area" }] as const;
 type ToolKey = Parameters<typeof keyFor<"board">>[1];
 

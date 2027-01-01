@@ -21,6 +21,7 @@ import { DevicesApp } from "./DevicesApp";
 import { PresetsApp } from "./PresetsApp";
 import { SettingsApp } from "./SettingsApp";
 import { ShotListApp } from "./ShotListApp";
+import { TeamApp } from "./TeamApp";
 import { TasksApp } from "./TasksApp";
 
 /**
@@ -87,6 +88,8 @@ const APPS: AppDef[] = [
     fromRoute: (rest) => ({ resource: rest ? { type: "set", id: rest } : null }), about: "A set: the place in the story, with what describes it" },
   { id: "location", lives: "project", name: "Location", glyph: TYPE_GLYPHS.location, color: 3, tier: "core", singleton: false, opens: ["location"], defaultSize: { w: 1100, h: 720 }, minSize: { w: 640, h: 420 }, component: ShotApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "location", id: rest } : null }), about: "A location: the real place, with what was gathered there" },
+  { id: "team", lives: "project", name: "Team", glyph: TYPE_GLYPHS.person, color: 10, tier: "core", singleton: false, opens: ["person"], defaultSize: { w: 1180, h: 760 }, minSize: { w: 640, h: 420 }, component: TeamApp,
+    fromRoute: (rest) => ({ resource: rest ? { type: "person", id: rest } : null }), about: "The crew and the cast: who does what, and how to reach them" },
   { id: "timeline", lives: "project", name: "Timeline", glyph: TYPE_GLYPHS.timeline, color: 6, tier: "standard", singleton: false, opens: ["timeline"], defaultSize: { w: 1320, h: 840 }, minSize: { w: 760, h: 500 }, component: TimelineApp,
     fromRoute: timelineFromRoute, about: "Clips with hold times, played back" },
   { id: "layouts", lives: "home", name: "Camera layouts", glyph: TYPE_GLYPHS.layout, color: 10, tier: "core", singleton: true, opens: ["layout"], defaultSize: { w: 1280, h: 820 }, minSize: { w: 760, h: 520 }, component: LayoutsApp,

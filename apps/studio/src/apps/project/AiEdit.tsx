@@ -22,7 +22,7 @@ interface Entry { remove?: boolean; id?: string; name?: string; type?: string; o
 interface Change { what: string; from?: string; to?: string; added?: string[]; removed?: string[]; cost?: string }
 interface Item { key: string; kind: "new" | "changed" | "removed"; before?: Definition; name: string; after: PropertyDef; changes: Change[]; problems: string[]; /** What is left of the values that do not fit a change: null clears one. */ values?: Record<string, PropertyValue | null> }
 
-const REF_TARGETS = ["set", "location", "shot", "photo", "sketch", "board", "collection", "timeline"];
+const REF_TARGETS = ["set", "location", "person", "character", "extra", "shot", "photo", "sketch", "board", "collection", "timeline"];
 const slim = (d: Definition) => ({
   id: d.id, name: d.name, type: d.def.field,
   ...(d.def.options ? { options: d.def.options.map((o) => o.label) } : {}),
@@ -34,7 +34,7 @@ const slim = (d: Definition) => ({
 export function buildPrompt(mode: Mode, request: string, defs: Definition[]): string {
   const sections = [...new Set(defs.map((d) => d.def.section).filter(Boolean))];
   return `You are helping to set up the properties of a film project in OpenClapper.
-Properties are the metadata fields on the project's files: shots, photos, sketches, sets, locations and others.
+Properties are the metadata fields on the project's files: shots, photos, sketches, sets, locations, people and others.
 
 TASK
 ${mode === "add"
@@ -51,7 +51,7 @@ ANSWER FORMAT
 Answer with one JSON array and nothing else: no explanation, no code fence. Each entry is an object:
 - "id": only for a property you change; copied from the list above. New properties have no "id".
 - "name": short, it is used as a column heading.
-- "type": one of "text", "long" (several lines), "number", "yesno", "choice" (one of the options), "multi" (several of the options), "date", "reference" (points at files), "position" (a place on the map). "composed" (made from other properties) stays as it is: never give a new property this type.
+- "type": one of "text", "long" (several lines), "number", "yesno", "choice" (one of the options), "multi" (several of the options), "date", "periods" (stretches of days), "phone", "email", "reference" (points at files), "position" (a place on the map). "composed" (made from other properties) stays as it is: never give a new property this type.
 - "options": for "choice" and "multi" only. 2 to 30 strings without duplicates, in the order they should appear.
 - "target" and "many": for "reference" only. "target" is one of ${REF_TARGETS.map((t) => `"${t}"`).join(", ")}; "many" is true when it can hold several.
 - "on": the file types that carry the property, from ${PROPERTY_TYPES.map((t) => `"${t}"`).join(", ")}.
@@ -117,6 +117,9 @@ function read(answer: string, mode: Mode, defs: Definition[], files: readonly Fi
       after.many = typeof e.many === "boolean" ? e.many : !!before?.def.many;
     }
     if (f === "number" && before?.def.unit) after.unit = before.def.unit;
+    // What this form does not ask about stays as it is.
+    if (before?.def.starter && before.def.field === f) after.starter = before.def.starter;
+    if (f === "periods" && before?.def.field === f) { if (before.def.means) after.means = before.def.means; if (before.def.times !== undefined) after.times = before.def.times; }
     const changes: Change[] = [];
     // The review says what is lost, so no migration step follows: what is left of a value stays, the rest is cleared.
     const conflicts = before ? planChange(before.def, after, heldValues(files, before.id, after.dependsOn?.property)).conflicts : [];

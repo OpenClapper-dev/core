@@ -44,3 +44,13 @@ A project starts without any (as for [every property](properties.md)); the Team 
 ## The account
 
 A person may be linked to an account that reaches the project (`account` in the file's body, [data model](../data-model.md)). The link says that the two are the same human and **grants nothing**: who may open the project is set in Settings › Members. It stays when the account loses its access.
+
+## In the Studio: the Team app (`apps/studio/src/apps/TeamApp.tsx`)
+
+- **The list** has everyone, grouped by **Department** in the job list's order (the cast and the extras last), with position, phone, e-mail, the roles and how many periods of "Not available" there are. It is a [start screen](desktop.md) on the file browser: search, filters, columns, sorting, grouping, List, Cards (with the portrait and what somebody is) and **Lanes** (by department until another property is picked; empty ones left out; a drop sets the value).
+- **Everyone · Crew · Cast · Extras** beside the search, with their numbers, are the options of Group; a new person gets the one that is shown.
+- **A project without the properties** has a line above the list that adds all of them at once. Single ones that are missing are under "Add a property" at the end of a person's Properties; the same is there for a location ("Not available") and an extra of the breakdown.
+- **Phone and e-mail are links** wherever a list shows them and have a button beside their field: the system's own app calls or writes.
+- **A person's window** is their content, as cards or rows, with the Properties beside it and the Files panel to gather from. The first photo is marked as the portrait; "Use as the portrait" in a photo's menu moves it to the front.
+- **Periods** read as lines with a small calendar; "Edit the periods" opens the rows. Settings › Properties says per property what its periods mean and whether they can have times.
+- **Copy to a project…** in a person's menus says what goes along and what stays.
