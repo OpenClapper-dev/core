@@ -102,7 +102,7 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
   const liveNow = useLive(projectId), people = usePeople(projectId);
   const nameOf = (u: string) => (u === me?.id ? "You" : people.get(u) ?? "Someone");
   const lockRef = useRef<EditLock | null>(null), doc = useScriptDoc(f, text, projectId, lockRef);
-  const lock = useEditLock(f, nameOf, doc.fresh, () => doc.flush(), { realtime: liveNow === "realtime", onRemote: (d) => doc.show(bodyOf(d)) });
+  const lock = useEditLock(f, nameOf, doc.mine, doc.fresh, () => doc.flush(), { realtime: liveNow === "realtime", onRemote: (d) => doc.show(bodyOf(d)) });
   lockRef.current = lock;
   const [panels, setPanels, resetPanels] = usePanels("script", PANELS);
 
@@ -185,7 +185,7 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
       await doc.flush();
       const r = await api.restoreCheckpoint(f.id, c.id, lock.holder);
       setLooking(null);
-      doc.change(bodyOf(r.file), true);
+      doc.change(bodyOf(r.file), true); lock.noted(r.file);
       await points.load();
       void store.loadFiles(placeRoot(projectId), [f.id]);
       toast(r.kept ? `Rolled back to “${checkpointLabel(c)}”. What was there before is a checkpoint too.` : `Rolled back to “${checkpointLabel(c)}”`);

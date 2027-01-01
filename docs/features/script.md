@@ -85,7 +85,7 @@ One flowing page in the usual layout, 60 characters of action to a line, in the 
 
 As a [board](board.md): one window edits at a time and holds the lock, the others watch, at once in a project set to realtime (a long script once a second). It saves by itself 1.2 s after the last key, and at least every 8 s while one goes on typing. Ctrl + S saves at once. None of that makes a version.
 
-A browser tab closed right after a key sends the last words on its way out. A request that outlives its page carries at most 64 KiB (about 15 pages); a longer script's text stays in this browser and is saved when the script is opened here again, unless it was changed since, which a toast says (`script/rescue.ts`).
+A browser tab closed right after a key sends the last words on its way out. A request that outlives its page carries at most 64 KiB (about 15 pages); a longer script's text, or one written after a pause in which the lock may have run out (#775), stays in this browser and is saved when the script is opened here again, unless it was changed since, which a toast says (`script/rescue.ts`).
 
 The text is read with the script alone: a project's list of files leaves it out.
 

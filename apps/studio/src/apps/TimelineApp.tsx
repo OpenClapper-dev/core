@@ -29,7 +29,7 @@ import { labelOf, readerOf } from "../props";
 import { PropertySections } from "../propertyEditors";
 import { ChapterList, ClipPanel } from "../tracks/ClipPanel";
 import { usePlaying } from "../tracks/clock";
-import { useTracksDoc } from "../tracks/doc";
+import { useTracksDoc, type TracksDoc } from "../tracks/doc";
 import { useTracksMenus } from "../tracks/commands";
 import { EditStage, StageTools } from "../tracks/EditStage";
 import { worldOf } from "../tracks/shown";
@@ -83,8 +83,8 @@ function Timeline({ f, files, bin, projectId, active, start, setRoute, close }: 
   const map = useMemo(() => new Map([...bin, ...files].map((x) => [x.id, x])), [files, bin]), world = useMemo(() => worldOf(files, map), [files, map]);
   const art = useFileArt(files, map);
 
-  const lockRef = useRef<EditLock | null>(null), late = useRef<{ show: (b: unknown) => void; flush: () => Promise<unknown> } | null>(null);
-  const lock = useEditLock(f, nameOf, (x) => late.current?.show(x.body), () => late.current?.flush(), { realtime: liveOf(projectId) === "realtime", onRemote: (d) => late.current?.show(d.body) });
+  const lockRef = useRef<EditLock | null>(null), late = useRef<TracksDoc | null>(null);
+  const lock = useEditLock(f, nameOf, () => late.current?.mine() ?? null, (x) => late.current?.show(x.body), () => late.current?.flush(), { realtime: liveOf(projectId) === "realtime", onRemote: (d) => late.current?.show(d.body) });
   lockRef.current = lock;
   const readonly = !lock.editing;
   const doc = useTracksDoc(f, projectId, world, lockRef, lock.editing, (b: TracksBody) => lock.send(() => ({ body: b as unknown as Record<string, unknown> })));

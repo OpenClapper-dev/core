@@ -104,7 +104,7 @@ export function Editing({ f, files, bin, projectId, active, close, hosted, sheet
   const waits = useRef<{ save?: ReturnType<typeof setTimeout>; picture?: ReturnType<typeof setTimeout> }>({});
   /** What is on its way to the server: one save or picture after the other. */
   const under = useRef<Promise<unknown>>(Promise.resolve());
-  const lock = useEditLock(f, nameOf, (x) => { history.clear(); show(bodyOf(x)); setRemote(null); }, () => leave(),
+  const lock = useEditLock(f, nameOf, () => ({ body: latest.current, refs: boardRefs(latest.current) as { kind: string; to: string }[] }), (x) => { history.clear(); show(bodyOf(x)); setRemote(null); }, () => leave(),
     { realtime: liveNow === "realtime", onRemote: (d) => show(bodyOf(d)), onDraft: setRemote });
 
   const failed = (e: unknown) => { if (e instanceof api.ApiError && e.status === 423) lock.lost(); else toastError(e); };
@@ -113,13 +113,12 @@ export function Editing({ f, files, bin, projectId, active, close, hosted, sheet
     clearTimeout(waits.current.save); waits.current.save = undefined;
     return inTurn(async () => {
       if (!lock.held()) return;
-      const b = latest.current;
       setSaved("saving");
       try {
-        await store.saveFile(f.id, { body: b, refs: boardRefs(b) as { kind: string; to: string }[] }, lock.holder);
+        await lock.save();
         setSaved(waits.current.save ? "changed" : "saved");
         void store.loadFiles(placeRoot(projectId), [f.id]);
-      } catch (e) { setSaved("unsaved"); failed(e); }
+      } catch (e) { setSaved("unsaved"); toastError(e); }
     });
   };
   const picture = () => {

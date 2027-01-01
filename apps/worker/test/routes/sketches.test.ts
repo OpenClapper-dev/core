@@ -90,6 +90,19 @@ describe("the edit lock", () => {
     await ok(api(u.token, "POST", `/api/files/${c}/lock`, { holder: "window-cccc" }), 200);
   });
 
+  test("the answer says whether the window held it all along: not when it ran out, was let go or taken in between (#775)", async () => {
+    await newProject();
+    const c = uuid();
+    await put(c, { type: "sketch", project_id: project }, 201);
+    const lock = async (holder: string, more = {}) => (await ok<{ renewed: boolean }>(api(u.token, "POST", `/api/files/${c}/lock`, { holder, ...more }))).renewed;
+    expect([await lock("window-aaaa"), await lock("window-aaaa")]).toEqual([false, true]);
+    await env.DB.prepare("UPDATE files SET lock_until = ?2 WHERE id = ?1").bind(c, new Date(Date.now() - 1000).toISOString()).run();
+    expect([await lock("window-aaaa"), await lock("window-aaaa")]).toEqual([false, true]);
+    expect(await lock("window-bbbb", { take_over: true })).toBe(false);
+    await api(u.token, "DELETE", `/api/files/${c}/lock?holder=window-bbbb`);
+    expect(await lock("window-aaaa")).toBe(false);
+  });
+
   test("take over: from another window of the same person (#556)", async () => {
     await newProject();
     const c = uuid();
@@ -163,12 +176,12 @@ describe("live updates", () => {
     const editor = (await live("weditor000001")).webSocket!;
     editor.accept();
     const body = paper;
-    editor.send(JSON.stringify({ type: "doc", body, base: null }));
-    viewer.send(JSON.stringify({ type: "doc", body: { forged: true }, base: null }));
+    editor.send(JSON.stringify({ type: "doc", body, refs: [] }));
+    viewer.send(JSON.stringify({ type: "doc", body: { forged: true }, refs: [] }));
     editor.send(JSON.stringify({ type: "draft", draft: null }));
     await new Promise((r) => setTimeout(r, 200));
     // The lock was taken before the viewer came: it hears who holds it at once (#426).
-    expect(inbox).toMatchObject([{ type: "editor", by: u.id, until: expect.any(String) }, { type: "editor", by: u.id }, { type: "doc", body, base: null }, { type: "draft", draft: null }]);
+    expect(inbox).toMatchObject([{ type: "editor", by: u.id, until: expect.any(String) }, { type: "editor", by: u.id }, { type: "doc", body, refs: [] }, { type: "draft", draft: null }]);
     editor.close(1000); viewer.close(1000);
     // A project that watches the content every 5 seconds still gets the lock live.
     await ok(api(u.token, "PUT", `/api/projects/${project}`, { name: `P ${project}`, live: "gradual" }));

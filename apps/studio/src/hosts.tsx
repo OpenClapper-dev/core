@@ -22,7 +22,7 @@ interface OpenMenu { page: string; x: number; y: number; right?: number; /** Ope
 
 let menu: OpenMenu | null = null;
 /** Dialogs of an app's own making (a folder picker), drawn above every window until they close themselves; one per OS window. */
-let customs: { id: number; page: string; render: (close: () => void) => ComponentChildren }[] = [];
+let customs: { id: number; page: string; render: (close: () => void) => ComponentChildren; waits?: boolean }[] = [];
 let toasts: ToastItem[] = [];
 /** One question at a time in an OS window. */
 let asks: (ConfirmAsk | PromptAsk)[] = [];
@@ -132,9 +132,11 @@ function MenuHost({ m }: { m: OpenMenu }) {
 /** Show a dialog built by the caller; it gets `close` and is gone once that is called. */
 export function openDialog(render: (close: () => void) => ComponentChildren) {
   const page = activePage();
-  customs = [...customs.filter((x) => x.page !== page), { id: ++seq, page, render }];
+  customs = [...customs.filter((x) => x.page !== page || x.waits), { id: ++seq, page, render }];
   notify();
 }
+/** One that nobody asked for and nobody may miss: it waits until the dialog that is open is closed, and no other takes its place. */
+export function queueDialog(render: (close: () => void) => ComponentChildren) { customs = [...customs, { id: ++seq, page: activePage(), render, waits: true }]; notify(); }
 const closeDialog = (id: number) => () => { customs = customs.filter((x) => x.id !== id); notify(); };
 
 function PromptDialog({ q, close }: { q: PromptAsk; close: (v: string | null) => void }) {
@@ -160,7 +162,7 @@ function PromptDialog({ q, close }: { q: PromptAsk; close: (v: string | null) =>
 export function Hosts({ page = MAIN }: { page?: string }) {
   const [, tick] = useState(0);
   useEffect(() => { const cb = () => tick((n) => n + 1); listeners.add(cb); return () => { listeners.delete(cb); }; }, []);
-  const q = asks.find((x) => x.page === page), custom = customs.find((x) => x.page === page);
+  const q = asks.find((x) => x.page === page), custom = customs.find((x) => x.page === page && !x.waits) ?? customs.find((x) => x.page === page);
   const answer = (v: boolean | string | null) => { asks = asks.filter((x) => x !== q); notify(); (q!.done as (x: unknown) => void)(v); };
   return (
     <>

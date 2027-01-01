@@ -44,21 +44,23 @@ export function useScriptDoc(f: FileRec, text: ScriptBody, projectId: string, lo
 
   const save = (): Promise<unknown> => {
     clearTimeout(waits.current.save); waits.current.save = undefined; waits.current.since = undefined;
-    // The page goes away: nothing before it is waited for, and what is too long for that last request stays in this browser.
-    const last = api.goingAway();
-    if (last && lockRef.current?.held() && !api.lastSaveFits(JSON.stringify(now.current.body))) keepScript(localStorage, f.id, now.current.body);
+    // The page goes away: nothing before it is waited for, and what is too long for that last request, or may meet newer work, stays in this browser.
+    const last = api.goingAway(), l = lockRef.current;
+    // After a pause in which somebody else may have edited, what they saved since this window held the lock last stays.
+    if (last && l?.held() && (!l.sure() || !api.lastSaveFits(JSON.stringify(now.current.body)))) keepScript(localStorage, f.id, now.current.body, l.sure() ? undefined : l.lastHeld());
     return (under.current = (last ? Promise.resolve() : under.current).then(async () => {
       const lock = lockRef.current;
       if (!lock?.held()) return;
-      const b = now.current.body;
       setSaved("saving");
       try {
-        await store.saveFile(f.id, { body: b, refs: scriptRefs(b) as { kind: string; to: string }[] }, lock.holder);
+        await lock.save();
         setSaved(waits.current.save ? "changed" : "saved");
         void store.loadFiles(placeRoot(projectId), [f.id]);
-      } catch (e) { setSaved("unsaved"); if (e instanceof api.ApiError && e.status === 423) lock.lost(); else toastError(e); }
+      } catch (e) { setSaved("unsaved"); toastError(e); }
     }));
   };
+  /** What a save sends. */
+  const mine = () => { const b = now.current.body; return { body: b, refs: scriptRefs(b) as { kind: string; to: string }[] }; };
   const flush = (): Promise<unknown> => (waits.current.save ? save() : under.current);
   const send = () => {
     const go = () => { waits.current.send = undefined; lockRef.current?.send(() => ({ body: now.current.body as unknown as Record<string, unknown> })); };
@@ -101,7 +103,7 @@ export function useScriptDoc(f: FileRec, text: ScriptBody, projectId: string, lo
   };
   return {
     /** The body as the parts around the text show it; `now` has it to the last key. */
-    body, now, surface, saved, apply, change, show, fresh, flush, save,
+    body, now, surface, saved, apply, change, show, fresh, flush, save, mine,
     /** What stands around the text follows at once: for a change nobody typed (a tag). */
     settle: () => around(true),
     undo: { can: history.canUndo, run: () => jump("undo") }, redo: { can: history.canRedo, run: () => jump("redo") },
