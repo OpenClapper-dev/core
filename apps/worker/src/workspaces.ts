@@ -1,4 +1,4 @@
-import { assertEnum, assertString, assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
+import { assertEnum, assertString, assertUuid, HttpError, json, readObject, type Router } from "@openclapper/service-kit";
 
 const assertBoolean = (v: unknown, field: string): boolean => { if (typeof v !== "boolean") throw new HttpError(400, `${field} is true or false`); return v; };
 import type { Ctx } from "./index.ts";
@@ -35,7 +35,7 @@ export function registerWorkspaceRoutes(r: Router<Ctx>) {
   r.on("PUT", "/api/workspaces/:id", async (ctx, { id }) => {
     const { env, tenant, request } = ctx;
     const wid = assertUuid(id, "id");
-    const b = await readJson<Record<string, unknown>>(request);
+    const b = await readObject(request);
     const all = b.new_members_all === undefined ? null : assertBoolean(b.new_members_all, "new_members_all") ? 1 : 0;
     const exists = await env.DB.prepare("SELECT name FROM workspaces WHERE id = ?1").bind(wid).first<{ name: string }>();
     if (exists) assertWorkspace(tenant, wid, "admin");
@@ -83,7 +83,7 @@ export function registerWorkspaceRoutes(r: Router<Ctx>) {
     const { env, request } = ctx;
     const wid = assertUuid(id, "id");
     assertWorkspace(ctx.tenant, wid, "admin");
-    const b = await readJson<Record<string, unknown>>(request), all = b.all_projects === undefined ? null : assertBoolean(b.all_projects, "all_projects") ? 1 : 0;
+    const b = await readObject(request), all = b.all_projects === undefined ? null : assertBoolean(b.all_projects, "all_projects") ? 1 : 0;
     const email = assertString(b.email, "email", 320);
     const role = assertEnum(b.role, "role", ROLES.filter((x) => x !== "owner"));
     const user = await env.DB.prepare("SELECT id FROM users WHERE email = ?1 COLLATE NOCASE AND status = 'active'").bind(email).first<{ id: string }>();
@@ -94,6 +94,8 @@ export function registerWorkspaceRoutes(r: Router<Ctx>) {
       `INSERT INTO workspace_members (workspace_id, user_id, role, all_projects) VALUES (?1, ?2, ?3, coalesce(?4, (SELECT new_members_all FROM workspaces WHERE id = ?1)))
        ON CONFLICT(workspace_id, user_id) DO UPDATE SET role = ?3, all_projects = coalesce(?4, all_projects)`,
     ).bind(wid, user.id, role, all).run();
+    // Who reaches everything as an admin has nothing said about them by single projects, so nothing old comes back with a lower role.
+    if (role === "admin") await env.DB.prepare("DELETE FROM project_members WHERE user_id = ?2 AND project_id IN (SELECT id FROM projects WHERE workspace_id = ?1)").bind(wid, user.id).run();
     if (cur) await accessChanged(env, await projectsOf(ctx, wid));
     return json({ member: { user_id: user.id, role } }, cur ? 200 : 201);
   });

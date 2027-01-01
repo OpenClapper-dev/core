@@ -2,7 +2,8 @@
  * What is not there for an account without a feature (#748; the rule is in packages/model, features.ts): which files of a
  * root those are, as SQL for every list and check. A file of a shut extension (a flow, a remote), a device of its kinds,
  * its default folder with the folders inside it, a shortcut to any of these or to its app, and the page where extensions
- * are switched. An ordinary file that lies in such a folder is there, at the top of its root.
+ * are switched; and whatever is internal to one of them, at any depth. An ordinary file that lies in such a folder is
+ * there, at the top of its root.
  */
 import type { Shut } from "@openclapper/model";
 import { HttpError } from "@openclapper/service-kit";
@@ -19,11 +20,18 @@ const inShutFolder = (id: string, shut: Shut) => `EXISTS (WITH RECURSIVE up(fixe
 const own = (f: string, shut: Shut) => `(${f}.type IN ${names(shut.types)}
   OR (${f}.type = 'device' AND coalesce(json_extract(${f}.body, '$.kind'), '') IN ${names(shut.kinds)})
   OR (${f}.type = 'folder' AND (${f}.fixed IS NOT NULL OR ${f}.container IS NOT NULL) AND ${inShutFolder(`${f}.id`, shut)}))`;
-/** SQL condition, never null: the file of the alias `f` is not there for the caller. */
-export const hidden = (f: string, shut: Shut | null): string => (!shut ? "0" : `(${own(f, shut)}
+/** SQL: `is` holds for the file of the alias `f`, or for one it is internal to, however many steps up. */
+const orInside = (f: string, is: (f: string) => string) => `(${is(f)} OR (${f}.internal_of IS NOT NULL AND EXISTS (
+  WITH RECURSIVE inside(id) AS (SELECT ${f}.internal_of UNION SELECT iu.internal_of FROM files iu JOIN inside ON iu.id = inside.id WHERE iu.internal_of IS NOT NULL)
+  SELECT 1 FROM files ih JOIN inside ON ih.id = inside.id WHERE ${is("ih")})))`;
+const alone = (f: string, shut: Shut) => `(${own(f, shut)}
   OR (${f}.type = 'settings' AND coalesce(json_extract(${f}.body, '$.page'), '') IN ${names(shut.pages)})
   OR (${f}.type = 'shortcut' AND (coalesce(json_extract(${f}.body, '$.app'), '') IN ${names(shut.apps)}
-    OR EXISTS (SELECT 1 FROM refs sr JOIN files st ON st.id = sr.to_file WHERE sr.from_file = ${f}.id AND sr.kind = 'target' AND ${own("st", shut)}))))`);
+    OR EXISTS (SELECT 1 FROM refs sr JOIN files st ON st.id = sr.to_file WHERE sr.from_file = ${f}.id AND sr.kind = 'target' AND ${orInside("st", (x) => own(x, shut))}))))`;
+/** SQL condition, never null: the file of the alias `f` is not there for the caller. */
+export const hidden = (f: string, shut: Shut | null): string => (!shut ? "0" : orInside(f, (x) => alone(x, shut)));
+/** SQL condition: the id `to` is a file that is not there for the caller (one that does not exist is not). */
+export const hiddenId = (to: string, shut: Shut | null): string => (!shut ? "0" : `EXISTS (SELECT 1 FROM files hx WHERE hx.id = ${to} AND ${hidden("hx", shut)})`);
 
 /** The shut folders among these, so that a file lying in one can be shown at the top. */
 export async function shutFolders(a: Access, ids: Iterable<string | null>): Promise<Set<string>> {

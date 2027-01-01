@@ -1,4 +1,4 @@
-import { assertString, assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
+import { assertString, assertUuid, HttpError, json, readObject, type Router } from "@openclapper/service-kit";
 import { clearProject, fixedFolders, liveFiles, makeDefaultFolders, NOT_SETTINGS, unseenFiles } from "./files.ts";
 import { extensionsError, fileType, masterError, type Shut } from "@openclapper/model";
 import { hidden, notForThisAccount } from "./gate.ts";
@@ -35,7 +35,7 @@ export function registerProjectRoutes(r: Router<Ctx>) {
   r.on("PUT", "/api/projects/:id", async (ctx, { id }) => {
     const { env, request, tenant } = ctx;
     const pid = assertUuid(id, "id");
-    const b = await readJson<Record<string, unknown>>(request);
+    const b = await readObject(request);
     const name = assertString(b.name, "name", 80);
     // How watchers of a sketch see it change: realtime (a Durable Object) or gradual (reading D1). Absent: kept.
     const live = b.live === undefined ? null : b.live === "realtime" || b.live === "gradual" ? b.live : (() => { throw new HttpError(400, "live must be realtime or gradual"); })();

@@ -433,6 +433,26 @@ describe("internal files", () => {
   });
 });
 
+describe("malformed requests", () => {
+  test("a body that is no object, a page that is no number: 400, on every route that reads one", async () => {
+    await newProject();
+    const ws = uuid(), p = uuid(), f = uuid(), script = uuid(), point = uuid();
+    await ok(api(u.token, "PUT", `/api/workspaces/${ws}`, { name: "M" }), 201);
+    await ok(api(u.token, "PUT", `/api/projects/${p}`, { name: `M ${p}`, workspace_id: ws }), 201);
+    await ok(api(u.token, "PUT", `/api/files/${f}`, folderBody({ home: true }, "M")), 201);
+    await ok(api(u.token, "PUT", `/api/files/${script}`, { type: "script", project_id: p }), 201);
+    await ok(api(u.token, "PUT", `/api/files/${script}/checkpoints/${point}`, {}), 201);
+    const routes: [string, string][] = [
+      ["PUT", `/api/workspaces/${ws}`], ["POST", `/api/workspaces/${ws}/members`], ["PUT", `/api/projects/${p}`], ["POST", `/api/projects/${p}/members`], ["PUT", `/api/files/${f}`], ["POST", `/api/files/${f}/copy-to`],
+      ["PUT", `/api/files/${script}/checkpoints/${uuid()}`], ["POST", `/api/files/${script}/checkpoints/${point}/restore`], ["PUT", `/api/files/${script}/properties`], ["POST", "/api/properties/set"], ["POST", `/api/files/${script}/lock`],
+      ["POST", "/api/hardware/devices"], ["PUT", `/api/hardware/mesh-networks/${uuid()}`], ["POST", "/api/devices/register"], ["PUT", `/api/photos/${uuid()}`], ["POST", "/api/auth/login"],
+    ];
+    for (const [method, path] of routes) for (const body of [null, [], "text", 7]) await ok(api(u.token, method, path, body), 400);
+    for (const q of ["limit=1.5", "limit=0", "limit=-1", "limit=2001", "limit=x", "limit=", "offset=1e999", "offset=-1", "offset=1.5"]) await ok(api(u.token, "GET", `/api/files?project_id=${p}&${q}`), 400);
+    expect((await ok<{ files: unknown[]; more: boolean }>(api(u.token, "GET", `/api/files?project_id=${p}&type=folder&limit=2&offset=1`))).files).toHaveLength(2);
+  });
+});
+
 describe("the account home", () => {
   test("files of a home follow the person, not a project", async () => {
     const mine = uuid();

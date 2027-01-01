@@ -41,9 +41,13 @@ A role in the workspace holds in every project of it, unless the project says ot
 | Added to one project | That project, and nothing else of the workspace | Viewer, editor or admin of it |
 | Anybody else | Nothing: the project answers as if it did not exist | |
 
-- **A project has no owner of its own.** Its admins manage its editors and viewers; its admins are made by an admin or the owner of the workspace.
+- **A project has no owner of its own.** Its admins make members of the workspace its editors and viewers. Only an admin or the owner of the workspace makes its admins, keeps somebody out or lets them back, and lets in somebody from outside by e-mail; anybody else gets the same answer whether an account exists or not.
+- **From outside**, also as an admin of the project, one sees only the people the project itself names, not the workspace's.
+- **Made an admin of the workspace**, an account loses what single projects said about it, so an old role or "no access" does not come back with a lower role later.
 - **Removing** someone from the workspace takes them out of all its projects, also where one had given them a role. Nobody lifts a narrowing themselves; who was added to a single project can leave it.
-- **At once, also in open windows:** the next request goes by it, and the [live rooms](sketch.md) close the sockets of whoever lost access. Access taken away past the app's own routes (a blocked account) is noticed by a room within ten seconds, before it sends anything more.
+- **At once, also in open windows:** the next request goes by it, and the [live rooms](sketch.md) close the sockets of whoever lost access. A room is told of a change of members right away. It also asks by itself, before a message, when it last asked more than ten seconds ago. So for up to ten seconds an open window can still hear what changes: after an account was blocked or lost a feature in the admin plane, after a project came into another workspace, when a room could not be told, and in the room of a file nobody holds the edit lock of.
+- **A project's name** is unique in its workspace, so making or renaming one to a name that is taken says so, also where the project that has it is out of reach.
+- **Ids** tell a little: making a file under an id that is taken answers 404, under a free one 201. Ids are random, so this finds nothing one does not know already.
 - **What stays:** images a browser or a phone had loaded before may still lie in its own cache.
 
 ## Features
@@ -52,9 +56,16 @@ Some of the app is for accounts that were given it (#748). Today that is one fea
 
 - **With it** an account has lights, cameras, batteries and remotes in its home, and switches the extensions of the projects **it made**. In a project somebody else made it uses what is on.
 - **Without it** nothing of them is there, also in a project that has them on: no flow and no folder Flows, no shortcut to either, no remote, light or camera at home, no lights on compositions, no Extensions page. The project says it has no extensions. The server holds to it on every route, list, search, reference and live room (`apps/worker/src/gate.ts`), not only the clients.
-- **What is not seen is not lost by it.** Who does not see them saves a composition and its lights stay; bins or purges a folder and the flows in it stay (they go to the folder Flows, or stay in the recycle bin); cannot delete a project that holds some. An ordinary file that lies in the folder Flows is shown to them at the top of the project.
+- **What is not seen is not lost by it.** Who does not see them saves a composition and its lights stay; bins or purges a folder and the flows in it stay (they go to the folder Flows, or stay in the recycle bin); purges a file and a flow made inside it becomes an entry of its own in the bin; changes references or a value and those to a flow stay in it; cannot delete a project that holds some. An ordinary file that lies in the folder Flows is shown to them at the top of the project.
 - **Taken away, everything is kept** and shows again with the feature. Open live windows follow within ten seconds.
-- **What still shows:** the stored picture of a composition, or of a board or sketch it is placed in, as whoever saved it drew it; a property or a naming pattern of the project that is about flows keeps the word.
+- **What is internal to a flow** (a sketch under its stage) is not there either.
+- **Who made a project** switches its extensions. For projects from before this was kept, that is who made their Settings folder, else the workspace's owner.
+- **What still shows:**
+  - the stored picture of a composition, or of a board or sketch it is placed in, as whoever saved it drew it, with its lights;
+  - that there is something: a project that holds unseen files is not deleted, and a property whose change would touch an unseen value is not changed; both say so without a name;
+  - an id in the body of a file that names a flow (an area of a board): it opens nothing;
+  - that something changed, where a write does not name its files (a flow moved or binned): open windows read the project again and find nothing new;
+  - a property or a naming pattern of the project that is about flows keeps the word.
 
 ## Studio
 

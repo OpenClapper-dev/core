@@ -4,7 +4,7 @@
  * template it is made from, a script's checkpoints, the optics presets its photos' frames name. The copy is detached:
  * nothing in it points back, and nothing of the home changes. Only out of the caller's own home, only into a project.
  */
-import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
+import { assertUuid, HttpError, json, readObject, type Router } from "@openclapper/service-kit";
 import { copyName, defaultKeyOf, fileType, MAX_BULK, nameError, placementError, type Body, type CaptureFrame, type PhotoFrame } from "@openclapper/model";
 import { accessFile, assertPlace, fileOut, fixedOf, namesBeside, type Root } from "./files.ts";
 import { hidden } from "./gate.ts";
@@ -65,8 +65,7 @@ export function registerCopyRoutes(r: Router<Ctx>) {
    * type's default folder there, as what goes along always does. Sent again with the same id it answers with the copy.
    */
   r.on("POST", "/api/files/:id/copy-to", async (ctx, { id }) => {
-    const { env, tenant } = ctx, b = await readJson<Record<string, unknown>>(ctx.request);
-    if (typeof b !== "object" || b === null || Array.isArray(b)) throw new HttpError(400, "expected a JSON object");
+    const { env, tenant } = ctx, b = await readObject(ctx.request);
     const src = await source(ctx, id), copyId = assertUuid(b.id, "id"), project = (await assertProjectRef(ctx, assertUuid(b.project_id, "project_id"))).id;
     if (await env.DB.prepare("SELECT 1 FROM files WHERE id = ?1").bind(copyId).first()) {
       if ((await accessFile(ctx, copyId, "editor")).project_id !== project) throw new HttpError(409, "id is taken");

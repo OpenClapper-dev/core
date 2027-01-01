@@ -59,11 +59,7 @@ describe("a project's members", () => {
     await say(mira, project, tom, "editor", 403);
     await say(priya, project, priya, "admin", 404);
     await say(admin, project, priya, "admin");
-    await say(priya, project, tom, "editor");
-    await say(priya, project, mira, "admin", 403);
     await say(priya, project, priya, "viewer", 403);
-    await say(priya, project, admin, "none", 400);
-    await say(priya, project, owner, "viewer", 400);
     await say(owner, project, admin, "viewer", 400);
     // "No access" is for members of the workspace; who came from outside is removed.
     const stranger = await newUser({ signIn: false });
@@ -80,6 +76,9 @@ describe("a project's members", () => {
     // Raised to an admin of the project, a viewer of the workspace still manages nothing of the workspace.
     await say(owner, project, tom, "admin");
     await say(tom, project, mira, "editor");
+    await say(tom, project, mira, "admin", 403);
+    await say(tom, project, admin, "viewer", 400);
+    await say(tom, project, owner, "none", 400);
     await ok(api(tom.token, "POST", `/api/workspaces/${ws}/members`, { email: priya.email, role: "viewer" }), 403);
   });
 
@@ -91,7 +90,7 @@ describe("a project's members", () => {
     expect(all.can_manage).toBe(true);
     expect([owner, admin, mira, tom, priya].map((u) => of(all.members, u)).map((m) => [m!.workspace_role, m!.project_role, m!.role])).toEqual([
       ["owner", null, "owner"], ["admin", null, "admin"], ["editor", "none", null], ["viewer", null, "viewer"], [null, "viewer", "viewer"]]);
-    const seen = await membersOf(priya, project);
+    const seen = await membersOf(tom, project);
     expect([seen.can_manage, seen.members.length, of(seen.members, mira)]).toEqual([false, 4, undefined]);
     // The workspace's page: where projects say otherwise, for its admins; the others are not told of projects they may not reach.
     interface Ws { members: { user_id: string; projects?: { project_id: string; role: string }[] }[]; outside?: { user_id: string; projects: unknown[] }[] }
@@ -100,6 +99,48 @@ describe("a project's members", () => {
     expect(page.outside).toMatchObject([{ user_id: priya.id, projects: [{ project_id: project, role: "viewer" }] }]);
     const plain = await api(mira.token, "GET", `/api/workspaces/${ws}/members`).then((r) => r.text());
     expect([plain.includes(project), plain.includes(priya.id)]).toEqual([false, false]);
+  });
+
+  test("from outside, also as an admin of the project, one sees and changes only people the project names", async () => {
+    const { project } = await place(), other = await newUser();
+    await say(owner, project, priya, "admin");
+    await say(owner, project, mira, "none");
+    await say(owner, project, tom, "editor");
+    await say(owner, project, other, "viewer");
+    const res = await api(priya.token, "GET", `/api/projects/${project}/members`), text = await res.text(), got = JSON.parse(text) as { members: Member[]; can_manage: boolean };
+    expect([got.can_manage, got.members.map((m) => m.user_id).sort()]).toEqual([true, [priya.id, tom.id, other.id].sort()]);
+    expect([text.includes("workspace_role"), ...[owner, admin, mira].map((u) => text.includes(u.email))]).toEqual([false, false, false, false]);
+    await say(priya, project, tom, "viewer");
+    await say(priya, project, other, "editor");
+    // Somebody of the workspace they do not see here, and an account that does not exist, answer alike.
+    const answers = await Promise.all([mira, admin, owner, { email: "nobody@test.invalid" } as User].map((u) => say(priya, project, u, "viewer", 403).then((r) => r.error)));
+    expect(new Set(answers).size).toBe(1);
+    await unsay(priya, project, mira, 404);
+  });
+
+  test("only an admin of the workspace keeps somebody out, lets them back, and lets in somebody from outside", async () => {
+    const { project } = await place(), stranger = await newUser();
+    await say(owner, project, tom, "admin");
+    await say(tom, project, mira, "none", 403);
+    await say(admin, project, mira, "none");
+    await say(tom, project, mira, "editor", 403);
+    await unsay(tom, project, mira, 403);
+    await unsay(admin, project, mira);
+    await say(tom, project, mira, "viewer");
+    // An account there is and one there is not: the same answer, so nobody learns who has an account.
+    const [there, not] = await Promise.all([stranger, { email: "nobody@test.invalid" } as User].map((u) => say(tom, project, u, "viewer", 403)));
+    expect(there.error).toBe(not.error);
+    await say(admin, project, stranger, "viewer");
+    await say(tom, project, stranger, "editor");
+    await unsay(tom, project, stranger);
+  });
+
+  test("made an admin of the workspace, what single projects said is gone and does not come back with a lower role", async () => {
+    const { ws, project } = await place();
+    await say(owner, project, mira, "none");
+    await say(owner, project, tom, "admin");
+    for (const u of [mira, tom]) for (const role of ["admin", "viewer"]) await ok(api(owner.token, "POST", `/api/workspaces/${ws}/members`, { email: u.email, role }));
+    expect([(await reach(mira)).get(project)?.role, (await reach(tom)).get(project)?.role]).toEqual(["viewer", "viewer"]);
   });
 
   test("new members reach every project, or only those they are added to; a project they make is theirs", async () => {
@@ -179,18 +220,27 @@ describe("an open socket hears nothing once access is gone", () => {
     const edits = await join(mira, `/api/files/${id}/live?holder=wmira0000001`), looks = await join(tom, `/api/files/${id}/live?holder=wtom00000002`), stays = await join(owner, `/api/files/${id}/live?holder=wowner000001`);
     const draw = (n: number) => edits.ws.send(JSON.stringify({ type: "draft", draft: { n } }));
     draw(1); await settle();
-    expect([looks.got.filter((m) => m.type === "draft").length, stays.got.filter((m) => m.type === "draft").length]).toEqual([1, 1]);
+    await expect.poll(() => [looks.got.filter((m) => m.type === "draft").length, stays.got.filter((m) => m.type === "draft").length], { timeout: 4000 }).toEqual([1, 1]);
     await say(owner, project, tom, "none");
     await settle();
-    expect(looks.closed).toEqual([4003]);
+    await expect.poll(() => looks.closed, { timeout: 4000 }).toEqual([4003]);
     draw(2); await settle();
-    expect([looks.got.filter((m) => m.type === "draft").length, stays.got.filter((m) => m.type === "draft").length]).toEqual([1, 2]);
+    await expect.poll(() => [looks.got.filter((m) => m.type === "draft").length, stays.got.filter((m) => m.type === "draft").length], { timeout: 4000 }).toEqual([1, 2]);
     await ok(api(tom.token, "GET", `/api/files/${id}/live?holder=wtom00000002`, undefined, { Upgrade: "websocket" }), 404);
     // Looking only, the editor's socket is no longer one.
     await say(owner, project, mira, "viewer");
     await settle();
-    expect(edits.closed).toEqual([4003]);
+    await expect.poll(() => edits.closed, { timeout: 4000 }).toEqual([4003]);
     stays.ws.close(1000);
+  });
+
+  test("with many files being edited the project's own room still hears at once", async () => {
+    const { project } = await place(), ids = await Promise.all(Array.from({ length: 45 }, () => sketchIn(project)));
+    await env.DB.prepare("UPDATE files SET lock_by = ?2, lock_holder = 'wowner000009', lock_until = '2999-01-01T00:00:00.000Z' WHERE id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(ids), owner.id).run();
+    const root = await join(mira, `/api/live/root?project_id=${project}`), last = await join(mira, `/api/files/${ids[44]}/live?holder=wmira0000044`);
+    await say(owner, project, mira, "none");
+    await settle();
+    await expect.poll(() => [root.closed, last.closed], { timeout: 4000 }).toEqual([[4003], [4003]]);
   });
 
   test("a project's room: a member removed from the workspace, and someone from outside removed from the project", async () => {
@@ -200,7 +250,7 @@ describe("an open socket hears nothing once access is gone", () => {
     await ok(api(owner.token, "DELETE", `/api/workspaces/${ws}/members/${mira.id}`));
     await unsay(owner, project, priya);
     await folder(owner, project); await settle();
-    expect([m.closed, p.closed, o.closed]).toEqual([[4003], [4003], []]);
+    await expect.poll(() => [m.closed, p.closed, o.closed], { timeout: 4000 }).toEqual([[4003], [4003], []]);
     expect([m.got, p.got, o.got].map((g) => g.filter((x) => x.type === "changed").length)).toEqual([0, 0, 1]);
     o.ws.close(1000);
   });
@@ -213,11 +263,11 @@ describe("an open socket hears nothing once access is gone", () => {
     const room = env.LIVE.get(env.LIVE.idFromName(`root:${project}`)), later = () => runInDurableObject(room, (r: LiveRoom) => { (r as unknown as { asked: number }).asked = 0; });
     await later();
     await folder(owner, project); await settle();
-    expect([blocked.closed, blocked.got.filter((x) => x.type === "changed").length, moved.got.filter((x) => x.type === "changed").length]).toEqual([[4003], 0, 1]);
+    await expect.poll(() => [blocked.closed, blocked.got.filter((x) => x.type === "changed").length, moved.got.filter((x) => x.type === "changed").length], { timeout: 4000 }).toEqual([[4003], 0, 1]);
     await ok(api(tom.token, "PUT", `/api/workspaces/${elsewhere}`, { name: `E ${elsewhere}` }), 201);
     await env.DB.prepare("UPDATE projects SET workspace_id = ?2 WHERE id = ?1").bind(project, elsewhere).run();
     await later();
     await folder(tom, project); await settle();
-    expect([moved.closed, moved.got.filter((x) => x.type === "changed").length]).toEqual([[4003], 1]);
+    await expect.poll(() => [moved.closed, moved.got.filter((x) => x.type === "changed").length], { timeout: 4000 }).toEqual([[4003], 1]);
   });
 });

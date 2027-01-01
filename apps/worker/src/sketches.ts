@@ -4,7 +4,7 @@
  * thumbnail of a sketch, a board, a progression or a timeline, and the additive rule of presets.
  */
 import { tellRoom } from "./live.ts";
-import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
+import { assertUuid, HttpError, json, readObject, type Router } from "@openclapper/service-kit";
 import { fileType, presetChangeError, type PhotoFrame, type PresetBody } from "@openclapper/model";
 import { accessFile, changedOnly, fileOut } from "./files.ts";
 import { assertBodySize, preconditionFailed, sniffImageType } from "./images.ts";
@@ -123,7 +123,7 @@ export function registerSketchRoutes(r: Router<Ctx>) {
     const f = await accessFile(ctx, assertUuid(id, "id"), "editor");
     if (!fileType(f.type)?.lockable) throw new HttpError(400, `a ${fileType(f.type)?.label.toLowerCase() ?? "file"} is not edited under a lock`);
     if (f.deleted_at) throw new HttpError(409, "the file is in the recycle bin; restore it first");
-    const b = await readJson<Record<string, unknown>>(ctx.request);
+    const b = await readObject(ctx.request);
     const holder = readHolder(b.holder);
     const takeOver = b.take_over === true ? 1 : 0;
     const until = new Date(Date.now() + LOCK_MS).toISOString();
