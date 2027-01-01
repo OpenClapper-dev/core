@@ -74,5 +74,8 @@ Some of the app is for accounts that were given it (#748). Today that is one fea
 - **Settings › Account** (`apps/AccountPage.tsx`, `#/settings/account`):
   - Who is signed in, and Sign out.
   - Change password: a dialog with the current password and the new one twice. A wrong current password is said inside the dialog.
-  - New workspace, and every workspace with your role and its members. Admins get a role picker per member and an invite form (email + role); editors can make a project in it; admins can rename a shared one.
-  - Remove or Leave, after a confirm.
+- **Settings › Workspaces**, at home or in a project's "Your settings" ([home](home.md#settings-by-scope)): new workspace, and every workspace on a page of its own with your role and its members.
+  - Admins get a role picker per member and a form to add one (email + role), and can rename a shared workspace; editors can make a project in it. Remove or Leave asks first.
+  - Admins also see where a project gives somebody another role, who is in single projects only, and the switch "New members reach every project".
+- **Settings › Members of a project** (`apps/project/Members.tsx`, #748): who of the workspace reaches it and as what, who is in this project only and, for its admins, who has no access. What one may not set is not offered ([above](#access-per-project)). An admin or the owner of the workspace adds somebody from outside there by e-mail; who came from outside can leave.
+- **Settings › Extensions of a project** is there with the feature only, and switches for who made the project only.

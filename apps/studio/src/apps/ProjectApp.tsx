@@ -10,10 +10,11 @@ import { NamingPage } from "./project/Naming";
 import { PropertiesPage } from "./project/Properties";
 import type { PropertiesView } from "./project/graph/view";
 import { ExtensionsPage } from "./project/Extensions";
+import { MembersPage, ROLE } from "./project/Members";
 import "../catalogue.css";
 
 /** The project's pages in Settings (#426: the Project app folded into Settings). */
-export const PROJECT_TABS = ["general", "properties", "naming", "extensions", "customizations", "projects"] as const;
+export const PROJECT_TABS = ["general", "members", "properties", "naming", "extensions", "customizations", "projects"] as const;
 export type ProjectTab = (typeof PROJECT_TABS)[number];
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 /** A name the server refused because it is taken reads better than "409". */
@@ -30,7 +31,7 @@ export function ProjectPage({ tab, winId, projectId, properties }: { tab: Projec
   const projects = list ?? [];
   const current = projects.find((p) => p.id === projectId);
   const workspaces = user.status === "signed-in" ? user.me.workspaces : [];
-  const wsName = (id: string) => workspaces.find((w) => w.id === id)?.name ?? "—";
+  const wsName = (id: string) => workspaces.find((w) => w.id === id)?.name ?? "Another one: you are in this project alone";
   const catalogue = useCatalogue(projectId);
 
   const [name, setName] = useState(current?.name ?? "");
@@ -73,6 +74,7 @@ export function ProjectPage({ tab, winId, projectId, properties }: { tab: Projec
     <>
       {tab === "properties" && <PropertiesPage key={projectId} projectId={projectId} files={catalogue.files} defs={catalogue.defs} view={properties} />}
       {tab === "naming" && <NamingPage projectId={projectId} patterns={catalogue.patterns} defs={catalogue.defs} />}
+      {tab === "members" && current && <MembersPage key={current.id} project={current} />}
       {tab === "extensions" && current && <ExtensionsPage project={current} />}
       {/* Customizations (#426): how this project behaves for everyone in it; user policies join here later. */}
       {tab === "customizations" && current && (
@@ -124,7 +126,7 @@ export function ProjectPage({ tab, winId, projectId, properties }: { tab: Projec
             {editable.length > 1 && <Select size="sm" value={newWs || editable.find((w) => w.personal)?.id || editable[0].id} onChange={setNewWs} options={editable.map((w) => ({ value: w.id, label: w.name }))} aria-label="Workspace of the new project" />}
             <Button variant="primary" icon="plus" disabled={editable.length === 0} onClick={() => void create()}>New project</Button>
           </span>
-          {projects.length === 0 ? <EmptyState icon="reel" title="No project yet" /> : workspaces.filter((w) => projects.some((p) => p.workspace_id === w.id)).map((w) => (
+          {projects.length === 0 ? <EmptyState icon="reel" title="No project yet" /> : [...workspaces, ...[...new Set(projects.filter((p) => p.outside).map((p) => p.workspace_id))].map((id) => ({ id, name: "Single projects of another workspace", personal: false }))].filter((w) => projects.some((p) => p.workspace_id === w.id)).map((w) => (
             <section key={w.id} className="st-pgroup">
               <h3 className="st-pgroup__head">{w.name}{w.personal && <Badge>Personal</Badge>}<span className="st-note">{projects.filter((p) => p.workspace_id === w.id).length} project{projects.filter((p) => p.workspace_id === w.id).length === 1 ? "" : "s"}</span></h3>
               <div className="st-pcards">
@@ -149,12 +151,12 @@ function ProjectCard({ p, open, onOpen, onRename, onDelete }: { p: Project; open
       <div className="st-pcard__body">
         <span className="st-inline"><strong className="st-pcard__name">{p.name}</strong>{open && <Badge tone="accent">Open</Badge>}</span>
         {p.description ? <p className="st-pcard__desc">{p.description}</p> : <p className="st-note">No description</p>}
-        <span className="st-note">{p.file_count} file{p.file_count === 1 ? "" : "s"} · created {day(p.created_at)}</span>
+        <span className="st-note">{ROLE[p.role]} · {p.file_count} file{p.file_count === 1 ? "" : "s"} · created {day(p.created_at)}</span>
       </div>
       <div className="st-pcard__act">
         {!open && <Button size="sm" onClick={onOpen}>Open</Button>}
-        <Button size="sm" variant="quiet" icon="edit" label={`Rename ${p.name}`} onClick={onRename} />
-        <Button size="sm" variant="quiet" icon="trash" label={`Delete ${p.name}`} onClick={onDelete} />
+        {p.role !== "viewer" && <Button size="sm" variant="quiet" icon="edit" label={`Rename ${p.name}`} onClick={onRename} />}
+        {p.role !== "viewer" && <Button size="sm" variant="quiet" icon="trash" label={`Delete ${p.name}`} onClick={onDelete} />}
       </div>
     </article>
   );

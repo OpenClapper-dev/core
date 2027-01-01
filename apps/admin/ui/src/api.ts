@@ -1,7 +1,7 @@
 /** The admin Worker's API (apps/admin/src/index.ts); same origin, behind its own Cloudflare Access app. */
 
 export interface Overview { users: number; blocked: number; active_30d: number; workspaces: number; projects: number; files: number; photos: number; bytes: number; unsized: number }
-export interface AdminUser { id: string; email: string; name: string | null; status: "active" | "blocked"; created_at: string; no_password: boolean; sessions: number; last_seen: string | null; workspaces: number }
+export interface AdminUser { id: string; email: string; name: string | null; status: "active" | "blocked"; /** What it is given (packages/model, features.ts). */ features: string[]; created_at: string; no_password: boolean; sessions: number; last_seen: string | null; workspaces: number }
 export interface AdminWorkspace { id: string; name: string; kind: "personal" | "shared"; created_at: string; owner_email: string | null; members: number; projects: number; files: number; photos: number; bytes: number; unsized: number }
 
 export class ApiError extends Error {
@@ -25,7 +25,7 @@ export const fetchOverview = () => request<{ overview: Overview }>("/api/overvie
 export const fetchUsers = () => request<{ users: AdminUser[] }>("/api/users").then((r) => r.users);
 export const fetchWorkspaces = () => request<{ workspaces: AdminWorkspace[] }>("/api/workspaces").then((r) => r.workspaces);
 export const createUser = (email: string, name: string | null) => send<{ user: { id: string; email: string }; password: string }>("POST", "/api/users", { email, name });
-export const patchUser = (id: string, patch: { email?: string; name?: string | null; status?: "active" | "blocked" }) => send<unknown>("PATCH", `/api/users/${id}`, patch);
+export const patchUser = (id: string, patch: { email?: string; name?: string | null; status?: "active" | "blocked"; features?: string[] }) => send<unknown>("PATCH", `/api/users/${id}`, patch);
 export const resetPassword = (id: string) => send<{ password: string }>("POST", `/api/users/${id}/password`).then((r) => r.password);
 export const deleteUser = (id: string) => send<unknown>("DELETE", `/api/users/${id}`);
 

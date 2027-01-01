@@ -24,9 +24,9 @@ The header shows the operator and the board's version with its commit. On an ins
   - workspaces and projects;
   - files and photos;
   - storage: the stored images of all photos, images shared by copies counted once.
-- **Accounts**: email, name, status (active, blocked, no password), live sessions, last seen, workspaces, created.
+- **Accounts**: email, name, status (active, blocked, no password), [features](accounts.md#features), live sessions, last seen, workspaces, created.
   - **New account** (email, name): the account and its personal workspace. A temporary password is shown once, in 4 groups of 4 easy-to-read characters, for the operator to pass on.
-  - **Edit** (#148): email and name. The email is what the account signs in with from now on; its sessions stay. A taken email is refused (409) inside the dialog.
+  - **Edit** (#148): email, name and the features the account has (#748: a switch "Flows and hardware"). The email is what the account signs in with from now on; its sessions stay. A taken email is refused (409) inside the dialog.
   - **Password**: a new temporary password, shown once. The old one stops working and every session ends.
   - **Block / Unblock**: blocking ends every session at once and refuses sign-in (the data stays).
   - **Delete**: only when the account's workspaces hold no projects; its devices, layouts and empty workspaces go with it. The bootstrap user is never deleted.

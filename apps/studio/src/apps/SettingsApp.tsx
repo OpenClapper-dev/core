@@ -21,7 +21,7 @@ const TABS = ["appearance", "files", "taskbar", "account", "shortcuts", "about",
 /** A fixed page, or one workspace's page (`ws:<id>`). */
 type Tab = (typeof TABS)[number] | `ws:${string}`;
 const isTab = (v: unknown): v is Tab => typeof v === "string" && (TABS.includes(v as (typeof TABS)[number]) || v.startsWith("ws:"));
-const TITLE: Record<(typeof TABS)[number], string> = { workspaces: "Workspaces", appearance: "Appearance", files: "Files", taskbar: "Taskbar", account: "Account", shortcuts: "Keyboard shortcuts", about: "About", general: "General", customizations: "Customizations", properties: "Properties", naming: "Naming patterns", extensions: "Extensions", projects: "All projects" };
+const TITLE: Record<(typeof TABS)[number], string> = { workspaces: "Workspaces", appearance: "Appearance", files: "Files", taskbar: "Taskbar", account: "Account", shortcuts: "Keyboard shortcuts", about: "About", general: "General", members: "Members", customizations: "Customizations", properties: "Properties", naming: "Naming patterns", extensions: "Extensions", projects: "All projects" };
 /** The entry of a project's Settings that opens one's own. */
 const YOURS = "yours";
 /** A settings page file's page, as a tab (#426: one file per page; "project" is the General page). */
@@ -81,7 +81,7 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
         { label: "Workspaces", items: [{ id: "workspaces", label: "All workspaces", icon: "users" }, ...(wsList.list ?? []).map((w) => ({ id: `ws:${w.id}`, label: w.name, icon: (w.personal ? "user" : "users") as "user" | "users" }))] },
         { label: "Projects", items: [{ id: "projects", label: "All projects", icon: "files" }] },
       ] : [
-        { label: project?.name ?? "This project", items: [{ id: "general", label: "General", icon: "reel" }, { id: "properties", label: "Properties", icon: "tag" }, { id: "naming", label: "Naming patterns", icon: "edit" }, ...(granted ? [{ id: "extensions", label: "Extensions", icon: "extension" as const }] : []), { id: "customizations", label: "Customizations", icon: "sliders" }] },
+        { label: project?.name ?? "This project", items: [{ id: "general", label: "General", icon: "reel" }, { id: "members", label: "Members", icon: "users" }, { id: "properties", label: "Properties", icon: "tag" }, { id: "naming", label: "Naming patterns", icon: "edit" }, ...(granted ? [{ id: "extensions", label: "Extensions", icon: "extension" as const }] : []), { id: "customizations", label: "Customizations", icon: "sliders" }] },
         { label: "Yours", items: [{ id: YOURS, label: "Your settings", icon: "home" }] },
       ];
   const go = (id: string) => { if (id === YOURS) launch({ app: "yours" }); else setTab(id as Tab); };
@@ -89,7 +89,7 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
   const pages = sections.map((x): Command => (x.items.length === 1 ? { id: `page-${x.items[0].id}`, label: x.items[0].label, button: false, run: () => go(x.items[0].id) } : { id: `pages-${x.label}`, label: x.label, button: false, value: tab, pick: (t) => setTab(t as Tab), options: x.items.map((i) => ({ value: i.id, label: i.label })) }));
   const note = <p className="st-note">{saved === "unsaved" ? "Not saved to your account yet: the server could not be reached. It is kept in this browser and saved when it answers again." : "Saved with your account. Window layouts stay with this browser."}</p>;
   return (
-    <Frame app={win.app} slate={appSlate("settings")} name={title} menus={[{ id: "view", label: "View", entries: tab === "properties" ? [...properties.entries, ...pages] : pages }]}><SettingsLayout value={tab} onChange={go} title={titleOf(tab)} wide={tab === "properties" || tab === "naming"}
+    <Frame app={win.app} slate={appSlate("settings")} name={title} menus={[{ id: "view", label: "View", entries: tab === "properties" ? [...properties.entries, ...pages] : pages }]}><SettingsLayout value={tab} onChange={go} title={titleOf(tab)} wide={tab === "properties" || tab === "naming" || tab === "members" || tab.startsWith("ws:")}
       sections={sections}>
       {(PROJECT_TABS as readonly string[]).includes(tab) && (tab !== "extensions" || granted) && <ProjectPage tab={tab as ProjectTab} winId={win.id} projectId={projectId} properties={properties} />}
       {tab === "appearance" && (
