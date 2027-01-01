@@ -55,7 +55,7 @@ The base camera: [capture](capture.md).
 
 Files and every app's start screen list files with the same parts (`parts.tsx`): what a file looks like, what it says of itself and how it is found do not depend on the app.
 
-- **List or grid**, by the button in the header, remembered per app on this device (`views.ts`). A list first in Files, Shots, Sets and Locations, a grid first in Media, Sketch and Board.
+- **List or grid**, by the button in the header, remembered per app on this device (`views.ts`). A list first in Files, Shots, Sets and Locations, a grid first in Media, Sketch and Board. On a card a folder's icon keeps its room: the name and the count are cut to the lines that fit under it, also at a large font size (`cardLines`, `listing.ts`).
 - **A row**: the picture (its own, a collection's first photo, a shot's cover), what the file is called, its name where that is something else, then the facts: the set of a shot, the location of a set, when it was changed or taken, whether it still waits to be uploaded; a folder what it holds at any depth (`holdsText`, the Studio's words, #596). Where a list goes beyond one folder, also the folder or collection it is in, unless that is the open one.
 - **A card**: the picture with the name on it. A photo's card has no name, unless it was searched for.
 - **Search** (the magnifier in the header) finds by name, by any property value and by the name of a photo's collection, as in the Studio, and marks what matched; a value the row does not show is named ("Set: Kitchen"). Android's back closes the search first.
