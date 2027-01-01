@@ -103,6 +103,31 @@ describe("the edit lock", () => {
     await ok(api(u.token, "POST", `/api/files/${c}/lock`, { holder: "window-left-open" }), 423);
   });
 
+  test("what somebody else edits is neither binned nor moved, nor what it lies in or holds (#775)", async () => {
+    await newProject();
+    const folder = uuid(), b = uuid(), shot = uuid(), prog = uuid(), mate = await newUser();
+    await env.DB.prepare("INSERT INTO project_members (project_id, user_id, role) VALUES (?1, ?2, 'editor')").bind(project, mate.id).run();
+    await env.DB.prepare("UPDATE users SET name = 'Lena' WHERE id = ?1").bind(mate.id).run();
+    await put(folder, { type: "folder", project_id: project, name: "Plans" }, 201);
+    await put(b, { type: "board", project_id: project, name: "Quay", container: folder }, 201);
+    await put(shot, { type: "shot", project_id: project, name: "Wide" }, 201);
+    await put(prog, { type: "progression", project_id: project, internal_of: shot }, 201);
+    const hold = (id: string, by: User) => ok(api(by.token, "POST", `/api/files/${id}/lock`, { holder: "window-lena-1" }));
+    const free = (id: string, by: User) => api(by.token, "DELETE", `/api/files/${id}/lock?holder=window-lena-1`);
+    const bin = (id: string, status: number, by = u) => ok<{ error: string }>(api(by.token, "POST", "/api/files/bin", { ids: [id] }), status);
+    const move = (id: string, status: number) => ok<{ error: string }>(api(u.token, "POST", "/api/files/move", { ids: [id], container: null }), status);
+    await hold(b, mate); await hold(shot, mate);
+    for (const id of [b, folder]) expect((await bin(id, 423)).error).toBe("Lena is editing “Quay”");
+    for (const id of [shot, prog]) expect((await bin(id, 423)).error).toBe("Lena is editing “Wide”");
+    expect((await move(b, 423)).error).toBe("Lena is editing “Quay”");
+    await ok(api(u.token, "GET", `/api/files/${b}`));
+    // The folder around it may move, and who edits may do both.
+    await move(folder, 200);
+    await bin(b, 200, mate);
+    await free(shot, mate);
+    await bin(shot, 200);
+  });
+
   test("only lockable types take a lock", async () => {
     await newProject();
     const f = uuid();

@@ -7,7 +7,7 @@ import { tellRoom } from "./live.ts";
 import { assertAccount } from "./members.ts";
 import { assertUuid, HttpError, json, readObject, type Router } from "@openclapper/service-kit";
 import type { Ctx, Env } from "./index.ts";
-import { assertNotLocked, assertPresetChange, assertPresetsFree, copyFrames, copyRenders, removeRenders, renderKeys } from "./sketches.ts";
+import { assertNobodyEdits, assertNotLocked, assertPresetChange, assertPresetsFree, copyFrames, copyRenders, removeRenders, renderKeys } from "./sketches.ts";
 import { copyPhotos, objectsOf, removeOrphans } from "./photos.ts";
 import { assertComposed, assertShownAs, changeDefinition, nextName, searchTexts, seenValues, valuesOf } from "./properties.ts";
 import { systemStatements } from "./system.ts";
@@ -650,7 +650,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     return json({ file: await fileOut(ctx, fid) }, stored ? 200 : 201);
   });
 
-  /** Move files into a folder or collection of their root, or to its top level: JSON { ids, container: id | null }. All or none. */
+  /** Move files into a folder or collection of their root, or to its top level: JSON { ids, container: id | null }. All or none; `423` while somebody else edits one of them. */
   r.on("POST", "/api/files/move", async (ctx) => {
     const { env, request } = ctx;
     const b = await readObject(request);
@@ -663,6 +663,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
       if (f.internal_of) throw new HttpError(400, `"${f.name}" is an internal file; make it a project file first`);
     }
     await assertPlace(ctx, root, container, rows.filter((f) => f.container !== container).map((f) => ({ id: f.id, type: typeOf(f.type) })));
+    await assertNobodyEdits(ctx, ids);
     // Moved to the top, a file that only the caller sees there stays in the folder it lies in.
     const unseen = container === null ? await shutFolders(ctx, rows.map((f) => f.container)) : new Set<string>();
     await env.DB.prepare("UPDATE files SET container = ?2, updated_at = ?3 WHERE id IN (SELECT value FROM json_each(?1))").bind(list(rows.filter((f) => !f.container || !unseen.has(f.container)).map((f) => f.id)), container, now()).run();
@@ -672,7 +673,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
   /**
    * Move files to the recycle bin: JSON { ids }. Each takes along what is inside it and its
    * internal files. A file that is binned already is left as it is, so a repeated request is harmless. Files inside that
-   * are not there for the caller stay (`spareLive`).
+   * are not there for the caller stay (`spareLive`). Refused as a whole while somebody else edits one of them (`423`).
    */
   r.on("POST", "/api/files/bin", async (ctx) => {
     const { env, request } = ctx;
@@ -684,6 +685,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     // An optics preset that frames use is archived instead, also when it would go with a folder.
     const inside = (await env.DB.prepare(`${DOWN} SELECT f.id, f.type, f.name FROM files f WHERE f.type = 'preset' AND f.id IN (SELECT id FROM down)`).bind(list(ids)).all<{ id: string; type: string; name: string }>()).results;
     await assertPresetsFree(env, inside);
+    await assertNobodyEdits(ctx, (await env.DB.prepare(`${DOWN} SELECT id FROM down`).bind(list(ids)).all<{ id: string }>()).results.map((f) => f.id));
     // Outermost first: a file binned in the same request as the folder it is in goes with the folder.
     const { results } = await env.DB.prepare(
       `WITH RECURSIVE up(start, id, n) AS (

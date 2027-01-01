@@ -99,6 +99,7 @@ The Files browser itself, docked in a window that gathers files: a [shot, a set,
 - **Delete permanently** (`Del`) and **Empty the recycle bin**, both in File, ask once. A right-click on an entry has Restore and Delete permanently, for all that are selected when it is one of them (#709).
 - **Where it is:** the Recycle bin app (launcher, Ctrl + K), Files' side bar, and an icon on the desktop (Settings › Appearance; on by default). The icon is a drop target, shows its count, and its menu has Open, Empty the recycle bin and "Remove the recycle bin from the desktop".
 - After 30 days the Worker's daily cron purges an entry.
+- **Not while somebody else edits it** (#775): a file, or anything that would go along with it, that another person has open for editing is neither binned nor moved; the message says who edits what ("Lena is editing “Quay board”"). One's own windows do not hold it back. A phone keeps such a change and tries again.
 
 ## Desktop icons (`wm/DesktopIcons.tsx`, `wm/grid.ts`)
 

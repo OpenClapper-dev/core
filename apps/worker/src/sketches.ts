@@ -5,9 +5,11 @@
  */
 import { tellRoom } from "./live.ts";
 import { assertUuid, HttpError, json, readObject, type Router } from "@openclapper/service-kit";
-import { fileType, presetChangeError, type PhotoFrame, type PresetBody } from "@openclapper/model";
+import { fileType, fileTypes, presetChangeError, type PhotoFrame, type PresetBody } from "@openclapper/model";
 import { accessFile, changedOnly, fileOut } from "./files.ts";
 import { assertBodySize, preconditionFailed, sniffImageType } from "./images.ts";
+import { hidden } from "./gate.ts";
+import { calledIn } from "./members.ts";
 import type { Ctx, Env } from "./index.ts";
 
 /** How long a lock holds without being renewed: the editor renews it while open, so a crash or a lost connection frees it soon. */
@@ -79,6 +81,22 @@ export async function assertNotLocked(ctx: Ctx, id: string, type: string): Promi
   const holder = ctx.request.headers.get("x-lock-holder");
   if (r.lock_by === ctx.tenant.userId && r.lock_holder === holder) return;
   throw new HttpError(423, "someone else is editing this file");
+}
+
+/**
+ * Refuses to bin or move these files while another person edits one of them (`423`, saying who and what): their window
+ * would lose what it has not saved. A file without a lock of its own counts as its parent's (a shot's progression). One's
+ * own windows are no reason to refuse.
+ */
+export async function assertNobodyEdits(ctx: Ctx, ids: readonly string[]): Promise<void> {
+  if (!ids.length) return;
+  const { env, tenant } = ctx;
+  const f = await env.DB.prepare(
+    `WITH asked AS (SELECT f.id, f.type, f.internal_of FROM files f WHERE f.id IN (SELECT value FROM json_each(?1)) AND f.deleted_at IS NULL AND NOT ${hidden("f", tenant.shut)})
+     SELECT l.id, l.name, l.project_id, l.lock_by, l.lock_until FROM files l
+     WHERE l.lock_until > ?2 AND l.lock_by != ?3 AND (l.id IN (SELECT id FROM asked) OR l.id IN (SELECT internal_of FROM asked WHERE type NOT IN (SELECT value FROM json_each(?4)))) LIMIT 1`,
+  ).bind(JSON.stringify(ids), now(), tenant.userId, JSON.stringify(fileTypes().filter((t) => t.lockable).map((t) => t.type))).first<{ id: string; name: string; project_id: string | null; lock_by: string; lock_until: string }>();
+  if (f) throw new HttpError(423, `${await calledIn(ctx, f.project_id, f.lock_by)} is editing “${f.name}”`);
 }
 
 const readHolder = (v: unknown) => {

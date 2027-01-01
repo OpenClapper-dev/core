@@ -49,6 +49,13 @@ export async function assertAccount(ctx: Ctx, projectId: string, userId: string)
   if (!r || !known(ctx, p, r) || !roleIn(standing(r))) throw new HttpError(400, "account: nobody of this project");
 }
 
+/** What to call an account in a message about a file: by name, or "Somebody else" where the caller may not know of it here. */
+export async function calledIn(ctx: Ctx, projectId: string | null, userId: string): Promise<string> {
+  if (!projectId) return "Somebody else";
+  const p = await assertProject(ctx, projectId, "viewer"), r = await rowOf(ctx, p, userId);
+  return r && known(ctx, p, r) ? r.name ?? r.email : "Somebody else";
+}
+
 export function registerMemberRoutes(r: Router<Ctx>) {
   /**
    * Who reaches the project: { members: [{ user_id, email, name, role, workspace_role, project_role }], can_manage }.
