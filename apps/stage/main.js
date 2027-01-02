@@ -1,3 +1,4 @@
+import { mountStage } from "./shell.jsx";
 import { placement, refresh, packScene } from "./placements.js";
 import { aimAt } from "./practical.js";
 import { poses, eyeDistance, eyesOf } from "./blocking.js";
@@ -13,6 +14,7 @@ import { room, bar, prop, readDocument } from "./model.js";
 import { viewport } from "./renderer.js";
 import { angleOfViewDeg } from "@openclapper/fov-math";
 
+mountStage();
 const $ = (id) => document.getElementById(id);
 let items = bar(),
   active = items.length - 2,
@@ -108,6 +110,7 @@ function button(text, action, active = false) {
   const b = document.createElement("button");
   b.textContent = text;
   b.onclick = action;
+  b.classList.add("oc-btn", "oc-btn--sm");
   b.classList.toggle("active", active);
   return b;
 }

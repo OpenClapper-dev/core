@@ -3,22 +3,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Stage · OpenClapper</title>
-  <link rel="stylesheet" href="./style.css" />
-  <header>
-    <strong><i>◩</i> Stage</strong><button id="bunker">Bunkerschanze</button
-    ><button id="night" title="Bunkerschanze with flickering practical lights">
-      ☾ Night FX</button
-    ><button id="undo">↶ Undo</button><button id="redo">↷ Redo</button>
-    <div class="space"></div>
-    <button id="new">New room</button><button id="draw">Draw walls</button>
-    <button id="reset">Reset bar</button><button id="load">Import JSON</button
-    ><input hidden type="file" id="file" accept=".json" /><button
-      class="accent"
-      id="save"
-    >
-      Save scene ↓
-    </button>
-  </header>
+  <div id="shell"></div>
+  <input hidden type="file" id="file" accept=".json" />
   <main>
     <aside>
       <div id="lighting" hidden>

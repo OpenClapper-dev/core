@@ -1,48 +1,37 @@
 * {
   box-sizing: border-box;
 }
-body {
-  margin: 0;
-  background: #191c20;
-  color: #edeff2;
-  font: 13px system-ui;
+#shell {
+  display: flex;
+  height: 100dvh;
   min-width: 880px;
 }
-header,
+.stage-workspace {
+  flex: 1;
+  min-height: 0;
+}
 nav,
 footer,
 h3 {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 10px 14px;
+  gap: var(--space-3);
+  padding: 8px 12px;
   margin: 0;
 }
-header {
-  height: 56px;
-  border-bottom: 1px solid #35383f;
-  gap: 12px;
+aside:first-child {
+  border-right: 1px solid var(--border-divider);
 }
-strong {
-  font-size: 18px;
-  letter-spacing: -0.6px;
-}
-i {
-  font-style: normal;
-  color: #ffc07c;
-  margin-right: 5px;
-}
-header span {
-  margin: 0 20px;
-  color: #c5c6cb;
+aside:last-child {
+  border-left: 1px solid var(--border-divider);
 }
 .space {
   flex: 1;
 }
 main {
   display: grid;
-  grid-template-columns: 202px 1fr 238px;
-  height: calc(100dvh - 56px);
+  grid-template-columns: 218px 1fr 254px;
+  height: 100%;
 }
 aside {
   padding: 0 14px 14px;
@@ -56,7 +45,7 @@ section {
 }
 section {
   min-width: 0;
-  background: #101215;
+  background: var(--surface-sunken);
 }
 #stage {
   flex: 1;
@@ -69,43 +58,29 @@ canvas {
   inset: 0;
 }
 h3 {
-  padding: 18px 0 12px;
-  color: #adb3bc;
-  text-transform: uppercase;
-  font-size: 10px;
-  letter-spacing: 1.6px;
+  padding: 14px 0 8px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-semibold);
   justify-content: space-between;
 }
-input,
-select,
-button {
-  background: #282c32;
-  color: inherit;
-  border: 1px solid #383d45;
-  border-radius: 6px;
-  padding: 7px 9px;
-  font: inherit;
+main input:not([type="checkbox"]):not([type="range"]),
+main select,
+dialog input,
+dialog select,
+dialog button {
   min-width: 0;
+  height: var(--control-h);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  padding: 0 7px;
 }
-button,
-select {
+main select,
+dialog button {
   cursor: pointer;
-}
-button:hover,
-select:hover {
-  background: #393e46;
-}
-button:disabled {
-  opacity: 0.38;
-  cursor: default;
-}
-.accent {
-  background: #ffc587;
-  color: #211912;
-  font-weight: 600;
-}
-.accent:hover {
-  background: #ffdbab;
 }
 aside select,
 aside input,
@@ -123,23 +98,24 @@ aside input,
   width: 100%;
   border: 0;
   background: none;
-  color: #c6cbd3;
+  box-shadow: none;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 #list button:hover {
-  background: #282c32;
+  background: var(--surface-hover);
 }
 #list .active,
 .active {
-  color: #ffcb90 !important;
-  background: #49392d !important;
+  color: var(--text) !important;
+  background: var(--selection) !important;
 }
 #list span {
   display: inline-block;
   width: 22px;
-  color: #939ba6;
+  color: var(--text-secondary);
 }
 .row,
 #views,
@@ -166,7 +142,7 @@ label,
 p,
 footer {
   font-size: 12px;
-  color: #abb3bf;
+  color: var(--text-secondary);
 }
 label {
   display: block;
@@ -177,7 +153,7 @@ input[type="color"] {
   padding: 3px;
 }
 #inspector {
-  border-bottom: 1px solid #373b41;
+  border-bottom: 1px solid var(--border-divider);
   padding-bottom: 16px;
 }
 #preview {
@@ -186,7 +162,7 @@ input[type="color"] {
   bottom: 16px;
   width: 40%;
   pointer-events: none;
-  border: 2px solid #ffc587;
+  border: 2px solid var(--accent);
   z-index: 1;
   box-sizing: content-box;
 }
@@ -194,8 +170,8 @@ input[type="color"] {
   content: attr(data-caption);
   position: absolute;
   bottom: 100%;
-  background: #ffc587;
-  color: #221c18;
+  background: var(--accent);
+  color: var(--text-on-accent);
   font: bold 11px system-ui;
   padding: 4px 8px;
   left: -2px;
@@ -234,9 +210,9 @@ input[type="color"] {
   fill: #fff2db;
 }
 dialog {
-  background: #191c20;
+  background: var(--surface);
   color: inherit;
-  border: 1px solid #444d58;
+  border: 1px solid var(--border-divider);
   border-radius: 12px;
   padding: 22px;
   width: 340px;
@@ -255,7 +231,7 @@ dialog .row,
   margin-top: 16px;
 }
 .openings {
-  border-top: 1px solid #484e55;
+  border-top: 1px solid var(--border-divider);
   padding-top: 12px;
 }
 #stage.drawing canvas {
@@ -264,14 +240,7 @@ dialog .row,
 #inspector .row button {
   padding-inline: 3px;
 }
-@media (max-width: 1100px) {
-  header span {
-    display: none;
-  }
-  header {
-    gap: 6px;
-  }
-}
+
 #preview {
   z-index: 3;
 }
@@ -288,12 +257,7 @@ dialog .row,
 #photo {
   font-size: 11px;
 }
-@media (max-width: 1000px) {
-  header button {
-    padding: 6px 4px;
-    font-size: 12px;
-  }
-}
+
 #reference {
   width: var(--frame-width);
   height: var(--frame-height);
@@ -329,7 +293,7 @@ nav {
 }
 #fraction {
   width: min(22vw, 260px);
-  accent-color: #ffc587;
+  accent-color: var(--accent);
   cursor: ew-resize;
 }
 #divider {
@@ -340,7 +304,7 @@ nav {
   height: var(--frame-height);
   transform: translateY(-50%);
   pointer-events: none;
-  border-left: 1px solid #ffc587;
+  border-left: 1px solid var(--accent);
 }
 #grassControl {
   margin: 0;
@@ -348,7 +312,7 @@ nav {
   cursor: pointer;
 }
 #grass {
-  accent-color: #ffc587;
+  accent-color: var(--accent);
   vertical-align: middle;
 }
 #textures:not([hidden]) {
@@ -356,16 +320,16 @@ nav {
   align-items: center;
   gap: 14px;
   padding: 0 14px 9px;
-  color: #acaeb4;
+  color: var(--text-secondary);
   font-size: 12px;
 }
 #textures label {
   cursor: pointer;
   margin: 0;
-  color: #e3ddcf;
+  color: var(--text);
 }
 #textures input {
-  accent-color: #ffc587;
+  accent-color: var(--accent);
   vertical-align: middle;
 }
 #packButton {
@@ -378,7 +342,7 @@ nav {
   width: 100px;
 }
 #lighting {
-  border-bottom: 1px solid #373b42;
+  border-bottom: 1px solid var(--border-divider);
   padding-bottom: 10px;
   overflow: auto;
   flex-shrink: 0;
@@ -394,17 +358,17 @@ nav {
 #lighting input {
   padding: 0;
   height: 12px;
-  accent-color: #ffc587;
+  accent-color: var(--accent);
   margin: 5px 0 0;
 }
 #lighting output {
   float: right;
-  color: #ffc587;
+  color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
 #inspector input[type="checkbox"] {
   width: auto;
-  accent-color: #ffc587;
+  accent-color: var(--accent);
 }
 #resolved {
   position: absolute;
@@ -424,13 +388,13 @@ nav {
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  color: #adafb3;
+  color: var(--text-secondary);
   font-size: 12px;
 }
 .renderSettings select,
 .renderSettings button {
   padding: 4px;
-  color: #f5e8d8;
+  color: var(--text);
 }
 #renderStatus {
   margin-left: auto;
@@ -439,7 +403,7 @@ nav {
 #renderProgress {
   width: 100%;
   height: 5px;
-  accent-color: #ffc587;
+  accent-color: var(--accent);
 }
 #lensDialog {
   width: min(94vw, 1500px);
@@ -455,4 +419,26 @@ nav {
   object-fit: contain;
   margin-top: 12px;
   background: black;
+}
+
+#inspector .oc-btn {
+  margin: 2px 3px 2px 0;
+}
+#list button {
+  padding-inline: 6px;
+}
+#shell [hidden] {
+  display: none;
+}
+#shell > .oc-app > .oc-toolbar > .oc-toolbar__spacer:last-child {
+  display: none;
+}
+#shell main select {
+  color-scheme: light dark;
+}
+#shell main input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+#shell .oc-toolbar button {
+  flex-shrink: 0;
 }

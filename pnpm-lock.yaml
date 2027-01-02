@@ -194,12 +194,18 @@ importers:
 
   apps/stage:
     dependencies:
+      '@openclapper/design':
+        specifier: workspace:*
+        version: link:../../packages/design
       '@openclapper/fov-math':
         specifier: workspace:*
         version: link:../../packages/fov-math
       '@openclapper/model':
         specifier: workspace:*
         version: link:../../packages/model
+      preact:
+        specifier: ^10.29.8
+        version: 10.29.8
       three:
         specifier: 0.180.0
         version: 0.180.0

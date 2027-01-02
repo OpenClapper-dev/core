@@ -120,3 +120,7 @@ Provide reference photos and at least one measured dimension. A suggested reques
 > Read apps/stage/README.md and examples/lamp.json. Return one version 1 object JSON file. Fit the silhouette to the supplied dimensions in metres. Use a floor-centred pivot, Y up, front toward +Z and local YXZ rotations in degrees. Use simple coloured primitives without images or external links. Keep the main material colours distinct so I can edit them. Explain uncertain dimensions separately. Validate the file with node apps/stage/validate.mjs followed by the filename.
 
 Use **Import JSON** for direct material edits or **Place Stage…** for linked copies. The validator uses the editor's parsing and resource checks. It cannot verify likeness or physical accuracy.
+
+## Editor shell
+
+The standalone editor mounts the shared Graphite AppFrame, menu, toolbar actions and theme in shell.jsx. It follows the system colour scheme. The scene and inspector are still standalone DOM controls using the shared styling. Save and Import operate on local files. Studio project storage, locks and its window manager are separate integration work.
