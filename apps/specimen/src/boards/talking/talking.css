@@ -8,7 +8,6 @@
 .tk-desk { position: absolute; inset: 0; background: var(--bg-desktop); font: var(--weight-regular) var(--font-size-md)/1.4 var(--font-sans); }
 .tk-name { display: inline-flex; align-items: center; gap: var(--space-3); min-width: 0; }
 .tk-linkbtn { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
-.tk-linkbtn:hover { color: var(--accent-hover); }
 .tk-linkbtn:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-offset); border-radius: var(--radius-xs); }
 .tk-dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .tk-art-lock { display: inline-grid; place-items: center; flex: none; border-radius: var(--radius-xs); background: var(--surface-sunken); color: var(--text-secondary); }
@@ -49,7 +48,6 @@
 .tk-ticks > li.is-on > span:last-child { color: var(--text-secondary); text-decoration: line-through; }
 .tk-ticks .oc-tip-host { flex: none; }
 .tk-tick { position: relative; flex: none; display: inline-block; box-sizing: border-box; width: 16px; height: 16px; margin: 3px 0 0; padding: 0; border: var(--border-w-strong, 2px) solid var(--border-control); border-radius: var(--radius-xs); background: var(--field); cursor: pointer; vertical-align: top; }
-.tk-tick:hover:not(:disabled) { border-color: var(--accent); }
 .tk-tick:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-offset); }
 .tk-tick:disabled { border-style: dashed; cursor: default; }
 li.is-on > .tk-tick, li.is-on > .oc-tip-host > .tk-tick { background: var(--accent); border-color: var(--accent); }
@@ -59,7 +57,6 @@ li.is-on > .tk-tick:disabled, li.is-on > .oc-tip-host > .tk-tick:disabled { back
 /* A reference to a file, and a mention. */
 .tk-slot { display: inline; }
 .tk-ref { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); max-width: min(100%, 300px); height: 22px; box-sizing: border-box; padding: 0 var(--space-3) 0 var(--space-2); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text); font: var(--weight-medium) var(--font-size-sm)/1 var(--font-sans); vertical-align: -5px; white-space: nowrap; cursor: pointer; text-decoration: none; }
-.tk-ref:hover { background: var(--surface-hover); border-color: var(--border-control); }
 .tk-ref:active { background: var(--surface-pressed); }
 .tk-ref:focus-visible, .tk-ref.is-focus { outline: var(--focus-w) solid var(--focus); outline-offset: 1px; }
 .tk-ref > .oc-appicon, .tk-ref > .tk-art-lock { flex: none; }
@@ -138,7 +135,7 @@ li.is-on > .tk-tick:disabled, li.is-on > .oc-tip-host > .tk-tick:disabled { back
 /* A message. */
 .tk-msg { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--space-4); padding: var(--space-3) var(--space-5); }
 .tk-msg--more { padding-top: 1px; }
-.tk-msg:hover, .tk-msg.is-hover { background: var(--wash-hover); }
+.tk-msg.is-hover { background: var(--wash-hover); }
 .tk-msg.is-mention { box-shadow: inset 3px 0 0 var(--accent); background: var(--accent-tint); }
 .tk-msg__main { display: grid; gap: var(--space-2); min-width: 0; }
 .tk-msg__head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-3); font-size: var(--font-size-sm); }
@@ -151,7 +148,7 @@ li.is-on > .tk-tick:disabled, li.is-on > .oc-tip-host > .tk-tick:disabled { back
 .tk-msg__state.is-failed { color: var(--danger); font-weight: var(--weight-medium); }
 .tk-msg.is-failed .tk-rich { color: var(--text-secondary); }
 .tk-msg__acts { position: absolute; right: var(--space-5); top: -12px; display: none; gap: 1px; padding: 2px; border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); background: var(--surface-raised); box-shadow: var(--shadow-xs); }
-.tk-msg:hover > .tk-msg__acts, .tk-msg.is-hover > .tk-msg__acts, .tk-msg:focus-within > .tk-msg__acts { display: flex; }
+.tk-msg.is-hover > .tk-msg__acts, .tk-msg:focus-within > .tk-msg__acts { display: flex; }
 .tk-msg__menu { position: absolute; z-index: 12; right: var(--space-5); top: 18px; }
 .tk-pics { display: grid; grid-template-columns: repeat(4, 112px); gap: var(--space-2); }
 .tk-pics--one { grid-template-columns: 240px; }
@@ -161,14 +158,12 @@ li.is-on > .tk-tick:disabled, li.is-on > .oc-tip-host > .tk-tick:disabled { back
 .tk-pic > span { position: absolute; inset: 0; display: grid; place-items: center; background: var(--scrim); color: var(--grey-0); font: var(--weight-bold) var(--font-size-lg)/1 var(--font-sans); }
 .tk-reacts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .tk-react { display: inline-flex; align-items: center; gap: var(--space-2); height: 24px; padding: 0 var(--space-3); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-pill); background: var(--surface); color: var(--text); font: var(--weight-medium) var(--font-size-sm)/1 var(--font-sans); cursor: pointer; }
-.tk-react:hover { background: var(--surface-hover); }
 .tk-react:active { background: var(--surface-pressed); }
 .tk-react:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-offset); }
 .tk-react.is-mine { border-color: var(--accent); background: var(--accent-tint); font-weight: var(--weight-bold); }
 .tk-react--add { color: var(--text-secondary); }
 .tk-emoji { display: inline-flex; justify-self: start; gap: 2px; padding: var(--space-2); border: var(--border-w) solid var(--border-window); border-radius: var(--radius-pill); background: var(--surface-raised); box-shadow: var(--shadow-menu); }
 .tk-emoji button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-secondary); font-size: 18px; cursor: pointer; }
-.tk-emoji button:hover { background: var(--surface-hover); }
 .tk-emoji button:focus-visible { outline: var(--focus-w) solid var(--focus); }
 .tk-day, .tk-new { display: flex; align-items: center; gap: var(--space-4); margin: var(--space-4) var(--space-5) var(--space-2); color: var(--text-secondary); font: var(--weight-medium) var(--font-size-2xs)/1.3 var(--font-mono); }
 .tk-day::before, .tk-day::after, .tk-new::before { content: ""; flex: 1; border-top: var(--border-w) solid var(--border-divider); }
@@ -188,7 +183,6 @@ li.is-on > .tk-tick:disabled, li.is-on > .oc-tip-host > .tk-tick:disabled { back
 .tk-threads__none { margin: 0; padding: var(--space-6) var(--space-4); color: var(--text-secondary); text-align: center; list-style: none; }
 .tk-thread { position: relative; display: grid; gap: var(--space-2); width: 100%; box-sizing: border-box; padding: var(--space-4); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-card); background: var(--surface); color: var(--text); font: inherit; text-align: left; }
 button.tk-thread { cursor: pointer; }
-button.tk-thread:hover { background: var(--surface-hover); border-color: var(--border-control); }
 button.tk-thread:active { background: var(--surface-pressed); }
 button.tk-thread:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-offset); }
 .tk-thread.is-unread { border-left: 3px solid var(--accent); }
@@ -251,7 +245,6 @@ button.tk-thread:focus-visible { outline: var(--focus-w) solid var(--focus); out
 .tk-talk__start { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-7) var(--space-6) var(--space-5); text-align: center; }
 .tk-talk__start > .tk-quiet { max-width: 46ch; font-size: var(--font-size-sm); }
 .tk-talk__below { position: sticky; bottom: var(--space-3); align-self: center; display: inline-flex; align-items: center; gap: var(--space-3); height: 28px; padding: 0 var(--space-5); border: 0; border-radius: var(--radius-pill); background: var(--accent); color: var(--text-on-accent); font: var(--weight-bold) var(--font-size-sm)/1 var(--font-sans); box-shadow: var(--shadow-menu); cursor: pointer; }
-.tk-talk__below:hover { background: var(--accent-hover); }
 .tk-talk__below:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: var(--focus-offset); }
 .tk-talk__foot { flex: none; padding: 0 var(--space-5) var(--space-4); }
 .tk-talk__typing { display: flex; align-items: center; gap: var(--space-3); min-height: 20px; color: var(--text-secondary); font-size: var(--font-size-sm); }
@@ -374,3 +367,19 @@ button.tk-thread:focus-visible { outline: var(--focus-w) solid var(--focus); out
 .oc-m-sheet .oc-input { width: 100%; box-sizing: border-box; }
 .oc-m-sheet .tk-field-wrap { margin-top: var(--space-4); }
 .tk-m-tabs--side { flex: none; display: flex; }
+
+
+/* What answers to a pointer that rests: only where there is one (docs/design.md, "States"). */
+@media (hover: hover) {
+  .tk-linkbtn:hover { color: var(--accent-hover); }
+  .tk-tick:hover:not(:disabled) { border-color: var(--accent); }
+  .tk-ref:hover { background: var(--surface-hover); border-color: var(--border-control); }
+  .tk-msg:hover { background: var(--wash-hover); }
+  .tk-msg:hover > .tk-msg__acts { display: flex; }
+  .tk-react:hover { background: var(--surface-hover); }
+  .tk-emoji button:hover { background: var(--surface-hover); }
+  button.tk-thread:hover { background: var(--surface-hover); border-color: var(--border-control); }
+  .tk-talk__below:hover { background: var(--accent-hover); }
+}
+/* Pressed wins over the pointer resting on it. */
+.tk-ref:active, button.tk-thread:active, .tk-react:active { background: var(--surface-pressed); }
