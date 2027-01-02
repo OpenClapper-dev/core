@@ -82,3 +82,13 @@ Local Chromium with SwiftShader rendered P8 at 320 × 200 with one bounce and 4 
 Select a light and choose **Use mini LED panel**. Rotate its local +Z axis toward the subject. **Silicone diffuser** widens the beam and reduces its peak. Enable **Faulty bulb** to adjust how often dropouts occur (frequency) and how quickly they recover (speed). Both controls accept 1–10 or 11 for random variation. The effect and fixture settings travel with scene JSON. Playback is local to the preview.
 
 The housing follows the [Aputure MC dimensions](https://aputure.com/en-US/products/mc). The beam, diffuser, intensity and waveform are artistic estimates. The controls follow the MC effect mapping in packages/ext-hardware/src/lighting.ts. Stage sends no hardware commands.
+
+## Camera planning
+
+Select a camera. Optics offers shared generic formats and primes. **Import JSON** also accepts an OpenClapper preset file record (type preset, id, name, body) or a bare preset body. It applies to the live camera, choosing the closest available focal length. Stage retains a validated snapshot with its source ID for offline use. It does not read or write project files directly. The gate uses the existing multiplier, squeeze and centred delivery crop. Manual gate keeps the same framing on detaching.
+
+Double-click a visible surface in Camera to focus. The distance is measured perpendicular to the camera plane in metres. In Orbit the selected camera shows that plane in turquoise. The estimated sharp interval assumes a thin lens, an effective f-number and an acceptable circle of confusion of 1/1500 of the cropped sensor diagonal. Placement and scale errors affect the result. The demo bunker dimensions remain estimates.
+
+### Resume notes for #799
+
+Keep the prototype isolated through blocking. Use Graphite AppFrame, panels and controls when moving into Studio. Reusable objects can be referenced Stage files. A shot should keep its own framing snapshot with a live environment reference. Progressions own changes over time. Existing Sketch, Board and Composition stay independent. Keep fixture profiles optional, prefer Cinematic thumbnails, and defer scanning and cross-project libraries.

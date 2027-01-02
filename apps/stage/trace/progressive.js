@@ -50,6 +50,8 @@ export function progressive(host, capture) {
       scene.bounces = +$("bounces").value;
       const width = +$("renderWidth").value,
         height = Math.round(width / scene.aspect);
+      if (width * height > 16000000 || height > 8192)
+        throw Error("Choose a smaller render width");
       const samples = +$("samples").value;
       canvas.width = width;
       canvas.height = height;

@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@openclapper/fov-math": "workspace:*",
+    "@openclapper/model": "workspace:*",
     "three": "0.180.0"
   },
   "devDependencies": {

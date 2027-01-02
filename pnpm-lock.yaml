@@ -197,6 +197,9 @@ importers:
       '@openclapper/fov-math':
         specifier: workspace:*
         version: link:../../packages/fov-math
+      '@openclapper/model':
+        specifier: workspace:*
+        version: link:../../packages/model
       three:
         specifier: 0.180.0
         version: 0.180.0

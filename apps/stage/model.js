@@ -1,3 +1,4 @@
+import { framing, readPreset, focusModel } from "./optics.js";
 import { finishes, decals } from "./surfaces.js";
 import { recipes } from "./detail.js";
 import { wall, readWall } from "./walls.js";
@@ -48,10 +49,25 @@ export function readDocument(doc) {
         check(range(o.daylight, 0, 2));
         item.daylight = o.daylight;
       }
-      check(
-        range(o.lens, 8, 300) && range(o.width, 5, 80) && range(o.aspect, 1, 3),
-      );
-      return { ...item, lens: o.lens, width: o.width, aspect: o.aspect };
+      if (o.preset) Object.assign(item, framing(readPreset(o.preset), o.lens));
+      else {
+        check(
+          range(o.lens, 1, 2000) &&
+            range(o.width, 0.1, 300) &&
+            range(o.aspect, 0.2, 5),
+        );
+        Object.assign(item, { lens: o.lens, width: o.width, aspect: o.aspect });
+      }
+      if (o.focus !== undefined || o.aperture !== undefined) {
+        check(range(o.focus, 0.03, 2000) && range(o.aperture, 0.5, 64));
+        Object.assign(item, {
+          focus: o.focus,
+          aperture: o.aperture,
+          dof: o.dof === true,
+        });
+        focusModel(item);
+      }
+      return item;
     }
     if (o.kind === "light") {
       if (o.fixture === "mc") {

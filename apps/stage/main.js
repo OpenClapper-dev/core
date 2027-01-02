@@ -1,3 +1,5 @@
+import { formats, applyPreset, focusModel } from "./optics.js";
+import { focalsOf } from "@openclapper/model";
 import { looks, controls, readLook } from "./cinema.js";
 import { finishes, finishFor } from "./surfaces.js";
 import { nightBunker, bunker, vault, steelDoor, scaffold } from "./bunker.js";
@@ -116,6 +118,100 @@ function field(name, type, value, set) {
   $("inspector").append(label, input);
   return input;
 }
+function choice(name, options, value, onchange) {
+  const label = document.createElement("label");
+  label.textContent = name;
+  const picker = document.createElement("select");
+  picker.setAttribute("aria-label", name);
+  for (const [key, text] of options) picker.add(new Option(text, key));
+  picker.value = value;
+  picker.onchange = () => onchange(picker.value);
+  $("inspector").append(label, picker);
+  return picker;
+}
+function cameraInspector(o) {
+  const presets = [...formats];
+  if (
+    o.preset &&
+    !presets.some((p) => JSON.stringify(p) === JSON.stringify(o.preset))
+  )
+    presets.unshift(o.preset);
+  const index = presets.findIndex(
+    (p) => JSON.stringify(p) === JSON.stringify(o.preset),
+  );
+  choice(
+    "Optics",
+    [[-1, "Manual gate"], ...presets.map((p, i) => [i, p.name])],
+    index,
+    (v) =>
+      edit((obj) => {
+        if (v === "-1") {
+          delete obj.preset;
+          return;
+        }
+        applyPreset(obj, presets[v]);
+      }),
+  );
+  if (o.preset) {
+    const b = o.preset.body;
+    choice(
+      "Lens · mm",
+      focalsOf(b.lenses).map((n) => [n, n + " mm"]),
+      o.lens,
+      (v) => edit((obj) => (obj.lens = +v)),
+    );
+    const info = document.createElement("p");
+    info.textContent =
+      b.format.join(" × ") +
+      " mm · " +
+      b.multiplier +
+      "× multiplier · " +
+      b.squeeze +
+      "× squeeze";
+    $("inspector").append(info);
+  } else {
+    field("Lens · mm", "number", o.lens, (obj, v) => (obj.lens = v)).step = 1;
+    field(
+      "Active sensor width · mm",
+      "number",
+      o.width,
+      (obj, v) => (obj.width = v),
+    );
+    field(
+      "Frame aspect ratio",
+      "number",
+      o.aspect,
+      (obj, v) => (obj.aspect = v),
+    );
+  }
+  const defaults = {
+    ...o,
+    focus:
+      o.focus ??
+      Math.max(3, (o.lens * (o.preset?.body.multiplier ?? 1)) / 1000 + 1),
+    aperture: o.aperture ?? 2.8,
+  };
+  function set(key) {
+    return (obj, v) =>
+      Object.assign(obj, {
+        focus: defaults.focus,
+        aperture: defaults.aperture,
+        [key]: v,
+      });
+  }
+  field("Focus · m", "number", defaults.focus, set("focus"));
+  field("Aperture · f/", "number", defaults.aperture, set("aperture")).step =
+    0.1;
+  const limits = focusModel(defaults);
+  const info = document.createElement("p");
+  info.textContent =
+    "Estimated sharp range " +
+    limits.near.toFixed(2) +
+    " – " +
+    (Number.isFinite(limits.far) ? limits.far.toFixed(2) : "∞") +
+    " m";
+  $("inspector").append(info);
+}
 function inspector(o) {
   const panel = $("inspector");
   panel.replaceChildren();
@@ -171,7 +267,7 @@ function inspector(o) {
     });
   }
   if (o.kind === "camera") {
-    field("Lens · mm", "number", o.lens, (obj, v) => (obj.lens = v)).step = 1;
+    cameraInspector(o);
     if (
       !["Cinematic", "Progressive", "Compare45"].includes($("fidelity").value)
     )
@@ -181,18 +277,6 @@ function inspector(o) {
         o.daylight ?? 1,
         (obj, v) => (obj.daylight = v),
       ).step = 0.05;
-    field(
-      "Active sensor width · mm",
-      "number",
-      o.width,
-      (obj, v) => (obj.width = v),
-    );
-    field(
-      "Frame aspect ratio",
-      "number",
-      o.aspect,
-      (obj, v) => (obj.aspect = v),
-    );
   } else if (o.kind === "light") {
     const mc = o.fixture === "mc";
     panel.append(
@@ -307,7 +391,7 @@ function render() {
   $("info").textContent =
     cam.lens +
     " mm · " +
-    cam.aspect +
+    +cam.aspect.toFixed(2) +
     ":1 · " +
     angleOfViewDeg(cam.width, cam.lens).toFixed(1) +
     "° horizontal";
@@ -322,13 +406,16 @@ function render() {
     mode !== "Camera" || !$("reference").hasAttribute("src");
   $("hint").textContent =
     mode === "Camera"
-      ? "Adjust the camera in the inspector"
+      ? "Double-click a surface to focus"
       : mode === "Plan"
         ? "Drag to pan · Scroll to zoom"
         : "Drag to orbit · Right drag to pan · Scroll to zoom";
   if (items.some((o) => o.label === "A · Gap room"))
     $("hint").textContent =
-      "Bunkerschanze · Estimated scale · B–C link and D outline inferred";
+      "Bunkerschanze · Estimated scale" +
+      (mode === "Camera"
+        ? " · Double-click to focus"
+        : " · B–C link and D outline inferred");
   if (drawing)
     $("hint").textContent =
       "Click corners · Centreline lengths · Right drag to pan · Esc to finish";
@@ -489,6 +576,11 @@ $("file").onchange = async () => {
   try {
     if (file.size > 5000000) throw Error("Maximum file size is 5 MB.");
     const doc = JSON.parse(await file.text());
+    if (doc?.type === "preset" || doc?.format || doc?.body?.format) {
+      select(active);
+      edit((obj) => applyPreset(obj, doc));
+      return;
+    }
     const data = readDocument(doc);
     if (doc.type === "object") append(data[0]);
     else {

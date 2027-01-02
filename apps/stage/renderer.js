@@ -52,6 +52,24 @@ export function viewport(host, preview, select, commit, addWall) {
   host.append(canvas);
   renderer.autoClear = false;
   const scene = new T.Scene();
+  const plane = new T.LineLoop(
+    new T.BufferGeometry().setFromPoints(
+      [
+        [-0.5, -0.5],
+        [0.5, -0.5],
+        [0.5, 0.5],
+        [-0.5, 0.5],
+      ].map(([x, y]) => new T.Vector3(x, y, 0)),
+    ),
+    new T.LineBasicMaterial({
+      color: 0x65efde,
+      transparent: true,
+      opacity: 0.8,
+      depthTest: false,
+    }),
+  );
+  plane.renderOrder = 10;
+  scene.add(plane);
   scene.background = new T.Color("#323b44");
   const sun = new T.DirectionalLight("#fff0ce", 1.45);
   sun.position.set(-5, 8, 3);
@@ -344,6 +362,16 @@ export function viewport(host, preview, select, commit, addWall) {
     shot.aspect = cam.aspect;
     shot.fov = angleOfViewDeg(cam.width / cam.aspect, cam.lens);
     shot.updateProjectionMatrix();
+    plane.visible = mode !== "Camera" && selected === active && !!cam.focus;
+    if (plane.visible) {
+      const width = (cam.focus * cam.width) / cam.lens;
+      plane.scale.set(width, width / cam.aspect, 1);
+      plane.quaternion.copy(shot.quaternion);
+      plane.position
+        .set(0, 0, -cam.focus)
+        .applyQuaternion(plane.quaternion)
+        .add(shot.position);
+    }
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, w, h);
     renderer.setClearColor(0x08090a);
@@ -383,13 +411,15 @@ export function viewport(host, preview, select, commit, addWall) {
       );
       renderer.render(scene, main);
     }
+    plane.visible = false;
     if (preview.hidden && mode !== "Camera") return;
     const width = preview.hidden
       ? Math.min(w, h * cam.aspect)
-      : preview.clientWidth;
+      : Math.min(preview.clientWidth, h * 0.7 * cam.aspect);
     const height = width / cam.aspect;
     preview.parentElement.style.setProperty("--frame-width", width + "px");
     preview.parentElement.style.setProperty("--frame-height", height + "px");
+    preview.style.maxWidth = h * 0.7 * cam.aspect + "px";
     preview.style.height = height + "px";
     preview.dataset.caption = cam.name + "  /  " + cam.lens + " mm";
     const rect = preview.hidden
@@ -529,6 +559,31 @@ export function viewport(host, preview, select, commit, addWall) {
       false,
     )[0];
     if (hit) select(groups.indexOf(hit.object.parent));
+  });
+  canvas.addEventListener("dblclick", (e) => {
+    if (mode !== "Camera") return;
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight,
+      frame = Math.min(w, h * shot.aspect);
+    const x = (2 * e.offsetX - w) / frame,
+      y = ((h - 2 * e.offsetY) * shot.aspect) / frame;
+    if (Math.max(Math.abs(x), Math.abs(y)) > 1) return;
+    const ray = new T.Raycaster();
+    ray.setFromCamera({ x, y }, shot);
+    const hit = ray.intersectObjects(
+      groups
+        .filter((g) => g.visible)
+        .flatMap((g) => g.children.filter((m) => m.visible && m.isMesh)),
+      false,
+    )[0];
+    if (!hit) return;
+    // Focus is measured along the optical axis, even at frame edges.
+    const focus = -shot.worldToLocal(hit.point).z;
+    select(active);
+    commit({
+      focus: +focus.toFixed(3),
+      aperture: items[active].aperture ?? 2.8,
+    });
   });
   new ResizeObserver(resize).observe(host);
   return {
