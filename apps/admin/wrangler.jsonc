@@ -21,7 +21,9 @@
     // The Zero Trust team domain and the admin Access application's AUD (not secrets: both are in the
     // login redirect). Set per deployment; empty, every request is refused (locally: ADMIN_DEV_BYPASS).
     "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": ""
+    "ACCESS_AUD": "",
+    // Where the Studio is, for the links of mails; on this machine mail is logged, not sent (packages/service-kit, mail.ts).
+    "APP_URL": "http://localhost:5173"
   },
   "r2_buckets": [
     { "binding": "SHOTS_BUCKET", "bucket_name": "openclapper-media" }

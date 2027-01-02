@@ -21,9 +21,9 @@ export function Monitoring({ report, overlay, range, onRange, onSaved }: { repor
   return (
     <>
       <div className="adm-tiles">
-        <Tile label="Bucket" value={report.total ? bytes(report.total.bytes) : "—"} sub={report.total ? `${num(report.total.objects)} objects · as of ${day(report.total.day)} (UTC)` : "no snapshot yet"} />
+        <Tile label="Bucket" value={report.total ? bytes(report.total.bytes) : "–"} sub={report.total ? `${num(report.total.objects)} objects · as of ${day(report.total.day)} (UTC)` : "no snapshot yet"} />
         <Tile label="Photos" value={bytes(photosBytes)} sub={`${num(photos)} photos with a recorded size`} />
-        <Tile label="Not in photos" value={report.total ? bytes(Math.max(0, report.total.bytes - photosBytes)) : "—"} sub="renders, orphans, photos without a size" />
+        <Tile label="Not in photos" value={report.total ? bytes(Math.max(0, report.total.bytes - photosBytes)) : "–"} sub="renders, orphans, photos without a size" />
         <Tile label="Unsized" value={num(unsized)} sub={unsized ? "photos from before sizes were recorded" : "every photo has a size"} />
       </div>
       <Section icon="histogram" title="Storage" action={<Segmented options={RANGES} value={`${range}`} label="Range" onChange={(v: string) => onRange(Number(v) as Range)} />}>
@@ -38,9 +38,9 @@ export function Monitoring({ report, overlay, range, onRange, onSaved }: { repor
             rows={report.workspaces.map((w) => ({
               id: w.id,
               name: <span><strong>{w.name}</strong>{w.kind === "personal" && <span className="adm-meta"> personal</span>}</span>,
-              owner: w.owner_email ?? "—", photos: num(w.photos),
+              owner: w.owner_email ?? "–", photos: num(w.photos),
               storage: <span title={w.unsized ? `${w.unsized} photos have no recorded size` : undefined}>{bytes(w.bytes)}{w.unsized ? " +" : ""}</span>,
-              share: photosBytes ? `${Math.round((w.bytes / photosBytes) * 100)} %` : "—",
+              share: photosBytes ? `${Math.round((w.bytes / photosBytes) * 100)} %` : "–",
               trend: <Sparkline points={perWorkspace(w.id)} format={bytes} />,
             }))} />
         </div>
@@ -121,10 +121,10 @@ export function Cloudflare({ overlay, marks }: { overlay: CfOverlay | { configur
       {errors.length > 0 && <div className="adm-pad"><Banner tone="warning" title="Some datasets could not be read">{errors.map((e) => e.error).join(" · ")}</Banner></div>}
       <div className="adm-pad">
         <div className="adm-tiles">
-          <Tile label="R2, all buckets" value={r2 ? bytes(r2.total_bytes) : "—"} sub={r2 ? `${num(r2.buckets.reduce((s, b) => s + b.objects, 0))} objects in ${r2.buckets.length} bucket${r2.buckets.length === 1 ? "" : "s"} · what storage is billed on` : overlay.r2.error ?? ""} />
-          <Tile label="R2 operations" value={ops ? `${num(ops.class_a)} A` : "—"} sub={ops ? `${num(ops.class_b)} class B · deletes are free` : overlay.r2_ops.error ?? ""} />
-          <Tile label="Worker requests" value={w ? num(w.requests) : "—"} sub={w ? `${num(w.errors)} errors · CPU p50 ${w.cpu_p50_us === null ? "—" : `${(w.cpu_p50_us / 1000).toFixed(1)} ms`}` : overlay.worker.error ?? ""} />
-          <Tile label="D1 rows" value={d1 ? num(d1.rows_read) : "—"} sub={d1 ? `read · ${num(d1.rows_written)} written` : overlay.d1.error ?? ""} />
+          <Tile label="R2, all buckets" value={r2 ? bytes(r2.total_bytes) : "–"} sub={r2 ? `${num(r2.buckets.reduce((s, b) => s + b.objects, 0))} objects in ${r2.buckets.length} bucket${r2.buckets.length === 1 ? "" : "s"} · what storage is billed on` : overlay.r2.error ?? ""} />
+          <Tile label="R2 operations" value={ops ? `${num(ops.class_a)} A` : "–"} sub={ops ? `${num(ops.class_b)} class B · deletes are free` : overlay.r2_ops.error ?? ""} />
+          <Tile label="Worker requests" value={w ? num(w.requests) : "–"} sub={w ? `${num(w.errors)} errors · CPU p50 ${w.cpu_p50_us === null ? "–" : `${(w.cpu_p50_us / 1000).toFixed(1)} ms`}` : overlay.worker.error ?? ""} />
+          <Tile label="D1 rows" value={d1 ? num(d1.rows_read) : "–"} sub={d1 ? `read · ${num(d1.rows_written)} written` : overlay.d1.error ?? ""} />
         </div>
         <LineChart points={series} marks={marks} format={bytes} label="R2 storage, every bucket" />
         <p className="adm-meta">Cloudflare's storage figure lags uploads and deletes.</p>

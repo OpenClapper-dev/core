@@ -1,7 +1,8 @@
 /** The admin Worker's API (apps/admin/src/index.ts); same origin, behind its own Cloudflare Access app. */
+import type { AccountStatus, RegistrationSettings } from "@openclapper/model";
 
-export interface Overview { users: number; blocked: number; active_30d: number; workspaces: number; projects: number; files: number; photos: number; bytes: number; unsized: number }
-export interface AdminUser { id: string; email: string; name: string | null; status: "active" | "blocked"; /** What it is given (packages/model, features.ts). */ features: string[]; created_at: string; no_password: boolean; sessions: number; last_seen: string | null; workspaces: number }
+export interface Overview { users: number; blocked: number; waiting: number; active_30d: number; workspaces: number; projects: number; files: number; photos: number; bytes: number; unsized: number }
+export interface AdminUser { id: string; email: string; name: string | null; status: AccountStatus; /** What it is given (packages/model, features.ts). */ features: string[]; created_at: string; /** When its address was confirmed, for one somebody registered. */ confirmed_at: string | null; no_password: boolean; sessions: number; last_seen: string | null; workspaces: number }
 export interface AdminWorkspace { id: string; name: string; kind: "personal" | "shared"; created_at: string; owner_email: string | null; members: number; projects: number; files: number; photos: number; bytes: number; unsized: number }
 
 export class ApiError extends Error {
@@ -28,6 +29,17 @@ export const createUser = (email: string, name: string | null) => send<{ user: {
 export const patchUser = (id: string, patch: { email?: string; name?: string | null; status?: "active" | "blocked"; features?: string[] }) => send<unknown>("PATCH", `/api/users/${id}`, patch);
 export const resetPassword = (id: string) => send<{ password: string }>("POST", `/api/users/${id}/password`).then((r) => r.password);
 export const deleteUser = (id: string) => send<unknown>("DELETE", `/api/users/${id}`);
+
+// ---------- Registration (#749) ----------
+export type MailResult = "sent" | "failed" | "none";
+export const approveUser = (id: string) => send<{ mail: MailResult }>("POST", `/api/users/${id}/approve`, {}).then((r) => r.mail);
+/** `mail`: tell them, without a reason. */
+export const rejectUser = (id: string, mail: boolean) => send<{ mail: MailResult }>("POST", `/api/users/${id}/reject`, { mail }).then((r) => r.mail);
+/** The operator's settings for it, and what the environment gives: the sender of mails (null: none can be sent) with what is missing, Turnstile. */
+export interface Settings { registration: RegistrationSettings; mail: { from: string | null; missing: string[] }; turnstile: boolean }
+export const fetchSettings = () => request<Settings>("/api/settings");
+export const putRegistration = (patch: Partial<RegistrationSettings>) => send<unknown>("PUT", "/api/settings", { registration: patch });
+export const sendTestMail = () => send<unknown>("POST", "/api/mail/test", {});
 
 // ---------- The audit trail (#224) ----------
 export interface AuditEntry { id: string; at: string; operator_email: string; action: string; target_user_id: string | null; target_email: string | null; detail: Record<string, unknown> }

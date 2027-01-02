@@ -1,18 +1,19 @@
 /**
  * OpenClapper admin plane (epic #107, issue #116). Its own hostname behind its own Cloudflare Access
  * application: operators sign in there (with whatever the Access policy asks, 2FA included) and are
- * not app users. It reads across all workspaces and manages accounts; there is no sign-up in the app,
- * so this is where accounts are made. Same D1 as the app, whose migrations it never runs.
+ * not app users. It reads across all workspaces and manages accounts: it makes them, and where the
+ * installation has registration on it decides on those people made themselves (#749). Same D1 as the app, whose migrations it never runs.
  */
 import {
-  AccessError, assertEnum, assertNumber, assertString, assertUuid, BUILD, hashPassword, HttpError, json, readObject, Router, targetIterations, verifyAccessJwt,
+  AccessError, assertEnum, assertNumber, assertString, assertUuid, BUILD, hashPassword, HttpError, json, mailMissing, mails, post, postOf, readObject, Router, targetIterations, verifyAccessJwt, type Mail, type MailEnv,
 } from "@openclapper/service-kit";
-import { isFeature, readFeatures } from "@openclapper/model";
-import { auditEntry, listAudit, type AuditAction } from "./audit.ts";
+import { isFeature, readFeatures, readRegistration, REGISTRATION_KEY, registrationProblem, type AccountStatus, type RegistrationSettings } from "@openclapper/model";
+import { auditEntry, listAudit, mailFailed, type AuditAction } from "./audit.ts";
 import { configured, MAX_DAYS, overlay, snapshotCloudflare } from "./cloudflare.ts";
-import { marksStatement, parseMarks, readMarks, storageReport } from "./storage.ts";
+import { marksStatement, parseMarks, readMarks, settingStatement, storageReport } from "./storage.ts";
 
-export interface Env {
+/** Mail is optional (packages/service-kit, mail.ts): without it registration cannot be switched on. */
+export interface Env extends MailEnv {
   DB: D1Database;
   SHOTS_BUCKET: R2Bucket;
   ACCESS_TEAM_DOMAIN: string;
@@ -31,6 +32,8 @@ export interface Env {
   /** Which script and bucket are this instance's, to filter and mark them in the overlay. */
   APP_WORKER_NAME?: string;
   R2_BUCKET?: string;
+  /** Set when the app has both keys of Turnstile: shown, used by the app alone. */
+  TURNSTILE_SITE_KEY?: string;
 }
 
 interface Ctx {
@@ -45,12 +48,31 @@ interface Ctx {
  * Every change an operator makes: a row in admin_audit (audit.ts) for the batch of the change, and a
  * line in the Worker log (observability).
  */
-function audit(ctx: Ctx, action: AuditAction, target: { userId?: string | null; email?: string | null }, detail: Record<string, unknown> = {}): D1PreparedStatement {
+function audit(ctx: Ctx, action: AuditAction, target: { userId?: string | null; email?: string | null }, detail: Record<string, unknown> = {}, only: { id?: string; when?: string } = {}): D1PreparedStatement {
   console.log(JSON.stringify({ audit: action, by: ctx.admin, user: target.userId ?? undefined, ...detail }));
-  return auditEntry(ctx.env.DB, ctx.admin, action, target, detail);
+  return auditEntry(ctx.env.DB, ctx.admin, action, target, detail, only);
+}
+/** The mail about a decision, after it was made: whether it went is in the answer and in the decision's row of the audit trail. */
+async function tell(ctx: Ctx, entry: string, mail: Mail | null): Promise<Response> {
+  const by = postOf(ctx.env);
+  if (!mail || !by) return json({ mail: "none" });
+  if (await post(by, mail)) return json({ mail: "sent" });
+  await mailFailed(ctx.env.DB, entry).run();
+  return json({ mail: "failed" });
 }
 
-const userEmail = (env: Env, id: string) => env.DB.prepare("SELECT email FROM users WHERE id = ?1").bind(id).first<{ email: string }>().then((r) => r?.email ?? null);
+interface Account { email: string; name: string | null; status: AccountStatus }
+async function account(env: Env, id: string): Promise<Account> {
+  const u = await env.DB.prepare("SELECT email, name, status FROM users WHERE id = ?1").bind(id).first<Account>();
+  if (!u) throw new HttpError(404, "user not found");
+  return u;
+}
+/** An account somebody registered and that is not approved is only approved, rejected or deleted: nothing else may make it one that signs in. */
+function assertDecided(u: Account) {
+  if (u.status !== "active" && u.status !== "blocked") throw new HttpError(409, `this account is ${u.status}: approve it first`);
+}
+/** SQL: the links of the mails to an account that set a password or confirm an address. */
+const endLinks = (env: Env, id: string) => env.DB.prepare("DELETE FROM auth_tokens WHERE user_id = ?1").bind(id);
 
 /** Readable once, typed once: 4 groups of 4 from letters and digits that are hard to confuse. */
 function tempPassword(): string {
@@ -70,6 +92,7 @@ router.on("GET", "/api/overview", async ({ env }) => {
   const row = await env.DB.prepare(
     `SELECT (SELECT count(*) FROM users) AS users,
        (SELECT count(*) FROM users WHERE status = 'blocked') AS blocked,
+       (SELECT count(*) FROM users WHERE status = 'pending') AS waiting,
        (SELECT count(DISTINCT user_id) FROM sessions WHERE last_used_at > ?1) AS active_30d,
        (SELECT count(*) FROM workspaces) AS workspaces,
        (SELECT count(*) FROM projects) AS projects,
@@ -83,7 +106,7 @@ router.on("GET", "/api/overview", async ({ env }) => {
 
 router.on("GET", "/api/users", async ({ env }) => {
   const { results } = await env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.status, u.features, u.created_at, u.password_hash = '!' AS no_password,
+    `SELECT u.id, u.email, u.name, u.status, u.features, u.created_at, u.confirmed_at, u.password_hash = '!' AS no_password,
        (SELECT count(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?1) AS sessions,
        (SELECT max(s.last_used_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen,
        (SELECT count(*) FROM workspace_members m WHERE m.user_id = u.id) AS workspaces
@@ -92,7 +115,7 @@ router.on("GET", "/api/users", async ({ env }) => {
   return json({ users: results.map((u) => ({ ...u, no_password: u.no_password === 1, features: readFeatures(u.features) })) });
 });
 
-/** Loose on purpose: the address is only a sign-in name, nothing is mailed to it. */
+/** Loose on purpose: the address is first a sign-in name; one that no mail reaches only has no "Forgot password?". */
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
 
 /** A new account with its personal workspace: JSON { email, name? }. The temporary password comes back once. */
@@ -102,7 +125,8 @@ router.on("POST", "/api/users", async (ctx) => {
   const email = assertString(b.email, "email", 320);
   if (!EMAIL.test(email)) throw new HttpError(400, "email is not an email address");
   const name = b.name === undefined || b.name === null || b.name === "" ? null : assertString(b.name, "name", 80);
-  if (await env.DB.prepare("SELECT 1 FROM users WHERE email = ?1 COLLATE NOCASE").bind(email).first()) throw new HttpError(409, "an account with this email exists");
+  const there = await env.DB.prepare("SELECT status FROM users WHERE email = ?1 COLLATE NOCASE").bind(email).first<{ status: AccountStatus }>();
+  if (there) throw new HttpError(409, there.status === "active" || there.status === "blocked" ? "an account with this email exists" : `somebody registered with this email (${there.status}): ${there.status === "unconfirmed" ? "delete" : "approve or delete"} that account first`);
   const id = crypto.randomUUID();
   const ws = crypto.randomUUID();
   const password = tempPassword();
@@ -116,6 +140,52 @@ router.on("POST", "/api/users", async (ctx) => {
 });
 
 /**
+ * Approve a registration (#749): the account is active, its personal workspace is made, and a mail tells the person. From
+ * pending, or after a rejection while the account is still there. JSON {}.
+ */
+router.on("POST", "/api/users/:id/approve", async (ctx, { id }) => {
+  const { env } = ctx, uid = assertUuid(id, "id"), ws = crypto.randomUUID(), now = new Date().toISOString();
+  await readObject(ctx.request);
+  const u = await account(env, uid), by = postOf(env);
+  if (u.status !== "pending" && u.status !== "rejected") throw new HttpError(409, `this account is ${u.status}, not waiting`);
+  const entry = crypto.randomUUID();
+  // Each statement asks the state again, so of two operators at once one approves and the other changes nothing.
+  const done = await env.DB.batch([
+    audit(ctx, "registration.approve", { userId: uid, email: u.email }, { mail: by ? "sent" : "none", ...(u.status === "rejected" ? { after: "rejected" } : {}) }, { id: entry, when: u.status }),
+    env.DB.prepare("UPDATE users SET status = 'active', rejected_at = NULL, updated_at = ?2 WHERE id = ?1 AND status = ?3").bind(uid, now, u.status),
+    env.DB.prepare("INSERT INTO workspaces (id, name, owner_user_id, kind) SELECT ?1, 'Personal', id, 'personal' FROM users WHERE id = ?2 AND status = 'active' AND NOT EXISTS (SELECT 1 FROM workspaces WHERE owner_user_id = ?2 AND kind = 'personal')").bind(ws, uid),
+    env.DB.prepare("INSERT INTO workspace_members (workspace_id, user_id, role) SELECT id, owner_user_id, 'owner' FROM workspaces WHERE id = ?1").bind(ws),
+  ]);
+  if (!done[1].meta.changes) throw new HttpError(409, "somebody else decided on this account just now");
+  return tell(ctx, entry, by && mails.approved(by, u));
+});
+
+/** Reject a registration: JSON { mail } (default true: a short mail without a reason). The person cannot sign in, and the account is deleted after 30 days. */
+router.on("POST", "/api/users/:id/reject", async (ctx, { id }) => {
+  const { env } = ctx, uid = assertUuid(id, "id"), now = new Date().toISOString(), entry = crypto.randomUUID();
+  const { mail = true } = await readObject(ctx.request);
+  if (typeof mail !== "boolean") throw new HttpError(400, "mail must be true or false");
+  const u = await account(env, uid), by = mail ? postOf(env) : null;
+  if (u.status !== "pending") throw new HttpError(409, `this account is ${u.status}, not waiting`);
+  const done = await env.DB.batch([
+    audit(ctx, "registration.reject", { userId: uid, email: u.email }, { mail: by ? "sent" : "none" }, { id: entry, when: "pending" }),
+    env.DB.prepare("UPDATE users SET status = 'rejected', rejected_at = ?2, updated_at = ?2 WHERE id = ?1 AND status = 'pending'").bind(uid, now),
+    env.DB.prepare("DELETE FROM auth_tokens WHERE user_id = ?1 AND purpose = 'reset'").bind(uid),
+  ]);
+  if (!done[1].meta.changes) throw new HttpError(409, "somebody else decided on this account just now");
+  return tell(ctx, entry, by && mails.rejected(by, u));
+});
+
+/** A test mail to the operator, to see that the installation's mail works. JSON {}. */
+router.on("POST", "/api/mail/test", async (ctx) => {
+  await readObject(ctx.request);
+  const by = postOf(ctx.env);
+  if (!by) throw new HttpError(409, `this installation sends no mail: ${mailMissing(ctx.env).join(", ")} not set`);
+  try { await by.mailer.send({ ...mails.test(by, ctx.admin), from: by.from }); } catch (e) { throw new HttpError(502, `the mail was not sent: ${(e as Error).message}`); }
+  return json({ sent: ctx.admin });
+});
+
+/**
  * JSON { email?, name?, status?, features? }. Blocking ends every session at once (and the next sign-in is refused).
  * `features`: all the account is to have (packages/model, features.ts); this is the only place they are given. Taking one
  * away deletes nothing: what hangs on it is not there for the account until it is given again.
@@ -124,8 +194,8 @@ router.on("PATCH", "/api/users/:id", async (ctx, { id }) => {
   const { env, request } = ctx;
   const uid = assertUuid(id, "id");
   const b = await readObject(request);
-  const was = await userEmail(env, uid);
-  if (was === null) throw new HttpError(404, "user not found");
+  const u = await account(env, uid);
+  assertDecided(u);
   const stmts: D1PreparedStatement[] = [];
   const changes: Record<string, unknown> = {};
   const now = new Date().toISOString();
@@ -133,7 +203,8 @@ router.on("PATCH", "/api/users/:id", async (ctx, { id }) => {
     const email = assertString(b.email, "email", 320);
     if (!EMAIL.test(email)) throw new HttpError(400, "email is not an email address");
     if (await env.DB.prepare("SELECT 1 FROM users WHERE email = ?1 COLLATE NOCASE AND id != ?2").bind(email, uid).first()) throw new HttpError(409, "an account with this email exists");
-    stmts.push(env.DB.prepare("UPDATE users SET email = ?2, updated_at = ?3 WHERE id = ?1").bind(uid, email, now));
+    // A link that went to the old address no longer sets the password.
+    stmts.push(env.DB.prepare("UPDATE users SET email = ?2, updated_at = ?3 WHERE id = ?1").bind(uid, email, now), endLinks(env, uid));
     changes.email = email;
   }
   if (b.name !== undefined) {
@@ -144,7 +215,7 @@ router.on("PATCH", "/api/users/:id", async (ctx, { id }) => {
   if (b.status !== undefined) {
     const status = assertEnum(b.status, "status", ["active", "blocked"] as const);
     stmts.push(env.DB.prepare("UPDATE users SET status = ?2, updated_at = ?3 WHERE id = ?1").bind(uid, status, now));
-    if (status === "blocked") stmts.push(env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(uid));
+    if (status === "blocked") stmts.push(env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(uid), endLinks(env, uid));
     changes.status = status;
   }
   if (b.features !== undefined) {
@@ -153,7 +224,7 @@ router.on("PATCH", "/api/users/:id", async (ctx, { id }) => {
     changes.features = b.features;
   }
   if (!stmts.length) throw new HttpError(400, "nothing to update");
-  await env.DB.batch([...stmts, audit(ctx, "user.update", { userId: uid, email: was }, changes)]);
+  await env.DB.batch([...stmts, audit(ctx, "user.update", { userId: uid, email: u.email }, changes)]);
   const user = (await env.DB.prepare("SELECT id, email, name, status, features FROM users WHERE id = ?1").bind(uid).first<{ features: string }>())!;
   return json({ user: { ...user, features: readFeatures(user.features) } });
 });
@@ -162,14 +233,15 @@ router.on("PATCH", "/api/users/:id", async (ctx, { id }) => {
 router.on("POST", "/api/users/:id/password", async (ctx, { id }) => {
   const { env } = ctx;
   const uid = assertUuid(id, "id");
-  const email = await userEmail(env, uid);
-  if (email === null) throw new HttpError(404, "user not found");
+  const u = await account(env, uid);
+  assertDecided(u);
   const password = tempPassword();
   await env.DB.batch([
     env.DB.prepare("UPDATE users SET password_hash = ?2, updated_at = ?3 WHERE id = ?1")
       .bind(uid, await hashPassword(password, targetIterations(env)), new Date().toISOString()),
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(uid),
-    audit(ctx, "user.password", { userId: uid, email }),
+    endLinks(env, uid),
+    audit(ctx, "user.password", { userId: uid, email: u.email }),
   ]);
   return json({ password });
 });
@@ -182,8 +254,7 @@ router.on("POST", "/api/users/:id/password", async (ctx, { id }) => {
 router.on("DELETE", "/api/users/:id", async (ctx, { id }) => {
   const { env } = ctx;
   const uid = assertUuid(id, "id");
-  const email = await userEmail(env, uid);
-  if (email === null) throw new HttpError(404, "user not found");
+  const { email } = await account(env, uid);
   const owned = await env.DB.prepare(
     "SELECT count(*) AS n FROM projects WHERE workspace_id IN (SELECT id FROM workspaces WHERE owner_user_id = ?1)",
   ).bind(uid).first<{ n: number }>();
@@ -228,17 +299,38 @@ router.on("GET", "/api/storage", async ({ env, url }) => {
   return json(await storageReport(env.DB, days));
 });
 
-router.on("GET", "/api/settings", async ({ env }) => json({ storage_marks: await readMarks(env.DB) }));
+const registrationOf = (env: Env) => env.DB.prepare("SELECT value FROM admin_settings WHERE key = ?1").bind(REGISTRATION_KEY).first<{ value: string }>().then((r) => readRegistration(r?.value));
+/** The settings, and what of the environment they depend on: whether mail can be sent and from whom, what is missing for it, whether the forms have Turnstile. */
+router.on("GET", "/api/settings", async ({ env }) => {
+  const by = postOf(env), [storage_marks, registration] = await Promise.all([readMarks(env.DB), registrationOf(env)]);
+  return json({ storage_marks, registration, mail: { from: by?.from ?? null, missing: by ? [] : mailMissing(env) }, turnstile: !!env.TURNSTILE_SITE_KEY });
+});
 
-/** JSON { storage_marks: [{ bytes, label }] }: the whole list, at most MAX_MARKS, validated strictly. */
+/**
+ * JSON { storage_marks: [{ bytes, label }] }: the whole list, at most MAX_MARKS, or { registration: { mode?, notify?,
+ * notify_to?, cap? } }: what changes (packages/model, registration.ts). Validated strictly.
+ */
 router.on("PUT", "/api/settings", async (ctx) => {
   const { env, request } = ctx;
   const b = await readObject(request);
+  if (b.registration !== undefined) return json({ registration: await saveRegistration(ctx, b.registration) });
   if (b.storage_marks === undefined) throw new HttpError(400, "nothing to update");
   const marks = parseMarks(b.storage_marks);
   await env.DB.batch([marksStatement(env.DB, marks, ctx.admin), audit(ctx, "settings.update", {}, { storage_marks: marks })]);
   return json({ storage_marks: marks });
 });
+
+async function saveRegistration(ctx: Ctx, v: unknown): Promise<RegistrationSettings> {
+  const { env } = ctx, problem = registrationProblem(v);
+  if (problem) throw new HttpError(400, problem);
+  const was = await registrationOf(env), next = { ...was, ...(v as Partial<RegistrationSettings>) };
+  if (next.mode === "approval" && was.mode === "off" && !postOf(env)) throw new HttpError(409, `registration needs outgoing mail: ${mailMissing(env).join(", ")} not set`);
+  if (next.notify && !next.notify_to) throw new HttpError(400, "an address is needed for the mail");
+  const changes = Object.fromEntries(Object.entries(next).filter(([k, x]) => x !== was[k as keyof RegistrationSettings]));
+  // The mail to the operator, which the app sends, links here; this Worker is the only one that knows where that is.
+  if (Object.keys(changes).length) await env.DB.batch([settingStatement(env.DB, REGISTRATION_KEY, JSON.stringify(next), ctx.admin), settingStatement(env.DB, "admin_url", `${ctx.url.origin}/`, ctx.admin), audit(ctx, "settings.update", {}, { registration: changes })]);
+  return next;
+}
 
 /** The audit trail, newest first: `?limit=` (1..200, default 50), `before` + `before_id` from the previous page's `next`. */
 router.on("GET", "/api/audit", async ({ env, url }) => json(await listAudit(env.DB, url.searchParams)));

@@ -3,7 +3,8 @@ import type { ComponentChildren } from "preact";
 import { Icon, type IconName } from "@openclapper/design";
 
 export const bytes = (n: number) => (n < 1024 ** 2 ? `${Math.round(n / 1024)} KB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${(n / 1024 ** 3).toFixed(2)} GB`);
-export const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "—");
+export const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) : "–");
+export const moment = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "–");
 export const num = (n: number) => n.toLocaleString();
 
 export function Tile({ label, value, sub }: { label: string; value: ComponentChildren; sub: ComponentChildren }) {
