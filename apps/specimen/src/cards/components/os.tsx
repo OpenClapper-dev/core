@@ -80,6 +80,11 @@ function Demo() {
         <div style={{ position: "relative", height: 470 }}><SignIn notice={<Banner tone="info" icon="hourglass" title="Waiting for approval">An administrator has not decided on your account yet. A mail tells you when you can sign in.</Banner>} links={<><Link href="#">Create an account</Link><Link href="#">Forgot password?</Link></>} onSubmit={() => {}} /></div>
         <div style={{ position: "relative", height: 470 }}><BootPanel links={<Link href="#">Sign in</Link>}><BootTitle icon="mail">Check your mail</BootTitle><BootText>We sent a mail to <strong>ada@example.com</strong>. Open the link in it to confirm your address.</BootText><Button icon="send">Send again</Button></BootPanel></div>
       </div>
+      <L>boot screens · a passkey beside the form, and first in a browser that made one</L>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 12, marginBottom: 10 }}>
+        <div style={{ position: "relative", height: 420 }}><SignIn passkey={{ onUse: () => {} }} onSubmit={() => {}} /></div>
+        <div style={{ position: "relative", height: 420 }}><SignIn passkey={{ first: true, onUse: () => {} }} onSubmit={() => {}} /></div>
+      </div>
       <L>boot screens · sign in, then the project picker</L>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 12 }}>
         <div style={{ position: "relative", height: 330 }}><SignIn env="staging" onSubmit={() => {}} /></div>

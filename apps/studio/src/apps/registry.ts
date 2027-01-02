@@ -121,7 +121,7 @@ const APPS: AppDef[] = [
 /** The window that shows settings of a scope from where one is: the account's from a project have one of their own. */
 export const settingsFor = (scope: "home" | "project"): string => (scope === "home" && !isHome(getProjectId()) ? "yours" : "settings");
 /** The pages of Settings that are the account's; the others are the project's. */
-export const YOUR_PAGES: readonly string[] = ["appearance", "files", "taskbar", "account", "shortcuts", "about", "workspaces", "projects"];
+export const YOUR_PAGES: readonly string[] = ["appearance", "files", "taskbar", "account", "security", "shortcuts", "about", "workspaces", "projects"];
 const yours = (tab: unknown) => typeof tab === "string" && (YOUR_PAGES.includes(tab) || tab.startsWith("ws:"));
 
 let active: readonly string[] = [];

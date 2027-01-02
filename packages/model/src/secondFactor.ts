@@ -92,7 +92,7 @@ export function passkeyNameProblem(v: unknown): string | null {
 }
 
 /** First match counts: Edge and Opera also say Chrome, and Chrome also says Safari. */
-const BROWSERS: [RegExp, string][] = [[/\bEdgA?\//, "Edge"], [/\bOPR\//, "Opera"], [/\bFirefox\//, "Firefox"], [/\bSamsungBrowser\//, "Samsung Internet"], [/\bChrome\/|\bChromium\//, "Chrome"], [/\bSafari\//, "Safari"]];
+const BROWSERS: [RegExp, string][] = [[/\bEdgA?\//, "Edge"], [/\bOPR\//, "Opera"], [/\bFirefox\//, "Firefox"], [/\bSamsungBrowser\//, "Samsung Internet"], [/Chrome\/|Chromium\//, "Chrome"], [/\bSafari\//, "Safari"]];
 const SYSTEMS: [RegExp, string][] = [[/\bAndroid\b/, "Android"], [/\biPhone\b/, "iPhone"], [/\biPad\b/, "iPad"], [/\bWindows\b/, "Windows"], [/\bCrOS\b/, "ChromeOS"], [/\bMacintosh\b|\bMac OS X\b/, "macOS"], [/\bLinux\b/, "Linux"]];
 /** "Chrome on Windows": what a request says it comes from, in words of ours only, since it stands in mails. */
 export function clientName(userAgent: string | null | undefined, client: "studio" | "phone" = "studio"): string {

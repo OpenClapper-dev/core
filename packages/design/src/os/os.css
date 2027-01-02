@@ -202,6 +202,8 @@
 .oc-boot__title>.oc-icon{flex:none}
 .oc-boot__text{margin:0;color:var(--text-secondary);line-height:var(--leading-body);text-wrap:pretty}
 .oc-boot__text strong{color:var(--text);font-weight:var(--weight-medium);overflow-wrap:anywhere}
+.oc-boot__or{display:flex;align-items:center;gap:var(--space-4);color:var(--text-secondary);font-size:var(--font-size-sm)}
+.oc-boot__or::before,.oc-boot__or::after{content:"";flex:1;border-top:var(--border-w) solid var(--border-divider)}
 .oc-boot__fine{margin:0;color:var(--text-secondary);font-size:var(--font-size-2xs);line-height:1.45;text-wrap:pretty}
 .oc-taskbar--left .oc-taskbar__clock,.oc-taskbar--right .oc-taskbar__clock{width:100%;padding:var(--space-2) 0;box-sizing:border-box;font-size:var(--font-size-2xs);line-height:1.3;text-align:center;white-space:normal}
 

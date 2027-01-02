@@ -1,51 +1,17 @@
 /**
- * The pages before one is signed in (#749, docs/features/accounts.md): signing in with what it answers while an account
- * is not active, registering, "Check your mail", what the link of a mail opens, and a new password. The server's answers
+ * The pages before one is signed in (#749, docs/features/accounts.md), but signing in itself (SignIn.tsx): registering, "Check your mail", what the link of a mail opens, and a new password. The server's answers
  * never say whether an address has an account, and neither do these pages.
  */
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { Banner, BootPanel, BootText, BootTitle, Button, FormField, Link, NewPassword, newPasswordReady, SignIn, Spinner, TextInput, type BootPanelProps } from "@openclapper/design";
-import { emailProblem, inWords, MAX_NAME, nameProblem, type AccountStatus } from "@openclapper/model";
-import { ApiError, checkConfirm, checkReset, confirmEmail, fetchSignInOptions, forgotPassword, register, resetPassword, sendAgain, type ConfirmLink, type SignInOptions } from "../api";
-import { envOf, useInstance } from "../instance";
+import { BootText, BootTitle, Button, FormField, Link, NewPassword, newPasswordReady, Spinner, TextInput } from "@openclapper/design";
+import { emailProblem, MAX_NAME, nameProblem } from "@openclapper/model";
+import { ApiError, checkConfirm, checkOpen, checkReset, confirmEmail, forgotPassword, openWith, register, resetPassword, sendAgain, type ConfirmLink } from "../api";
 import { main } from "../pages";
-import { boot, signIn } from "../user";
+import { boot } from "../user";
+import { forgetToken, go, Page, refusal, Spent, ToSignIn, useLeft, useOptions } from "./parts";
 import { clock, type Entry } from "./route";
 import { Turnstile } from "./Turnstile";
-
-const Page = (p: BootPanelProps) => <BootPanel env={envOf(useInstance())} {...p} />;
-/** Leaves for another of these pages; said also where the address is that already, since a used link gave up its own. */
-const go = (hash: string) => { if (main.location.hash === hash) main.dispatchEvent(new HashChangeEvent("hashchange")); else main.location.hash = hash; };
-const ToSignIn = () => <Link href="#/" onClick={(e) => { e.preventDefault(); go("#/"); }}>Sign in</Link>;
-/** Takes the token of a link out of the address, once it was used. */
-const forgetToken = () => main.history.replaceState(main.history.state, "", `${main.location.pathname}${main.location.search}#/`);
-
-/** What this installation offers here; null while it is asked, nothing of it when it cannot be. */
-function useOptions(): SignInOptions | null {
-  const [o, set] = useState<SignInOptions | null>(null);
-  useEffect(() => { fetchSignInOptions().then(set, () => set({ registration: false, reset: false, turnstile: null, privacy: null })); }, []);
-  return o;
-}
-
-const Limit = ({ seconds }: { seconds: number }) => <Banner tone="danger" title="Too many tries">Try again {inWords(seconds)}.</Banner>;
-const Spent = () => <Banner tone="warning" title="No more mails to this address today">Look in the spam folder, or try again tomorrow.</Banner>;
-/** What a refusal of the public routes says above the form (docs/api.md); a text that is not one of theirs as it is. */
-function refusal(e: unknown): ComponentChildren {
-  const b = e instanceof ApiError ? e.body : {}, seconds = typeof b.retry_after === "number" ? b.retry_after : 60;
-  if (b.reason === "limit" || b.reason === "wait") return <Limit seconds={seconds} />;
-  if (b.reason === "spent") return <Spent />;
-  if (b.reason === "person") return <Banner tone="warning" title="Could not check that you are a person">Reload the page and try again.</Banner>;
-  if (b.reason === "closed") return <Banner tone="warning" icon="hourglass" title="Registration is closed for the moment">Too many people wait for approval. Try again in a few days.</Banner>;
-  return <Banner tone="danger" title="That did not work">{(e as Error).message}</Banner>;
-}
-
-/** The seconds left of a wait, counted down by the clock, so that a page in the background is right when one comes back. */
-function useLeft(wait: number): [number, (seconds: number) => void] {
-  const [until, setUntil] = useState(() => Date.now() + wait * 1000), [, tick] = useState(0), left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
-  useEffect(() => { if (left <= 0) return; const t = main.setTimeout(() => tick((n) => n + 1), 1000); return () => main.clearTimeout(t); });
-  return [left, (seconds) => setUntil(Date.now() + seconds * 1000)];
-}
 
 interface Sent { what: "confirm" | "reset"; email: string; again: string; wait: number }
 /** After a form, the same for an address that is new and one that is known. */
@@ -71,33 +37,6 @@ function CheckMail({ sent: { what, email, again, wait }, other }: { sent: Sent; 
       {spent ? <Spent /> : <Button icon="send" disabled={left > 0} loading={busy} onClick={() => void send()}>{left > 0 ? `Send again in ${clock(left)}` : "Send again"}</Button>}
     </Page>
   );
-}
-
-// ---------- Signing in ----------
-
-/** What the right password answers while the account is not active. */
-type Refused = Exclude<AccountStatus, "active" | "unconfirmed">;
-function NotActive({ status }: { status: Refused }) {
-  if (status === "pending") return <Banner tone="info" icon="hourglass" title="Waiting for approval">An administrator has not decided on your account yet. A mail tells you when you can sign in.</Banner>;
-  if (status === "rejected") return <Banner tone="danger" icon="ban" title="Registration declined">An administrator declined this account. You cannot sign in here.</Banner>;
-  return <Banner tone="danger" icon="ban" title="This account is blocked">Ask whoever runs this installation.</Banner>;
-}
-
-export function SignInPage() {
-  const options = useOptions(), instance = useInstance();
-  const [busy, setBusy] = useState(false), [wrong, setWrong] = useState<string | null>(null), [notice, setNotice] = useState<ComponentChildren>(null);
-  const submit = async (email: string, password: string) => {
-    if (busy) return;
-    setBusy(true); setWrong(null); setNotice(null);
-    try { await signIn(email.trim(), password); } catch (e) {
-      const { status, reason } = (e instanceof ApiError ? e.body : {}) as { status?: Refused; reason?: string };
-      if (status) setNotice(<NotActive status={status} />);
-      else if (reason) setNotice(refusal(e));
-      else setWrong(e instanceof ApiError && e.status === 401 ? "Email or password is not right" : (e as Error).message);
-    } finally { setBusy(false); }
-  };
-  const links = options && (options.registration || options.reset) ? <>{options.registration && <Link href="#/register">Create an account</Link>}{options.reset && <Link href="#/forgot">Forgot password?</Link>}</> : undefined;
-  return <SignIn env={envOf(instance)} notice={notice} links={links} error={wrong ?? undefined} loading={busy} onSubmit={(v) => void submit(v.email, v.password)} />;
 }
 
 // ---------- Registering ----------
@@ -230,9 +169,25 @@ function Reset({ token }: { token: string }) {
   );
 }
 
+// ---------- From the phone app ----------
+
+/** What the phone app opens (#544): Settings › Security, signed in as whoever is signed in there. It asks, since a link of somebody else's would sign one in as them. */
+function Open({ token }: { token: string }) {
+  const [is, setIs] = useState<string | "gone" | null>(null), [notice, setNotice] = useState<ComponentChildren>(null), [busy, setBusy] = useState(false);
+  const fail = (e: unknown) => { if (e instanceof ApiError && e.status === 410) setIs("gone"); else setNotice(refusal(e)); };
+  useEffect(() => { checkOpen(token).then((r) => setIs(r.email), fail); }, [token]);
+  // The address names the page that is meant from here on; whoever is signed in already goes there as they are.
+  const on = () => { main.location.hash = "#/settings/security"; void boot(); };
+  const use = async () => { if (busy) return; setBusy(true); setNotice(null); try { await openWith(token); on(); } catch (e) { fail(e); } finally { setBusy(false); } };
+  if (is === "gone") return <Page><BootTitle icon="clock">This link does not work any more</BootTitle><BootText>It works once, for a minute. Open it again in the phone app.</BootText><Button onClick={on}>Go to the Studio</Button></Page>;
+  if (!is) return <Page notice={notice}>{!notice && <Spinner />}</Page>;
+  return <Page notice={notice} links={<Link role="button" href="#/" onClick={(e) => { e.preventDefault(); go("#/"); void boot(); }}>Not me</Link>}><BootTitle icon="mobile">Opened from the phone app</BootTitle><BootText>Sign in to this browser as <strong>{is}</strong>?</BootText><Button variant="primary" icon="login" loading={busy} onClick={() => void use()}>Sign in</Button></Page>;
+}
+
 /** The page an address names (route.ts). */
 export function EntryPage({ entry }: { entry: Entry }) {
   if (entry.page === "register") return <Register />;
   if (entry.page === "forgot") return <Forgot />;
+  if (entry.page === "open") return <Open key={entry.token} token={entry.token} />;
   return entry.page === "confirm" ? <Confirm key={entry.token} token={entry.token} /> : <Reset key={entry.token} token={entry.token} />;
 }

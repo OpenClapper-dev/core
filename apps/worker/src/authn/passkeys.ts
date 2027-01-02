@@ -126,7 +126,7 @@ async function create(ctx: PublicCtx, setup: boolean): Promise<Response> {
     await env.DB.batch([env.DB.prepare("UPDATE sessions SET passkey_id = ?2 WHERE id = ?1 AND passkey_id IS NULL").bind(owner.id, id), env.DB.prepare("DELETE FROM signin_steps WHERE user_id = ?1 AND state = 'setup'").bind(account.id)]);
     return json(made, 201);
   }
-  const res = await signedIn(env, account, owner.client, { step: owner.id, passkey: id }, made);
+  const res = await signedIn(env, account, owner.client, { step: owner.id, linked: id }, made);
   if (!res) return STEP_GONE();
   // The first factor of the account: whoever else is in, came with the password alone.
   const mine = await env.DB.prepare("SELECT id FROM sessions WHERE passkey_id = ?1").bind(id).first<{ id: string }>();

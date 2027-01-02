@@ -1,8 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
-import { Avatar, Badge, Button, Dialog, FormField, NewPassword, newPasswordReady, PasswordInput, Select, SettingsGroup, Spinner, Switch, TextInput, useView } from "@openclapper/design";
-import { changePassword, deleteMember, fetchMembers, fetchWorkspaces, putMember, putWorkspace, type Member, type Outsider, type Workspace, type WorkspaceRole } from "../api";
+import { Avatar, Badge, Button, Select, SettingsGroup, Spinner, Switch, TextInput } from "@openclapper/design";
+import { deleteMember, fetchMembers, fetchWorkspaces, putMember, putWorkspace, type Member, type Outsider, type Workspace, type WorkspaceRole } from "../api";
 import { Who } from "./project/Members";
-import { confirm, openDialog, prompt, toast, toastError } from "../hosts";
+import { confirm, prompt, toast, toastError } from "../hosts";
 import { saveProject, useProjects } from "../projects";
 import { boot, signOut, useUser } from "../user";
 
@@ -23,34 +23,6 @@ function canManage(mine: WorkspaceRole, from: WorkspaceRole | null, to: Workspac
   if (from === "owner") return false;
   const needs = Math.max(RANK[from ?? "viewer"], RANK[to ?? "viewer"]) >= RANK.admin ? RANK.owner : RANK.admin;
   return RANK[mine] >= needs;
-}
-
-/** Change password: the current one, the new one twice. The hidden username lets password managers file the new one. */
-function PasswordDialog({ email, close }: { email: string; close: () => void }) {
-  const [current, setCurrent] = useState("");
-  const [next, setNext] = useState("");
-  const [again, setAgain] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const view = useView();
-  useEffect(() => { view.document.getElementById("oc-pw-current")?.focus(); }, []);
-  const ready = !!current && newPasswordReady(next, again) && !busy;
-  const save = async () => {
-    if (!ready) return;
-    setBusy(true);
-    try { await changePassword(current, next); toast("Password changed. Other sessions are signed out."); close(); }
-    catch (e) { setError((e as Error).message); setBusy(false); }
-  };
-  return (
-    <Dialog fixed title="Change password" onClose={close} footer={<><Button onClick={close}>Cancel</Button><Button variant="primary" disabled={!ready} loading={busy} onClick={() => void save()}>Change password</Button></>}>
-      <form className="st-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-        <input type="text" autoComplete="username" value={email} readOnly hidden />
-        <FormField label="Current password" htmlFor="oc-pw-current" error={error ?? undefined}><PasswordInput id="oc-pw-current" autoComplete="current-password" value={current} disabled={busy} invalid={!!error} onInput={(e) => { setCurrent(e.currentTarget.value); setError(null); }} /></FormField>
-        <NewPassword id="oc-pw-new" value={next} again={again} disabled={busy} onValue={setNext} onAgain={setAgain} />
-        <button type="submit" hidden />
-      </form>
-    </Dialog>
-  );
 }
 
 function WorkspaceCard({ ws, meId, onChanged }: { ws: Workspace; meId: string; onChanged: () => void }) {
@@ -131,7 +103,7 @@ function WorkspaceCard({ ws, meId, onChanged }: { ws: Workspace; meId: string; o
   );
 }
 
-/** Settings › Account: who is signed in and the password; nothing else (#426: workspaces have their own section). */
+/** Settings › Account: who is signed in, nothing else (#426: workspaces have their own section; #544: the password is under Security). */
 export function AccountPage() {
   const user = useUser();
   if (user.status !== "signed-in") return null;
@@ -142,10 +114,6 @@ export function AccountPage() {
         <div className="st-setrow">
           <span className="st-inline"><Avatar name={me.name ?? me.email} /><span><strong>{me.name ?? me.email}</strong>{me.name && <><br /><span className="st-note">{me.email}</span></>}</span></span>
           <Button icon="logout" onClick={() => void signOut()}>Sign out</Button>
-        </div>
-        <div className="st-setrow">
-          <span><strong>Password</strong><br /><span className="st-note">Changing it signs out your other browsers and phones.</span></span>
-          <Button icon="lock" onClick={() => openDialog((close) => <PasswordDialog email={me.email} close={close} />)}>Change password</Button>
         </div>
       </SettingsGroup>
     </>

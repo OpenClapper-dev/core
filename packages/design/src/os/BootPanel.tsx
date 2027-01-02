@@ -40,3 +40,5 @@ export function BootPanel({ env, sub, notice, links, wide, onSubmit, children, c
 export const BootTitle = ({ icon, children }: { icon: IconName; children: ComponentChildren }) => <h2 className="oc-boot__title"><Icon name={icon} size={20} />{children}</h2>;
 /** A paragraph on the panel; `fine`: the small print under a form. */
 export const BootText = ({ fine, children }: { fine?: boolean; children: ComponentChildren }) => <p className={fine ? "oc-boot__fine" : "oc-boot__text"}>{children}</p>;
+/** Between two ways to do the same thing. */
+export const BootOr = () => <div className="oc-boot__or">or</div>;

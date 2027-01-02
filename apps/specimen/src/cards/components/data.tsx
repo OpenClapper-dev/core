@@ -1,5 +1,5 @@
 // Port of components/data/data.card.html.
-import { AppIcon, Badge, BatteryBar, Button, ColorChooser, ConnectionMark, DeviceBadge, DeviceCard, Segmented, Slider, Switch, CollectionTag, EmptyState, FileCard, FileGrid, List, ListRow, MapControl, MapPin, Table, ThumbnailTile, colorCss, moved, type ChosenColor, type CollectionMark, type IconName } from "@openclapper/design";
+import { AppIcon, Badge, BatteryBar, Button, ColorChooser, ConnectionMark, DeviceBadge, DeviceCard, Segmented, Slider, Switch, CollectionTag, EmptyState, FileCard, FileGrid, List, ListRow, MapControl, MapPin, QrCode, Table, ThumbnailTile, colorCss, moved, type ChosenColor, type CollectionMark, type IconName } from "@openclapper/design";
 import { useState } from "preact/hooks";
 import { L, Pair } from "../../kit";
 
@@ -125,6 +125,8 @@ function Demo() {
           <MapControl style={{ position: "absolute", right: 6, top: 6 }} />
         </div>
       </div>
+      <L>QR code · dark on light in both themes</L>
+      <QrCode text="https://openclapper.org" label="QR code of openclapper.org" size={120} />
       <L>empty state</L>
       <EmptyState icon="image" title="No photos yet" action={<Button variant="primary" size="sm" icon="upload">Import</Button>} style={{ padding: "8px 0" }}>Photos you import appear here.</EmptyState>
     </div>

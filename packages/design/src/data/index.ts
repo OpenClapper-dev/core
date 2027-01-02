@@ -9,3 +9,4 @@ export * from "./useMarquee";
 export * from "./ThumbnailTile";
 export * from "./Device";
 export * from "./TimeRuler";
+export * from "./QrCode";

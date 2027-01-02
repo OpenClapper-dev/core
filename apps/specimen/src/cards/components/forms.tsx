@@ -1,5 +1,5 @@
 // Port of components/forms/forms.card.html.
-import { Checkbox, Chip, ColorChooser, colorCss, Combobox, FindInput, NumberInput, NumberSlider, PasswordInput, Radio, SearchInput, Segmented, Select, Slider, Switch, TextArea, TextInput } from "@openclapper/design";
+import { Checkbox, Chip, CodeInput, ColorChooser, colorCss, Combobox, FindInput, NumberInput, NumberSlider, PasswordInput, Radio, SearchInput, Segmented, Select, Slider, Switch, TextArea, TextInput } from "@openclapper/design";
 import { useState } from "preact/hooks";
 import { L, Pair } from "../../kit";
 
@@ -12,6 +12,16 @@ function Finds() {
     <>
       <L>find in a text · which match, the one before and after (Enter, Shift + Enter)</L>
       <div className="r"><FindInput value={f} onChange={setF} count={5} at={at} onStep={(d) => setAt((x) => (x + d + 5) % 5)} /><FindInput value={none} onChange={setNone} count={0} at={-1} onStep={() => {}} /></div>
+    </>
+  );
+}
+/** A code from a mail or an app, one that is wrong, and a recovery code. */
+function Codes() {
+  const [a, setA] = useState(""), [b, setB] = useState("482 913"), [c, setC] = useState("K7Q2M-9XDPT-4HWRC");
+  return (
+    <>
+      <L>codes · from a mail or an app, a wrong one, a recovery code</L>
+      <div className="r" style={{ maxWidth: 560 }}><CodeInput value={a} onValue={setA} /><CodeInput value={b} onValue={setB} invalid /><CodeInput words value={c} onValue={setC} /></div>
     </>
   );
 }
@@ -46,6 +56,7 @@ function Demo() {
       <L>number with unit · password · search</L>
       <div className="r"><NumberInput value={n} onChange={setN} unit="mm" min={1} style={{ width: 96 }} /><NumberInput mixed commitOnBlur value={null} unit="mm" onChange={() => {}} onClear={() => {}} style={{ width: 110 }} /><PasswordInput defaultValue="secret12" style={w} /><SearchInput value={q} onChange={setQ} kbd="Ctrl + F" style={{ width: 184 }} /></div>
       <Finds />
+      <Codes />
       <L>select · combobox (cursor outline, chosen check)</L>
       <div className="r" style={{ alignItems: "flex-start", marginBottom: 116 }}><Select options={OPTS} value={o} onChange={setO} style={w} /><Combobox options={OPTS} value={o} onChange={setO} defaultOpen style={{ width: 150 }} /></div>
       <L>checkbox · radio · switch</L>
