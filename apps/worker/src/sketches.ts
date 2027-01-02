@@ -62,11 +62,21 @@ interface LockRow { lock_by: string | null; lock_holder: string | null; lock_unt
 const now = () => new Date().toISOString();
 const held = (r: LockRow) => r.lock_until !== null && r.lock_until > now();
 
-/** The same for a file without a lock of its own that lives in one with a lock (a shot's progression): its parent's counts. */
+/** SQL list: the types edited under a lock of their own. */
+const LOCKABLE = () => JSON.stringify(fileTypes().filter((t) => t.lockable).map((t) => t.type));
+/** The nearest file with a lock of its own, from a file up through what it lives in (a folder of a shot's content: the shot); null: there is none. */
+export const lockAbove = (env: Env, id: string): Promise<{ id: string; type: string } | null> => env.DB.prepare(
+  `WITH RECURSIVE up(id, type, internal_of, n) AS (
+     SELECT f.id, f.type, f.internal_of, 0 FROM files f WHERE f.id = ?1
+     UNION ALL SELECT f.id, f.type, f.internal_of, up.n + 1 FROM files f JOIN up ON f.id = up.internal_of WHERE up.type NOT IN (SELECT value FROM json_each(?2)) AND up.n < 64)
+   SELECT id, type FROM up WHERE type IN (SELECT value FROM json_each(?2)) LIMIT 1`,
+).bind(id, LOCKABLE()).first<{ id: string; type: string }>();
+
+/** The same for a file without a lock of its own that lives in one with a lock (a shot's progression): that one's counts. */
 export async function assertParentNotLocked(ctx: Ctx, f: { type: string; internal_of: string | null }): Promise<void> {
   if (!f.internal_of || fileType(f.type)?.lockable) return;
-  const parent = await ctx.env.DB.prepare("SELECT id, type FROM files WHERE id = ?1").bind(f.internal_of).first<{ id: string; type: string }>();
-  if (parent) await assertNotLocked(ctx, parent.id, parent.type);
+  const above = await lockAbove(ctx.env, f.internal_of);
+  if (above) await assertNotLocked(ctx, above.id, above.type);
 }
 
 /**
@@ -85,17 +95,18 @@ export async function assertNotLocked(ctx: Ctx, id: string, type: string): Promi
 
 /**
  * Refuses to bin or move these files while another person edits one of them (`423`, saying who and what): their window
- * would lose what it has not saved. A file without a lock of its own counts as its parent's (a shot's progression). One's
+ * would lose what it has not saved. A file without a lock of its own counts as that of what it lives in (a shot's progression). One's
  * own windows are no reason to refuse.
  */
 export async function assertNobodyEdits(ctx: Ctx, ids: readonly string[]): Promise<void> {
   if (!ids.length) return;
   const { env, tenant } = ctx;
   const f = await env.DB.prepare(
-    `WITH asked AS (SELECT f.id, f.type, f.internal_of FROM files f WHERE f.id IN (SELECT value FROM json_each(?1)) AND f.deleted_at IS NULL AND NOT ${hidden("f", tenant.shut)})
+    `WITH RECURSIVE asked(id, type, internal_of) AS (SELECT f.id, f.type, f.internal_of FROM files f WHERE f.id IN (SELECT value FROM json_each(?1)) AND f.deleted_at IS NULL AND NOT ${hidden("f", tenant.shut)}
+       UNION SELECT u.id, u.type, u.internal_of FROM files u JOIN asked ON u.id = asked.internal_of WHERE asked.type NOT IN (SELECT value FROM json_each(?4)))
      SELECT l.id, l.name, l.project_id, l.lock_by, l.lock_until FROM files l
-     WHERE l.lock_until > ?2 AND l.lock_by != ?3 AND (l.id IN (SELECT id FROM asked) OR l.id IN (SELECT internal_of FROM asked WHERE type NOT IN (SELECT value FROM json_each(?4)))) LIMIT 1`,
-  ).bind(JSON.stringify(ids), now(), tenant.userId, JSON.stringify(fileTypes().filter((t) => t.lockable).map((t) => t.type))).first<{ id: string; name: string; project_id: string | null; lock_by: string; lock_until: string }>();
+     WHERE l.lock_until > ?2 AND l.lock_by != ?3 AND l.id IN (SELECT id FROM asked) LIMIT 1`,
+  ).bind(JSON.stringify(ids), now(), tenant.userId, LOCKABLE()).first<{ id: string; name: string; project_id: string | null; lock_by: string; lock_until: string }>();
   if (f) throw new HttpError(423, `${await calledIn(ctx, f.project_id, f.lock_by)} is editing “${f.name}”`);
 }
 

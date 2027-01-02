@@ -11,7 +11,7 @@ export const MAX_CONTENT = 1000;
 export type ShotBody = Record<string, never>;
 export const emptyShot = (): ShotBody => ({});
 
-/** Null when the body and the references of a shot, a set, a location or a person are valid: a content list, nothing else. */
+/** Null when the body and the references of a file with a content are valid: a content list, nothing else. */
 export function placeError(what: string, b: Record<string, unknown>, refs: readonly Ref[]): string | null {
   const extra = Object.keys(b);
   if (extra.length) return `a ${what} has no "${extra[0]}"`;
@@ -29,7 +29,8 @@ export const PICTURE_TYPES: readonly string[] = ["photo", "sketch"];
 /**
  * What a shot, a set or a location is shown by (#611): the stage at the start of its first progression that has something on
  * it, else the first photo or sketch of its content. `typeOf` says what a referenced file is (null: missing), `filled`
- * whether a progression has a clip; `of`: the type of the file whose content it is.
+ * whether a progression has a clip; `of`: the type of the file whose content it is. `refs`: with what lies in its content folders
+ * (`contentRefs`, content.ts).
  */
 export function shotCover(refs: readonly Ref[], typeOf: (id: string) => string | null, filled: (id: string) => boolean, of: string = "shot"): Cover | null {
   const content = refs.filter((r) => r.kind === "content").map((r) => ({ to: r.to, type: typeOf(r.to) ?? "" }));

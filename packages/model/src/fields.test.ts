@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fieldOf, listChanges, mergeFields, mergeOrder, sameContent, withFields, type FieldsFile } from "./fields.ts";
+import { fieldOf, listChanges, mergeFields, withFields, type FieldsFile } from "./fields.ts";
+import { mergeOrder, sameContent } from "./order.ts";
 import { newBlockRow, readShotList } from "./shotlist.ts";
 
 const shot: FieldsFile = { type: "shot", name: "Shot 1", container: null, body: {}, refs: [{ kind: "content", to: "a" }, { kind: "content", to: "b" }], values: { p: "x" } };

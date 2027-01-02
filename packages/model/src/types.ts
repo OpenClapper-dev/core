@@ -11,6 +11,7 @@ import { compositionError, emptyComposition, emptyTemplate, forgetInComposition,
 import { photoFramesError } from "./framing.ts";
 import { filterError } from "./filters.ts";
 import { emptyShot, placeError } from "./shot.ts";
+import { CONTENT_FOLDER } from "./content.ts";
 import { emptyTracks, forgetInTracks, remapTracks, tracksError } from "./tracks.ts";
 import { BUILTIN_LAYOUTS, copyLayout, layoutError } from "./layout.ts";
 import { BREAKDOWN_LABELS, BREAKDOWN_TYPES, ELEMENT_TYPES } from "./breakdown.ts";
@@ -514,13 +515,25 @@ export const SCRIPT: FileType = {
 };
 registerFileType(SCRIPT);
 
-/** What a script's breakdown makes (breakdown.ts): a scene, a character, a prop and so on, for now with properties only. */
+/** What a script's breakdown makes (breakdown.ts): a scene, a character, a prop and so on, with properties and a content list (#774). */
 export const BREAKDOWN_FILE_TYPES: readonly FileType[] = BREAKDOWN_TYPES.map((type) => ({
-  type, label: BREAKDOWN_LABELS[type][0], plural: BREAKDOWN_LABELS[type][1], roots: ["project"], version: 1,
+  type, label: BREAKDOWN_LABELS[type][0], plural: BREAKDOWN_LABELS[type][1], roots: ["project"], refs: ["content"], version: 1,
   empty: () => ({}),
-  check: (body) => noKeys(body, BREAKDOWN_LABELS[type][0].toLowerCase()),
+  check: (body, refs) => placeError(BREAKDOWN_LABELS[type][0].toLowerCase(), body, refs),
 }));
 BREAKDOWN_FILE_TYPES.forEach(registerFileType);
+
+/**
+ * A folder in the content of a file (content.ts, #774): it belongs to that file, or to another folder of its content, and
+ * holds links in an order of its own. Not one of the project's folders: it holds no files, so nothing is moved into it.
+ */
+export const CONTENT_FOLDER_TYPE: FileType = {
+  type: CONTENT_FOLDER, label: "Content folder", plural: "Content folders", roots: ["project"], refs: ["content"], version: 1,
+  insideOf: ["shot", "set", "location", "person", ...BREAKDOWN_TYPES, CONTENT_FOLDER],
+  empty: () => ({}),
+  check: (body, refs) => placeError("content folder", body, refs),
+};
+registerFileType(CONTENT_FOLDER_TYPE);
 
 /**
  * A shot list, one shooting day (shotlist.ts): its date, note, crew call and blocks in the body, its shots in shooting

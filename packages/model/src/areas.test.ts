@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { areaPlace, areaProblem, boardLinks, carriedBy, changesOf, contentTakes, editContent, firstLink, isLinked, linksFor, misfitOf, placesIn, planDrop, roomIn, type AreaObject, type LinkFile, type LinkWorld } from "./areas.ts";
+import { areaPlace, areaProblem, boardLinks, carriedBy, changesOf, editContent, firstLink, isLinked, linksFor, misfitOf, placesIn, planDrop, roomIn, type AreaObject, type LinkFile, type LinkWorld } from "./areas.ts";
+import { contentTakes } from "./content.ts";
 import { boardError, boardRefs, emptyBoard, forgetFiles, remapBoard, type BoardBody } from "./board.ts";
 import type { AreaLink } from "./objects.ts";
 import type { Named, PropertyDef } from "./properties.ts";

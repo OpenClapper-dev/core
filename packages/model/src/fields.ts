@@ -8,15 +8,19 @@
  * | `name`, `container` | The file's own |
  * | `value:<property>` | A property value (null: none) |
  * | `body:<path>` | One entry of its body, `body:look.frameColor` (null: not there) |
- * | `content` | What a shot, a set or a location holds: the ids, in order |
+ * | `content` | What a file with a content, or a content folder, holds: the ids, in order |
+ * | `inside` | What a content folder lies in (content.ts) |
  * | `doc` | The whole document, `{ body, refs }`, where a body has no fields of its own (a flow) |
  * | `date`, `notes`, `call`, `location`, `rows`, `block:<id>`, `entry:<row>:<value>` | A shot list's: `rows` are the keys of its rows in order, `block:<id>` a block's name, an entry's value is what a row carries |
  */
 import type { Body, Ref } from "./files.ts";
+import { mergeOrder, sameContent } from "./order.ts";
 import { newShotRow, readShotList, rowKey, shotListBody, shotListRefs, withValues, type ShotListDoc, type ShotListRow } from "./shotlist.ts";
 
 export interface FieldsFile {
   type: string; name: string; container: string | null;
+  /** What it lives inside, for a content folder that is moved. */
+  internal_of?: string | null;
   body?: Body; refs?: readonly { kind: string; to: string; data?: Record<string, unknown> | null }[]; values?: Record<string, unknown>;
 }
 /** New contents by field. */
@@ -36,21 +40,13 @@ export function entryOf(field: string): { row: string; value: string } | null {
   return { row: field.slice(6, at), value: field.slice(at + 1) };
 }
 
-/** Equal as stored: nothing, null and undefined are the same, and the order of an object's keys says nothing. */
-export function sameContent(a: unknown, b: unknown): boolean {
-  if (a === b || (a == null && b == null)) return true;
-  if (typeof a !== "object" || typeof b !== "object" || !a || !b || Array.isArray(a) !== Array.isArray(b)) return false;
-  if (Array.isArray(a)) return a.length === (b as unknown[]).length && a.every((x, i) => sameContent(x, (b as unknown[])[i]));
-  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
-  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => sameContent(x[k], y[k]));
-}
-
 const contentOf = (f: FieldsFile) => (f.refs ?? []).filter((r) => r.kind === "content").map((r) => r.to);
 
 /** What a field of a file holds; null for nothing. */
 export function fieldOf(f: FieldsFile, field: string): unknown {
   if (field === "name") return f.name;
   if (field === "container") return f.container;
+  if (field === "inside") return f.internal_of ?? null;
   if (field === "content") return contentOf(f);
   if (field === "doc") return { body: f.body ?? {}, refs: f.refs ?? [] };
   if (field.startsWith("value:")) return f.values?.[field.slice(6)] ?? null;
@@ -90,6 +86,7 @@ export function withFields<T extends FieldsFile>(f: T, changes: Changes): T {
   for (const [field, to] of fields) {
     if (field === "name") out.name = to as string;
     else if (field === "container") out.container = to as string | null;
+    else if (field === "inside") out.internal_of = to as string;
     else if (field.startsWith("value:")) { const { [field.slice(6)]: _was, ...rest } = out.values ?? {}; out.values = to === null || to === undefined ? rest : { ...rest, [field.slice(6)]: to }; }
     else if (field.startsWith("body:")) out.body = setAt(out.body ?? {}, field.slice(5).split("."), to);
     else if (field === "doc") { const d = to as Doc; out.body = d.body; if (d.refs) out.refs = d.refs; }
@@ -114,28 +111,6 @@ export function listChanges(was: ShotListDoc, now: ShotListDoc): Changes {
     if ((before?.state ?? "left") !== r.state) out[`entry:${k}:state`] = r.state;
   }
   return out;
-}
-
-/**
- * Two orders of one list brought together: what either side added is in it, what either side removed is not, and the
- * order is that of the side that changed it. `clash`: both did, and mine counts.
- */
-export function mergeOrder(base: readonly string[], mine: readonly string[], theirs: readonly string[]): { list: string[]; clash: boolean } {
-  if (sameContent(theirs, base) || sameContent(mine, theirs)) return { list: [...mine], clash: false };
-  if (sameContent(mine, base)) return { list: [...theirs], clash: false };
-  const b = new Set(base), m = new Set(mine), t = new Set(theirs);
-  const kept = (l: readonly string[]) => l.filter((x) => b.has(x) && m.has(x) && t.has(x)), was = kept(base);
-  const iMoved = !sameContent(kept(mine), was), theyMoved = !sameContent(kept(theirs), was);
-  const [lead, other, led] = theyMoved && !iMoved ? [theirs, mine, m] : [mine, theirs, t];
-  // Gone on the other side stays gone; what is new there comes in after what stands before it there.
-  const list = lead.filter((x) => led.has(x) || !b.has(x));
-  other.forEach((x, i) => {
-    if (b.has(x) || list.includes(x)) return;
-    let at = 0;
-    for (let k = i - 1; k >= 0; k--) { const j = list.indexOf(other[k]); if (j >= 0) { at = j + 1; break; } }
-    list.splice(at, 0, x);
-  });
-  return { list, clash: iMoved && theyMoved && !sameContent(kept(mine), kept(theirs)) };
 }
 
 /** A field that was changed on both sides: what stood there, and what replaced it. */
