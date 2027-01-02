@@ -68,6 +68,8 @@ export interface World {
   folder: string; shortcut: string;
   /** A shortcut that points at `folder`, and a shortcut made inside it (an internal file). */
   link: string; internal: string;
+  /** A prop, and a folder in its content. */
+  prop: string; ideas: string;
   /** A folder in the recycle bin, and a folder in the user's account home. */
   binned: string; home: string;
   /** A photo with its three images stored. */
@@ -91,7 +93,7 @@ export async function buildWorld(user: User): Promise<World> {
   const t = user.token;
   const mark = `mark${uuid().slice(0, 8)}`;
   const id = () => uuid();
-  const w = { user, mark, workspace: id(), project: id(), folder: id(), shortcut: id(), link: id(), internal: id(), binned: id(), home: id(), photo: id(), sketch: id(), script: id(), checkpoint: id(), light: id(), battery: id(), meshLight: id(), meshNet: id() } as World;
+  const w = { user, mark, workspace: id(), project: id(), folder: id(), shortcut: id(), link: id(), internal: id(), prop: id(), ideas: id(), binned: id(), home: id(), photo: id(), sketch: id(), script: id(), checkpoint: id(), light: id(), battery: id(), meshLight: id(), meshNet: id() } as World;
   memberUser ??= await newUser({ signIn: false });
   w.member = memberUser.id;
   w.memberEmail = memberUser.email;
@@ -104,6 +106,8 @@ export async function buildWorld(user: User): Promise<World> {
   await ok(api(t, "PUT", `/api/files/${w.folder}`, folderBody(p, `${mark} folder`)));
   await ok(api(t, "PUT", `/api/files/${w.shortcut}`, shortcutBody(w.project, `${mark} shortcut`, { container: w.folder })));
   await ok(api(t, "PUT", `/api/files/${w.link}`, shortcutBody(w.project, `${mark} link`, { body: { app: null }, refs: [{ kind: "target", to: w.folder }] })));
+  await ok(api(t, "PUT", `/api/files/${w.prop}`, { type: "prop", project_id: w.project, name: `${mark} prop` }), 201);
+  await ok(api(t, "POST", `/api/files/${w.prop}/content`, { ops: [{ op: "folder", to: w.prop, id: w.ideas, name: `${mark} ideas` }] }));
   await ok(api(t, "PUT", `/api/files/${w.internal}`, shortcutBody(w.project, `${mark} internal`, { internal_of: w.link })));
   await ok(api(t, "PUT", `/api/files/${w.binned}`, folderBody(p, `${mark} binned`)));
   await ok(api(t, "POST", "/api/files/bin", { ids: [w.binned] }));

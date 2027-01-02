@@ -7,6 +7,7 @@ import { BUILD, json, Router } from "@openclapper/service-kit";
 import type { PublicCtx } from "./authn/provider.ts";
 import { registerWebRoutes } from "./web.ts";
 import { registerSketchRoutes } from "./sketches.ts";
+import { registerContentRoutes } from "./content.ts";
 import { registerCheckpointRoutes } from "./checkpoints.ts";
 import { registerBreakdownRoutes } from "./breakdowns.ts";
 import { registerDeviceRoutes } from "./devices.ts";
@@ -60,6 +61,7 @@ router.on("GET", "/api/me", async ({ env, identity, tenant }) => {
 registerProjectRoutes(router);
 registerMemberRoutes(router);
 registerFileRoutes(router);
+registerContentRoutes(router);
 registerCopyRoutes(router);
 registerEntryRoutes(router);
 registerPropertyRoutes(router);

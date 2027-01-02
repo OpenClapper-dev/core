@@ -75,6 +75,8 @@ const ROUTES: Record<string, Case> = {
   "PUT /api/files/:id/properties": { kind: "id", path: (a) => `/api/files/${a.folder}/properties`, body: () => ({ values: {} }) },
   "POST /api/properties/set": { kind: "id", path: () => "/api/properties/set", body: (a) => ({ ids: [a.folder], values: {} }) },
   // A folder has no entries with values: 400 for A, past the workspace check.
+  "POST /api/files/:id/content": { kind: "id", path: (a) => `/api/files/${a.prop}/content`, body: (a) => ({ ops: [{ op: "add", to: a.ideas, files: [a.photo] }] }) },
+  "POST /api/files/:id/to-folder": { kind: "id", path: (a) => `/api/files/${a.ideas}/to-folder`, body: () => ({ id: uuid(), container: null }) },
   "POST /api/files/:id/entries": { kind: "id", path: (a) => `/api/files/${a.folder}/entries`, body: () => ({ changes: [{ entries: [uuid()], values: {} }] }), ownerStatus: [400] },
   "POST /api/files/:id/release": { kind: "id", path: (a) => `/api/files/${a.internal}/release`, body: () => ({}) },
 
@@ -288,6 +290,9 @@ describe("another workspace's resources", () => {
       ["B's home file copied into A's folder", "POST", "/api/files/{b.home}/copy-to", (w) => ({ id: uuid(), project_id: bWorld.project, container: w.folder })],
       ["B's home file copied under the id of A's file", "POST", "/api/files/{b.home}/copy-to", (w) => ({ id: w.folder, project_id: bWorld.project })],
       ["B's photo in A's home", "PUT", "/api/photos/{new}", (w) => ({ home: true, project_id: w.project, origin: "import", width: 10, height: 10 })],
+      ["B's folder of a content moved into A's prop", "POST", "/api/files/{b.prop}/content", (w) => ({ ops: [{ op: "move", from: bWorld.prop, to: w.prop, files: [bWorld.ideas] }] })],
+      ["B's folder of a content copied into A's prop", "POST", "/api/files/{b.ideas}/duplicate", (w) => ({ id: uuid(), into: w.prop })],
+      ["B's folder of a content made one of A's folder", "POST", "/api/files/{b.ideas}/to-folder", (w) => ({ id: uuid(), container: w.folder })],
       ["B's internal file released into A's folder", "POST", "/api/files/{b.internal}/release", (w) => ({ container: w.folder })],
     ];
     test.each(cases)("%s: refused, nothing changes", async (_name, method, pattern, body) => {

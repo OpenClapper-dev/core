@@ -1,13 +1,14 @@
 import {
   BIN_RETENTION_DAYS, canBeInternal, defaultFolders, defaultKeyOf, checkFile, containerTypes, copyName, copyStem, matchesSearch, FIXED_FOLDERS, fileType, SETTINGS_PAGE_NAMES, SETTINGS_PAGES, type SettingsPage, fileTypes, isCompositionType, MAX_BULK, MAX_CONTAINER_DEPTH,
-  insideError, nameError, placementError, siblingNames, type Body, type FileType, type PresetBody, type PropertyDef, type Ref, type RootKind, type Shut, accountOf, keepGuarded, keepShut, withoutShut, isInstance } from "@openclapper/model";
+  insideError, CONTENT_FOLDER, isContentFolder, nameError, placementError, siblingNames, type Body, type FileType, type PresetBody, type PropertyDef, type Ref, type RootKind, type Shut, accountOf, keepGuarded, keepShut, withoutShut, isInstance } from "@openclapper/model";
+import { changeContent, copyInto, listedAgain, wholeList } from "./content.ts";
 import { keptOwn, writeEntryRefs } from "./entries.ts";
 import { hidden, hiddenId, notForThisAccount, shutFolders } from "./gate.ts";
 import { tellRoom } from "./live.ts";
 import { assertAccount } from "./members.ts";
 import { assertUuid, HttpError, json, readObject, type Router } from "@openclapper/service-kit";
 import type { Ctx, Env } from "./index.ts";
-import { assertNobodyEdits, assertNotLocked, assertPresetChange, assertPresetsFree, copyFrames, copyRenders, removeRenders, renderKeys } from "./sketches.ts";
+import { assertNobodyEdits, assertNotLocked, lockAbove, assertPresetChange, assertPresetsFree, copyFrames, copyRenders, removeRenders, renderKeys } from "./sketches.ts";
 import { copyPhotos, objectsOf, removeOrphans } from "./photos.ts";
 import { assertComposed, assertShownAs, changeDefinition, nextName, searchTexts, seenValues, valuesOf } from "./properties.ts";
 import { systemStatements } from "./system.ts";
@@ -159,7 +160,7 @@ const typeOf = (name: unknown): FileType => {
  * for containers the tree's own: nothing goes inside itself, and containers nest at most
  * MAX_CONTAINER_DEPTH deep. Three queries however many files.
  */
-export async function assertPlace({ env, tenant }: Ctx, root: Root, containerId: string | null, files: { id: string; type: FileType; isNew?: boolean }[]): Promise<void> {
+export async function assertPlace({ env, tenant }: Ctx, root: Root, containerId: string | null, files: { id: string; type: FileType; isNew?: boolean; /** How many folders deep a new one is made. */ height?: number }[]): Promise<void> {
   let facts: { type: string; fixed: string | null } | null = null;
   if (containerId) {
     const c = await env.DB.prepare(`SELECT f.type, f.fixed, f.project_id, f.home_of, f.deleted_at, f.internal_of, ${hidden("f", tenant.shut)} AS shut FROM files f WHERE f.id = ?1`).bind(containerId).first<FileRow>();
@@ -188,7 +189,7 @@ export async function assertPlace({ env, tenant }: Ctx, root: Root, containerId:
              WHERE f.deleted_at IS NULL AND f.type IN (SELECT value FROM json_each(?2)) AND down.n < 64)
          SELECT max(n) AS h FROM down`,
       ).bind(list(stored), list(containerTypes())).first<{ h: number }>())?.h ?? 1
-    : 1;
+    : Math.max(1, ...holders.map((f) => f.height ?? 1));
   if (up.length + height > MAX_CONTAINER_DEPTH) throw new HttpError(400, `folders nest at most ${MAX_CONTAINER_DEPTH} deep`);
 }
 
@@ -379,6 +380,11 @@ async function purge(env: Env, where: string, binds: unknown[]): Promise<number>
     const ids = list(results.slice(i, i + 500).map((r) => r.id));
     const photos = await objectsOf(env, ids);
     const renders = await renderKeys(env, JSON.stringify((await env.DB.prepare("SELECT id FROM files WHERE deleted_at IS NOT NULL AND (id IN (SELECT value FROM json_each(?1)) OR deleted_with IN (SELECT value FROM json_each(?1)))").bind(ids).all<{ id: string }>()).results.map((r) => r.id)));
+    // A content folder that is gone for good is no file to miss in the content it lay in.
+    await env.DB.prepare(
+      `DELETE FROM refs WHERE kind = 'content' AND to_file IN
+         (SELECT id FROM files WHERE type = '${CONTENT_FOLDER}' AND deleted_at IS NOT NULL AND (id IN (SELECT value FROM json_each(?1)) OR deleted_with IN (SELECT value FROM json_each(?1))))`,
+    ).bind(ids).run();
     // The "property" references that a purged definition's values kept go with the values.
     await env.DB.prepare(
       `DELETE FROM refs WHERE kind = 'property' AND json_extract(data, '$.property') IN
@@ -562,17 +568,23 @@ export function registerFileRoutes(r: Router<Ctx>) {
     if (internalOf && container) throw new HttpError(400, "an internal file sits in no container");
     if (stored?.fixed && (name !== stored.name || container !== stored.container)) throw new HttpError(400, `the ${stored.name} folder cannot be renamed or moved`);
     // One editor at a time: a file someone else holds is read-only (sketches.ts). A file without a lock of its
-    // own made inside one with a lock (a shot's progression) is edited under its parent's lock.
+    // own made inside one with a lock (a shot's progression, a folder of its content) is edited under that one's lock.
     if (stored) await assertNotLocked(ctx, fid, t.type);
     const parent = internalOf ? await env.DB.prepare(`SELECT f.id, f.type, f.project_id, f.home_of, f.deleted_at, ${hidden("f", shut)} AS shut FROM files f WHERE f.id = ?1`).bind(internalOf).first<FileRow>() : null;
-    const underParent = !!parent && !t.lockable && !!fileType(parent.type)?.lockable;
-    if (underParent) await assertNotLocked(ctx, parent!.id, parent!.type);
+    const above = parent && !t.lockable ? await lockAbove(env, parent.id) : null;
+    if (above) await assertNotLocked(ctx, above.id, above.type);
 
     if (!stored && internalOf) {
       if (!canBeInternal(t) || !t.roots.includes(root.kind)) throw new HttpError(400, `a ${t.label.toLowerCase()} cannot be an internal file`);
       if (!parent || parent.shut || parent.deleted_at || !sameRoot(rootOf(parent), root)) throw new HttpError(400, "internal_of: no such file here");
       const inside = insideError(t, parent.type);
       if (inside) throw new HttpError(400, inside);
+      // A folder of a content is made by the content's own rules, and listed there at once.
+      if (t.type === CONTENT_FOLDER) {
+        const files = Array.isArray(b.refs) ? b.refs.flatMap((r: Ref) => (typeof r?.to === "string" ? [assertUuid(r.to, "refs")] : [])) : [];
+        changedOnly(ctx, ...(await changeContent(ctx, root, [{ op: "folder", to: internalOf, id: fid, name }, ...(files.length ? [{ op: "add" as const, to: fid, files }] : [])])));
+        return json({ file: await fileOut(ctx, fid) }, 201);
+      }
     } else if (!stored || container !== stored.container) {
       const inside = stored ? null : insideError(t, null);
       if (inside) throw new HttpError(400, inside);
@@ -602,6 +614,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     }
     if (page !== undefined && save?.body.page !== page) throw new HttpError(400, "a settings page stays the page it is");
     if (save) await letGo(env, root, t, save);
+    if (save?.refs && t.refs?.includes("content")) save.refs = await wholeList(env, fid, stored ? await storedRefs(ctx, stored) : [], save.refs);
     // Some references point only at certain types (a progression shows pictures only); a missing target is accepted.
     if (save?.refs && t.refTargets) await assertRefTargets(ctx, root, t, save.refs);
     if (save?.refs) await assertNoCircle(env, fid, t, save.refs);
@@ -637,16 +650,16 @@ export function registerFileRoutes(r: Router<Ctx>) {
     }
     if (save?.refs) stmts.push(...(stored && t.entries ? writeEntryRefs(env, fid, save.refs, t.entries) : writeRefs(env, fid, save.refs)));
     // What changes inside a file under its parent's lock changes the parent: its watchers read it again.
-    if (underParent) stmts.push(env.DB.prepare("UPDATE files SET updated_at = ?2 WHERE id = ?1").bind(parent!.id, at));
+    if (above) stmts.push(env.DB.prepare("UPDATE files SET updated_at = ?2 WHERE id = ?1").bind(above.id, at));
     if (fitted) stmts.push(...fitted.stmts);
     // The template just made from this composition gets its lights as slots, unless it has some: its maker sent it without them, not seeing any.
     if (slots) stmts.push(env.DB.prepare(`UPDATE files SET body = json_set(body, '$.ext', json(?2)) WHERE id = ?1 AND ${inRoot("files", 3)} AND type = 'template' AND created_by = ?5 AND json_type(body, '$.ext') IS NULL`).bind(slots.file, JSON.stringify(slots.ext), root.projectId, root.userId, tenant.userId));
     await env.DB.batch(stmts);
     // Whoever watches a lockable file hears at once that it was saved (#426: from any client, the device's too).
     if (stored && t.lockable) await tellRoom(env, fid, { type: "saved" });
-    if (underParent) await tellRoom(env, parent!.id, { type: "saved" });
+    if (above) await tellRoom(env, above.id, { type: "saved" });
     // The root's watchers read this file only, unless the write reached others: a definition's values, references to a new file.
-    if (!redefined && !system.length && (stored || !(await pointedAt(env, fid)))) changedOnly(ctx, fid, ...(underParent ? [parent!.id] : []));
+    if (!redefined && !system.length && (stored || !(await pointedAt(env, fid)))) changedOnly(ctx, fid, ...(above ? [above.id] : []));
     return json({ file: await fileOut(ctx, fid) }, stored ? 200 : 201);
   });
 
@@ -731,6 +744,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
       stmts.push(
         env.DB.prepare("UPDATE files SET deleted_at = NULL, deleted_with = NULL, container = ?2, updated_at = ?3 WHERE id = ?1").bind(f.id, back, at),
         env.DB.prepare("UPDATE files SET deleted_at = NULL, deleted_with = NULL WHERE deleted_with = ?1").bind(f.id),
+        ...(isContentFolder(f) ? listedAgain(env, [f.id]) : []),
       );
     }
     if (stmts.length) await env.DB.batch(stmts);
@@ -765,10 +779,11 @@ export function registerFileRoutes(r: Router<Ctx>) {
   });
 
   /**
-   * Copy a file: JSON { id (the copy's), name?, container? }. The copy takes along what is inside
+   * Copy a file: JSON { id (the copy's), name?, container?, into? }. The copy takes along what is inside
    * the file and its internal files, their references and property values; a reference to a file
    * that was copied along points at the copy, any other at the same file as before. Sent again with
-   * the same id it answers with the copy already made.
+   * the same id it answers with the copy already made. A folder of a content is listed in the content it is copied `into`
+   * (a file's, or a folder of one), else beside the one it is a copy of.
    */
   r.on("POST", "/api/files/:id/duplicate", async (ctx, { id }) => {
     const { env, request, tenant } = ctx;
@@ -784,8 +799,9 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const container = b.container === undefined ? src.container : b.container === null ? null : assertUuid(b.container, "container");
     if (src.internal_of && container) throw new HttpError(400, "an internal file sits in no container");
     const t = typeOf(src.type);
+    const into = isContentFolder(src) ? (b.into === undefined ? src.internal_of! : assertUuid(b.into, "into")) : null, placed = into ? await copyInto(ctx, rootOf(src), src.id, copyId, into) : null;
     if (container !== src.container) await assertPlace(ctx, rootOf(src), container, [{ id: src.id, type: t }]);
-    const name = b.name === undefined ? copyName(src.name, await namesBeside(env, src, rootOf(src), container)) : (b.name as string).trim();
+    const name = b.name === undefined ? copyName(src.name, await namesBeside(env, into ? { ...src, internal_of: into } : src, rootOf(src), container)) : (b.name as string).trim();
 
     // What is not there for the caller is not copied.
     const tree = (await env.DB.prepare(`${DOWN} SELECT f.id, f.type FROM files f WHERE f.id IN (SELECT id FROM down) AND NOT ${hidden("f", tenant.shut)}`).bind(list([src.id])).all<{ id: string; type: string }>()).results;
@@ -800,7 +816,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
          SELECT m.value, f.project_id, f.home_of, f.type, f.name, ${mapped("f.container")}, ${mapped("f.internal_of")}, ?2, ?3, f.body, f.body_version
          FROM files f JOIN json_each(?1) m ON m.key = f.id`,
       ).bind(map, tenant.userId, at),
-      env.DB.prepare("UPDATE files SET name = ?2, container = ?3 WHERE id = ?1").bind(copyId, name, container),
+      env.DB.prepare("UPDATE files SET name = ?2, container = ?3, internal_of = ?4 WHERE id = ?1").bind(copyId, name, container, into ?? src.internal_of),
       env.DB.prepare(
         `INSERT INTO refs (from_file, kind, position, to_file, data)
          SELECT m.value, r.kind, r.position, ${mapped("r.to_file")}, r.data FROM refs r JOIN json_each(?1) m ON m.key = r.from_file`,
@@ -824,7 +840,9 @@ export function registerFileRoutes(r: Router<Ctx>) {
       const { results } = await env.DB.prepare("SELECT id, type, body FROM files WHERE id IN (SELECT value FROM json_each(?1))").bind(list(remapping.map((f) => f.id))).all<FileRow>();
       for (const f of results) stmts.push(env.DB.prepare("UPDATE files SET body = ?2 WHERE id = ?1").bind(ids.get(f.id), JSON.stringify(fileType(f.type)!.remap!(parseBody(f), ids))));
     }
+    if (placed) stmts.push(...placed.stmts);
     await env.DB.batch(stmts);
+    await placed?.told();
     const rendered = tree.filter((f) => fileType(f.type)?.rendered);
     if (rendered.length) await copyRenders(env, new Map(rendered.map((f) => [f.id, ids.get(f.id)!])));
     return json({ file: await fileOut(ctx, copyId) }, 201);

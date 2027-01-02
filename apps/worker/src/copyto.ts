@@ -7,7 +7,7 @@
  * came from changes.
  */
 import { assertUuid, HttpError, json, readObject, type Router } from "@openclapper/service-kit";
-import { attachedTo, copyName, defaultKeyOf, fileType, isEmptyValue, MAX_BULK, nameError, placementError, startersFor, valueError, type Body, type CaptureFrame, type PhotoFrame, type PropertyDef } from "@openclapper/model";
+import { attachedTo, CONTENT_FOLDER, copyName, defaultKeyOf, fileType, isEmptyValue, MAX_BULK, nameError, placementError, startersFor, valueError, type Body, type CaptureFrame, type PhotoFrame, type PropertyDef } from "@openclapper/model";
 import { accessFile, assertPlace, fileOut, fixedOf, inRoot, namesBeside, type Root } from "./files.ts";
 import { hidden } from "./gate.ts";
 import type { Ctx } from "./index.ts";
@@ -21,8 +21,8 @@ interface Row { id: string; type: string; name: string; container: string | null
 const list = (v: readonly unknown[]) => JSON.stringify(v);
 /** What a project can hold of a home: no device, layout, remote or settings page, no fixed folder. */
 const goes = (f: Row) => !f.fixed && f.type !== "settings" && !!fileType(f.type)?.roots.includes("project");
-/** What goes with a person: pictures, with what is placed in those. Not the locations, scripts and boards their content may name. */
-const WITH_PERSON = ["photo", "sketch", "composition", "template"];
+/** What goes with a person: the folders of their content and pictures, with what is placed in those. Not the locations, scripts and boards their content may name. */
+const WITH_PERSON: readonly string[] = [CONTENT_FOLDER, "photo", "sketch", "composition", "template"];
 
 /** The file, checked: the caller's own at home and of a type a project has, or a person of a project they reach; live. */
 async function source(ctx: Ctx, id: string) {
