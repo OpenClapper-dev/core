@@ -5,11 +5,11 @@
  */
 import { areaFile, BOARD_UNIT, PLACEABLE } from "./board.ts";
 import { systemDef } from "./breakdown.ts";
-import { fileType, fileTypes } from "./files.ts";
+import { contentFiles, contentList, contentTakes, holdsContent } from "./content.ts";
 import type { AreaLink, DrawObject } from "./objects.ts";
 import { allowedOptions, shownOn, type Named } from "./properties.ts";
 import { setsThroughScene } from "./relations.ts";
-import { PICTURE_TYPES, shotCover } from "./shot.ts";
+import { shotCover } from "./shot.ts";
 
 // ---------- What lies in which area ----------
 
@@ -95,12 +95,6 @@ export interface LinkFile {
 /** The project as the rules read it: its live files by id, and its properties. */
 export interface LinkWorld { files: ReadonlyMap<string, LinkFile>; defs: readonly Named[] }
 
-/** Whether files of a type have a content list. */
-export const holdsContent = (type: string): boolean => !!fileType(type)?.refs?.includes("content");
-/** What the content of a file takes: a shot pictures; a set or a location any file a person makes or imports, but not what only sorts, refers or sets up. */
-export const contentTakes = (type: string): readonly string[] => !holdsContent(type) ? [] : type === "shot" ? PICTURE_TYPES
-  : fileTypes().filter((t) => t.roots.includes("project") && !t.holds && !t.onlyIn && !t.insideOf && !["shortcut", "filter", "preset"].includes(t.type)).map((t) => t.type);
-
 const refersTo = (d: Named, type: string) => d.def.field === "reference" && (!d.def.targets?.length || d.def.targets.includes(type));
 /** Whether a property is one an area can set: on a type that stands on boards, and not hidden there. */
 const settable = (d: Named) => PLACEABLE.some((t) => shownOn(d.def, t));
@@ -143,7 +137,6 @@ export function misfitOf(l: AreaLink, f: LinkFile, { files, defs }: LinkWorld): 
 }
 
 const listOf = (v: unknown): readonly string[] => (Array.isArray(v) ? (v as string[]) : []);
-const contentOf = (f: LinkFile | undefined): string[] => (f?.refs ?? []).filter((r) => r.kind === "content").map((r) => r.to);
 /** Whether the file itself has what the area does: it is in that content, or has that value. */
 function linkedItself(l: AreaLink, f: LinkFile, { files }: LinkWorld): boolean {
   if (l.kind === "content") return !!files.get(l.file ?? "")?.refs?.some((r) => r.kind === "content" && r.to === f.id);
@@ -185,9 +178,9 @@ export type Kept = { why: "progression" | "sketch" | "scene"; by: string } | { w
 /** What still uses a file of a content list inside the file that has the list (docs/features/shots.md). */
 export function usedInside(owner: LinkFile, id: string, { files }: LinkWorld): Kept | null {
   if (files.get(id)?.internal_of === owner.id) return { why: "internal" };
-  for (const p of contentOf(owner)) if (files.get(p)?.type === "progression" && files.get(p)!.refs?.some((r) => r.to === id)) return { why: "progression", by: p };
+  for (const p of contentList(owner)) if (files.get(p)?.type === "progression" && files.get(p)!.refs?.some((r) => r.to === id)) return { why: "progression", by: p };
   for (const f of files.values()) if (f.internal_of === owner.id && f.type === "sketch" && f.refs?.some((r) => r.kind === "base" && r.to === id)) return { why: "sketch", by: f.id };
-  const refsOf = (x: LinkFile | undefined) => (x?.refs ?? []) as Parameters<typeof shotCover>[0], cover = shotCover(refsOf(owner), (x) => files.get(x)?.type ?? null, (x) => refsOf(files.get(x)).length > 0);
+  const cover = shotCover(contentFiles(owner, (x) => files.get(x)).map((to) => ({ kind: "content", to })), (x) => files.get(x)?.type ?? null, (x) => !!files.get(x)?.refs?.length, owner.type);
   return cover?.to === id ? { why: "thumbnail" } : null;
 }
 
@@ -298,7 +291,7 @@ export interface AreaState {
 /** The files a link holds that can stand on a board, in the order of the content, or of the project. */
 export function linkedFiles(l: AreaLink, world: LinkWorld): string[] {
   const can = (f: LinkFile | undefined): f is LinkFile => !!f && PLACEABLE.includes(f.type) && !misfitOf(l, f, world);
-  if (l.kind === "content") return contentOf(world.files.get(l.file ?? "")).filter((id) => can(world.files.get(id)));
+  if (l.kind === "content") return contentList(world.files.get(l.file ?? "")).filter((id) => can(world.files.get(id)));
   // What lives inside another file is not found by its values; it is seen there.
   return [...world.files.values()].filter((f) => !f.internal_of && isLinked(l, f, world) && can(f)).map((f) => f.id);
 }

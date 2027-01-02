@@ -18,13 +18,13 @@ export interface RelatedFile {
 }
 
 /** The kinds of reference that make what they point at part of the file that keeps them. */
-const HOLDS: Record<string, readonly string[]> = { shot: ["content"], set: ["content"], location: ["content"], progression: ["clip"], timeline: ["clip"], board: ["placed", "target"] };
+const HOLDS: Record<string, readonly string[]> = { shot: ["content"], set: ["content"], location: ["content"], "content-folder": ["content"], progression: ["clip"], timeline: ["clip"], board: ["placed", "target"] };
 /** How far up the story a type stands. A timeline and a board are no part of it: a property that names one makes nothing belong to it. */
 const rank = (type: string) => ["shot", "scene", "set", "location"].indexOf(type);
 const owns = (type: string) => OWNER_TYPES.includes(type as OwnerType);
 
 /**
- * Answers for a file every shot, scene, set, location, timeline and board it belongs to: what holds it (a content list, a progression that shows
+ * Answers for a file every shot, scene, set, location, timeline and board it belongs to: what holds it (a content list, a folder of one, a progression that shows
  * it, the file it lives in) and what a reference property of it names higher up (a shot its scene, a scene its set, a set its
  * locations), and so on from there. What a scene names of its breakdown (a prop, a character) belongs to that scene. Never the file itself. Made once per state of the files; each answer is worked out once.
  */

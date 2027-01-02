@@ -10,6 +10,7 @@ Everything a user makes is a file ([07 · organisation](../rewrite/07-organisati
 - **Containers:** a folder holds any files and nests up to 8 deep; a collection holds only photos and does not nest ([media](media.md)). A file sits in one container or at the top level. Names are free text and need not be unique.
 - **Fixed folders** of a project, made with it: **Desktop** (what is in it shows as icons on the desktop) and **Settings** (one settings page per tab: General, Properties, Naming patterns, Extensions, Customizations; the property definitions and naming patterns are kept there too but not listed, their pages show them). A person's home has a **Settings** folder too (Appearance, Files, Taskbar, Account, Shortcuts), made when the home is first listed. They cannot be renamed, moved, copied or deleted, and show as folders with their own glyphs (desktop, settings) in the system's grey rather than a folder's blue (#426), so they never pass for your own folders.
 - **Default folders** of a project are fixed too, and hold whatever one likes: [below](#default-folders).
+- **Content folders** are folders in the content of a file, not of the project: [below](#content).
 - **Shortcuts** are files of their own: one opens an app, or points at a file elsewhere. A shortcut whose target is in the recycle bin or gone is not shown on the desktop and says so in Files; it works again once the target is restored.
 - **Settings pages are files** (#426): one file of the type `settings` per page (its body names the page), in its root's Settings folder. Opening one opens Settings at that page; so do a property definition and a naming pattern. They are made and kept by the server: never renamed, moved, copied or deleted. What a page sets lives where it always did (the project, the account, the preferences); only Properties keeps something itself, how the graph of the properties is laid out. All are drawn in the Settings app's colour (#536), each with its page's glyph.
 - **Preferences** are a data file of the type `preferences` in the account home ([desktop](desktop.md#preferences-prefsts-themets)); Files and the search do not list it (the Appearance page is how it is reached).
@@ -27,6 +28,17 @@ Every project has one real folder per type of file one makes (#746): Photos, Sho
 - **On the desktop** a file made there lies on the desktop: that is a folder one is in.
 - **On the phone** the same: New in an app, an import and the camera ([camera layouts](camera-layouts.md)). While the phone does not know a project's folders yet, the server puts the file there.
 - **No default folder** have folders, shortcuts, saved filters and optics presets: they lie at the top unless made in a folder. What is internal to another file lies in none.
+
+## Content
+
+A shot, a set, a location, a person, a scene and everything else a script's breakdown makes (a prop, a character, a costume …) has a **content** (#774): links to other files in an order. A shot's takes photos and sketches, the others any file a person makes or imports. The linked files stay where they lie.
+
+- **Content folders** sort the links: real folders that belong to the file, as a progression belongs to its shot. Each holds links and folders in an order of its own, up to 8 deep. Names are free and need not be unique. A file may stand in several of them, once in each.
+- **Nothing is moved in Files** when a file is put into one, and they lie in no folder of the project: the folder tree and the search do not know them. They are reached through their file.
+- **With the file** they are copied, binned and restored; the copy has folders of its own with the same links. Who reaches the file reaches them, and who edits a shot edits its folders, under the same lock. A deleted folder goes with the folders in it; its files stay.
+- **What reads a content reads all of it**, folders included: what a file is shown by, what belongs to it, a shot's progressions. A progression itself stays at the top of its shot's content.
+- **Dragged onto the project** a content folder becomes a folder of one's own with a shortcut to each file: moved it leaves the content, copied the content keeps it ([API](../api.md#the-content-of-a-file)).
+- **A picture pasted onto a board** can be linked too, and goes with the board: once that is gone the link says that its file is missing.
 
 ## At home
 
