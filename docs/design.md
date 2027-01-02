@@ -591,7 +591,7 @@ Domain pieces that draw photos (`Framed`, `FramedThumb`, `ShotCard`) stay next t
 | `actions.tsx` | `Button`, `IconButton` (`on` makes it a toggle, filled while on), `SideBySide` (two controls 8 dp apart) |
 | `forms.tsx` | `Chip`, `ChipRow`, `ChipGrid`/`ChipCell`, `Input`, `PasswordInput` (an eye button beside it shows the password), `Switch`, `Toggle`, `Checkbox`, `Row`, `Slider` (drag on a 48 dp track, the thumb kept inside it, or − and + for exact steps; lights) |
 | `navigation.tsx` | `Seg` (`block`: the full width, each option by its label; a label of several words wraps) |
-| `data.tsx` | `StateMarker`, `SeqBadge`, `PhotoTag`, `ListRow` (`art`: a picture in the icon's place) |
+| `data.tsx` | `StateMarker`, `SeqBadge`, `PhotoTag`, `ListRow` (`art`: a picture in the icon's place; `selected`: a choice, with a tick in the icon's place, whose room is kept in the rows without one, or behind the text beside a picture) |
 | `feedback.tsx` | `Banner`, `Empty`, `Skeleton`, `ErrorText`, `useRefreshControl` |
 | `overlays.tsx` | `Sheet` (keeps clear of the system bars; one with a height is dragged taller by its handle; with `keep` (a name) that height is kept on the device and used when it opens again, #426), `SheetList` (edge-to-edge rows), `SearchStrip` (a search field above a list, in a sheet or on a screen) |
 | `pickers.tsx` | `DateField`, `TimeField` (in a form), `DateSheet`, `TimeSheet` (opened by a row): see "Dates and times" |
