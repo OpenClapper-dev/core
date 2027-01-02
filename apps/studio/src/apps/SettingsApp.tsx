@@ -126,6 +126,11 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
               <span><Segmented label="New files at the top" value={prefs.newAtTop ? "top" : "default"} onChange={(v) => setPrefs({ newAtTop: v === "top" })} options={[{ value: "default", label: "Go to their default folder" }, { value: "top", label: "Stay at the top" }]} /></span>
             </FormField>
           </SettingsGroup>
+          <SettingsGroup title="Pictures on a board">
+            <FormField label="A picture pasted on a board" hint="Also one dropped on it from outside. On the board it is no file of the project: it is copied and deleted with the board, and a link to it in a content goes with it.">
+              <span><Segmented label="A picture pasted on a board" value={prefs.pastedTo} onChange={(v) => setPrefs({ pastedTo: v as typeof prefs.pastedTo })} options={[{ value: "board", label: "Stays on the board" }, { value: "photos", label: "Goes to Photos" }, { value: "pasted", label: "Goes to Photos › Pasted" }]} /></span>
+            </FormField>
+          </SettingsGroup>
           <SettingsGroup title="In a project">
             <Switch checked={prefs.homeInFiles} onChange={(v) => setPrefs({ homeInFiles: v })}>Show Home under the project's folders</Switch>
             <Switch checked={prefs.contentInTree} onChange={(v) => setPrefs({ contentInTree: v })}>Content folders in the folder tree</Switch>

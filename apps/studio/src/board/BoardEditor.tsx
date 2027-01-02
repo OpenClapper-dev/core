@@ -4,14 +4,14 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  AppIcon, Button, Checkbox, colorCss, cx, dockShow, DropdownMenu, EmptyState, BAR_GAP, LockControl, NumberInput, PropertyLine, PropertyList, PropertySection, SavedMark, Segmented, Select, Switch, TextInput, ToolbarSpacer, ToolRail, useDropTargets, viewOf, type DockSheets, type Dragged, type CommandMenu, type SavedState,
+  AppIcon, Button, Checkbox, colorCss, cx, dockShow, NameEdit, DropdownMenu, EmptyState, BAR_GAP, LockControl, NumberInput, PropertyLine, PropertyList, PropertySection, SavedMark, Segmented, Select, Switch, TextInput, ToolbarSpacer, ToolRail, useDropTargets, viewOf, type DockSheets, type Dragged, type CommandMenu, type SavedState,
   useView,
 } from "@openclapper/design";
 import { boundsOf, cellsAt, ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, inRows, newId, nextName, SnapButton, StencilPicker, seenIn, toEdit, toStore, useDraw, useDrawView, viewOn, type Draft, type DrawMenuEntry, type From, type Obj, type P, type Steps } from "@openclapper/draw";
 import {
-  AREA_LEAST, areaPlace, areaProperties, BOARD_GRID, BOARD_REACH, BOARD_UNIT, boardLinks, carriedBy, describePhotoFrame, fileBehind, fileTypes, firstLink, fitFile, frameAround, framesOf, pictureOnBoard, linkedByScene, linkKey, linksFor, placedSize, PLACEABLE, placesIn, planDrop, roomIn, throughFrame, usedInside,
+  AREA_LEAST, areaPlace, areaProperties, BOARD_GRID, BOARD_REACH, BOARD_UNIT, boardLinks, carriedBy, changesOf, describePhotoFrame, fileBehind, fileTypes, firstLink, fitFile, growArea, linkedFiles, frameAround, framesOf, pictureOnBoard, linkedByScene, linkKey, linksFor, placedSize, PLACEABLE, placesIn, planDrop, roomIn, throughFrame, usedInside,
   type AreaLink, type AreaObject, type BoardBody, type DrawObject, type LinkEdit, type Through,
-  roomOf,
+  roomOf, areaOwner, contentFolders, contentRows, folderMisfit, holdsContent, isContentFolder, misfitOf, areaProblem,
 } from "@openclapper/model";
 import "./board.css";
 import type { FileRec } from "../api";
@@ -22,10 +22,11 @@ import { drawBar, drawEdit, drawTools, drawZoom } from "../drawCommands";
 import { fileCommands, Frame } from "../Frame";
 import { getOutside, opensHere } from "../elsewhere";
 import { FilesPanel, type FilesTarget } from "../FilesPanel";
-import { fileSlate } from "../fileKinds";
-import { openFile, releaseFile, showInFiles } from "../fileOps";
+import { fileSlate, kindOf } from "../fileKinds";
+import { changeContents, notChanged, withLocks } from "../content/change";
+import { contentName, FILES, nameCheck, openFile, releaseFile, showInFiles } from "../fileOps";
 import * as store from "../files";
-import { contextMenu, toastError } from "../hosts";
+import { contextMenu, toast, toastError } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { useEditorPanels } from "../panels";
 import { picksIn } from "../picking";
@@ -48,12 +49,14 @@ const GAP = 24;
 const EVERYWHERE = { x: -1e6, y: -1e6, w: 2e6, h: 2e6 };
 /** An area made by a click, in units: room for a few files. */
 const NEW_AREA = { w: 0.8, h: 0.5 };
+/** A folder's area made inside another one: room for two pictures. */
+const NEW_FOLDER = { w: 0.72, h: 0.42 };
 /** A list in a menu is no longer than this. */
 const LISTED = 12;
 /** What a board takes: what can be placed, and a template, which makes an instance (#616). */
 const TAKES: readonly string[] = [...PLACEABLE, "template"];
-/** The placed files whose menu makes an area of them: the ones other files are gathered under. */
-const AREA_OF: readonly string[] = ["shot", "set", "location", "person"];
+/** A placed file whose menu makes an area of it: one other files are gathered under. */
+const gathers = (x: FileRec | undefined): x is FileRec => !!x && holdsContent(x.type);
 const AREA_TOOL = [{ id: "area", icon: "window", label: "Area" }] as const;
 type ToolKey = Parameters<typeof keyFor<"board">>[1];
 
@@ -120,8 +123,10 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
   const outsideOf = (o: AreaObject): AreaLink[] => states.objects.get(o.id)?.outside ?? [];
   const says = (ls: readonly AreaLink[], is: boolean) => (ls.length ? ls.map((l) => linkText(l, placing, is)).join(" · ") + (is ? ls.length > 1 ? ", outside their areas" : ", outside its area" : "") : undefined);
   /** Objects were dropped, or are new: what that changes in the files, said and undone with this step of the board. */
-  const landed = (before: readonly AreaObject[], moved: readonly string[], along: readonly string[]) => {
+  const landed = (before: readonly AreaObject[], moved: readonly string[], along: readonly string[], keys?: { ctrl: boolean }) => {
     const plan = planDrop(before, fitted(now.current.objects), moved, along, world);
+    // Ctrl copies, as in Files: what would leave a content stays in it, and its copy goes on.
+    if (keys?.ctrl && changesOf(plan.edits, world).content.some((o) => o.op === "move")) { void copyInstead(before, [...moved, ...along]).catch(notChanged); return; }
     if (plan.edits.length || plan.kept.length || plan.misfits.length) links.run(plan, now.current);
   };
   /** Links made or taken away by a command, not by a drop. */
@@ -129,6 +134,12 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
   const restore = (os: readonly AreaObject[]) => relink(os.flatMap((o) => missingOf(o).map((link) => ({ link, file: fileBehind(o)!, on: true }))));
 
   const [sel, setSel] = useState<string[]>([]);
+  /** The area whose folder is being named in its bar, and the one something from a panel is dragged over. */
+  const [titling, setTitling] = useState<string | null>(null), [overArea, setOverArea] = useState<string | null>(null);
+  /** The innermost area at a point whose content takes this file. */
+  const takingAt = (o: AreaObject, f: FileRec | undefined) => (f ? placesIn(objects).areasOf(o).find((a) => a.link?.kind === "content" && !areaProblem(a.link, world) && !misfitOf(a.link, f, world)) : undefined);
+  // What is dragged on the board lights up the area it would go into.
+  const held1 = dragging.current && sel.length === 1 ? objects.find((o) => o.id === sel[0] && (o.kind === "file" || isContentFolder(map.get(fileBehind(o) ?? "")))) : undefined, lit = overArea ?? (held1 && takingAt(held1, map.get(fileBehind(held1)!))?.id) ?? null;
   /** What the next file chosen in the Files panel is for: it takes the place of this placed file, or this area stands for it. */
   const [asking, setAsking] = useState<{ id: string; as: "place" | "area" } | null>(null);
   const replacing = asking?.as === "place" ? asking.id : null, naming = asking?.as === "area" ? asking.id : null;
@@ -158,7 +169,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
 
   function onSelect(ids: string[], from: From): void { setSel(ids); if (asking && ids.join() !== asking.id) setAsking(null); if (ids.length && from !== "layers" && !sheets) setPanels(dockShow(panels, "properties", false)); }
   const open = (o: AreaObject) => { const x = map.get(fileBehind(o) ?? ""); if (x) openFile(x, map); };
-  const nameOf = (o: Obj) => (o.kind === "area" ? areaLook(o, placing).label : placed(o).label);
+  const nameOf = (o: Obj) => (o.kind === "area" ? areaLook(o, placing, objects).label : placed(o).label);
   const fileMenu = (os: readonly Obj[], held: boolean): DrawMenuEntry[] => {
     // What is the compositions' own; opening and showing them is as for any placed file.
     const own = put.menu(os, held).filter((x) => !("id" in x && x.id === "open")), more: DrawMenuEntry[] = own.length ? [...own, { separator: true }] : [];
@@ -168,7 +179,8 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
       ...(held || os.some((x) => x.kind !== "file") ? [] : [{ id: "off", label: "Remove from the board", icon: "close", run: () => draw.remove(os.map((x) => x.id)) } as const]),
     ] : [];
     if (o?.kind === "area") return areaMenu(o, link);
-    if (o?.kind !== "file") return [...link, ...(link.length && own.length ? [{ separator: true } as const] : []), ...own];
+    const many = held || o ? [] : os.filter((y) => y.kind === "file" && gathers(placed(y).file)), areas: DrawMenuEntry[] = many.length > 1 ? [{ id: "areas", label: many.length === os.length ? "Make areas of them" : `Make areas of ${many.length} of them`, icon: "window", run: () => areasOf(many) }] : [];
+    if (o?.kind !== "file") return [...link, ...areas, ...(link.length + areas.length && own.length ? [{ separator: true } as const] : []), ...own];
     const free = outsideOf(o).filter((l) => { const k = l.kind === "content" ? usedInside(map.get(l.file!)!, o.file!, world) : null; return (!k || k.why === "thumbnail") && !linkedByScene(l, map.get(o.file!)!, world); });
     const p = placed(o), x = p.file, frames = x?.photo ? framesOf(x.photo).filter((t) => throughFrame(x.photo!, t, placing.presets)) : [];
     const show = (id: string, label: string, t: Through | undefined): DrawMenuEntry => ({ id, label, checked: o.through?.frame === t?.frame && o.through?.as === t?.as, run: () => setThrough(o.id, t) });
@@ -176,7 +188,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
       ...link, ...(link.length ? [{ separator: true } as const] : []), ...more,
       ...(x && !opensHere(x.type) ? [] : [{ id: "open", label: "Open", icon: "external", disabled: !x, run: () => open(o) } as const]),
       ...(held ? [] : [{ id: "replace", label: "Replace with…", icon: "refresh", run: () => replace(o.id) } as const]),
-      ...(!held && x && AREA_OF.includes(x.type) ? [{ id: "areaof", label: "Make an area of it", icon: "window", run: () => { const l = firstLink(x, placing.defs); if (l) areaOf(o.id, l); } } as const] : []),
+      ...(!held && gathers(x) ? [{ id: "areaof", label: "Make an area of it", icon: "window", run: () => { const l = firstLink(x, placing.defs); if (l) areaOf(o.id, l); } } as const] : []),
       ...(getOutside() ? [] : [{ id: "files", label: "Show in Files", icon: "folder-open", disabled: !x, run: () => { if (x) showInFiles(x, map); } } as const]),
       ...(o.file && timesOf(o.file) > 1 ? [{ id: "next", label: "Go to the next place", icon: "arrow-right", kbd: locked ? undefined : keyFor("board", "nextPlace"), run: () => nextPlace(o) } as const] : []),
       ...(free.length && !locked ? [{ id: "unlink", label: "Remove the link", icon: "close", run: () => relink(free.map((l) => ({ link: l, file: o.file!, on: false }))) } as const] : []),
@@ -187,12 +199,14 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
     ];
   };
   const areaMenu = (o: Obj, link: DrawMenuEntry[]): DrawMenuEntry[] => {
-    const inIt = objects.filter((x) => states.areas.get(o.id)?.unlinked.includes(x.id)), more = states.areas.get(o.id)?.notPlaced ?? [], x = map.get(fileBehind(o) ?? "");
+    const inIt = objects.filter((x) => states.areas.get(o.id)?.unlinked.includes(x.id)), more = states.areas.get(o.id)?.notPlaced ?? [], x = map.get(fileBehind(o) ?? ""), holds = o.link?.kind === "content" && !areaProblem(o.link, world), folder = isContentFolder(x);
     return [
       ...link,
-      ...(x && opensHere(x.type) ? [{ id: "open", label: "Open", icon: "external", run: () => open(o) } as const] : []),
+      ...(!locked && holds ? [{ id: "folder", label: "New folder", icon: "folder-plus", disabled: !!folderMisfit(x!, null, (id) => map.get(id)), run: () => void newFolder(o.id) } as const] : []),
       ...(!locked && inIt.length ? [{ id: "linkall", label: `Link the ${count(inIt.length, "file")} in it`, icon: "link", run: () => restore(inIt) } as const] : []),
-      ...(!locked && more.length ? [{ id: "placeall", label: `Place ${count(more.length, "more file")}`, icon: "plus", run: () => placeIn(o.id, more) } as const] : []),
+      ...(!locked && more.length ? [{ id: "placeall", label: `Place what is not placed · ${more.length}`, icon: "plus", run: () => placeIn(o.id, more) } as const] : []),
+      ...(!locked && folder ? [{ id: "name", label: "Rename", icon: "edit", run: () => setTitling(o.id) } as const] : []),
+      ...(x ? [{ separator: true } as const, ...(opensHere(folder ? areaOwner(o.link!, map)?.type ?? "" : x.type) ? [{ id: "open", label: "Open", icon: "external", run: () => open(o) } as const] : []), ...(getOutside() ? [] : [{ id: "files", label: "Show in Files", icon: "folder-open", run: () => showInFiles(x, map) } as const])] : []),
     ];
   };
   /** The links of an area that stand nowhere on the board, to place one or all. */
@@ -206,7 +220,13 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
   };
   const viewOwn = (o: Obj) => {
     const lost = says(missingOf(o), false);
-    if (o.kind === "area") return <AreaView look={areaLook(o, placing)} state={states.areas.get(o.id)} bar={barOf(o.w * BOARD_UNIT, z)} unlinked={lost} onPlace={locked ? undefined : listMissing(o)} />;
+    if (o.kind === "area") {
+      const look = areaLook(o, placing, objects), state = states.areas.get(o.id), named = titling === o.id && look.file;
+      // A folder that has nothing says what it is for, until the first file lies in it.
+      const empty = !locked && isContentFolder(look.file) && !contentRows(look.file!, (id) => map.get(id)).length && !links.busy.size && !state?.linked;
+      return <AreaView look={look} state={state} bar={barOf(o.w * BOARD_UNIT, z)} unlinked={lost} onPlace={locked ? undefined : listMissing(o)} lit={lit === o.id} hint={empty ? "Drop files here, or paste a picture" : undefined}
+        naming={named ? <span className="bd-area__name" onPointerDown={(e) => e.stopPropagation()}><NameEdit name={named.name} aria-label="Name of the folder" check={nameCheck} onSave={(to) => withLocks([areaOwner(o.link!, map) as FileRec], (h) => store.rename(named, to, h))} onLost={toastError} onDone={() => setTitling(null)} /></span> : undefined} />;
+    }
     return <FileView o={o} p={placed(o)} scale={z * (page.current ? viewOf(page.current.documentElement).devicePixelRatio : 1)} unlinked={lost} outside={says(outsideOf(o), true)} />;
   };
   /** Compositions on it: in a placed file's frame, detached and made where their drawing stands in it. */
@@ -231,6 +251,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
   /** The files put on top of everything around a point (in units), in rows when there are several; selected. */
   const place = (ids: readonly string[], at: P, shapes: ReadonlyMap<string, number> = new Map()) => {
     if (locked || !ids.length) return;
+    if (ids.some((id) => isContentFolder(map.get(id)))) { placeFolders(ids.filter((id) => isContentFolder(map.get(id))), at); place(ids.filter((id) => !isContentFolder(map.get(id))), at, shapes); return; }
     if (ids.some((id) => map.get(id)?.type === "template")) {
       // Its instance is placed, in the shape the template has.
       void asCompositions(ids, projectId, map, f.container).then((made) => place(made, at, new Map(made.flatMap((id, i) => { const b = readerIn(map).of(ids[i])?.box; return b ? [[id, b[2] / b[3]]] : []; }))), toastError);
@@ -253,15 +274,90 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
     draw.add(...os);
     landed(before, os.map((o) => o.id), []);
   };
-  /** Files placed in an area, under what lies in it; it grows for them. */
+  /** How large something is that is placed in an area: a file as everywhere, a folder's area as its files need, laid out in it. */
+  interface Put { id: string; w: number; h: number; inside: (x: number, y: number) => DrawObject[] }
+  const sizeOf = (id: string): Put => {
+    const x = map.get(id);
+    if (!isContentFolder(x)) { const s = placedSize(placed({ file: id }).aspect ?? 4 / 3); return { id, ...s, inside: (x, y) => [placedObject({ file: id, x, y, ...s })] }; }
+    const link: AreaLink = { kind: "content", file: id }, kids = linkedFiles(link, world).map(sizeOf), columns = Math.ceil(Math.sqrt(kids.length)), widest = Math.max(0, ...kids.map((k) => k.w)), gap = GAP / BOARD_UNIT;
+    const w = Math.max(NEW_FOLDER.w, columns * widest + (columns + 1) * gap), room = roomIn({ x: 0, y: 0, w, h: NEW_FOLDER.h }, [], kids);
+    return { id, w, h: room.h, inside: (x, y) => [newArea({ x, y, w, h: room.h, link }), ...kids.flatMap((k, i) => k.inside(x + room.places[i].x, y + room.places[i].y))] };
+  };
+  /** Files and folders placed in an area, under what lies in it; it grows for them. */
   const placeIn = (id: string, files: readonly string[]) => {
     const area = now.current.objects.find((o) => o.id === id), { lies } = placesIn(objects);
     if (locked || !area) return;
-    const lying = objects.filter((o) => o.kind !== "group" && o.kind !== "area" && lies(o, area)), room = roomIn(area, lying, files.map((file) => placedSize(placed({ file }).aspect ?? 4 / 3))), before = objects;
-    const os = files.map((file, i) => placedObject({ file, ...room.places[i] }));
-    steps.begin(); change({ objects: [...now.current.objects.map((o) => (o.id === id ? { ...o, h: Math.min(room.h, 2 * BOARD_REACH) } : o)), ...os] }); steps.end();
-    setSel(os.map((o) => o.id));
+    const sizes = files.map(sizeOf), lying = objects.filter((o) => o.kind !== "group" && lies(o, area)), before = objects, wide = Math.max(area.w, ...sizes.map((s) => s.w + (2 * GAP) / BOARD_UNIT)), room = roomIn({ ...area, w: wide }, lying, sizes);
+    const os = sizes.flatMap((s, i) => s.inside(room.places[i].x, room.places[i].y));
+    const grown = growArea(now.current.objects, id, { w: wide, h: Math.min(room.h, 2 * BOARD_REACH) });
+    steps.begin(); change({ objects: [...grown, ...os] }); steps.end();
+    setSel(os.length === 1 || files.length === 1 ? [os[0].id] : os.filter((o) => files.includes(fileBehind(o) ?? "")).map((o) => o.id));
+    // They are for this area and those around it, whatever else they come to lie over.
+    const fresh = new Set(os.map((o) => o.id)), around = new Set([id, ...placesIn(grown).areasOf(grown.find((o) => o.id === id)!).map((a) => a.id)]), mine = (list: readonly DrawObject[]) => fitted(list).filter((o) => o.kind !== "area" || fresh.has(o.id) || around.has(o.id));
+    const plan = planDrop(mine(before), mine(now.current.objects), [...fresh], [], world);
+    if (plan.edits.length || plan.kept.length || plan.misfits.length) links.run(plan, now.current);
+  };
+  /** Folders of a content dragged in, or placed: an area for each, with what is in it. */
+  const placeFolders = (ids: readonly string[], at: P) => {
+    const before = objects, gap = GAP / BOARD_UNIT;
+    let x = at[0];
+    const os = ids.map(sizeOf).flatMap((s, i) => { const made = s.inside(i ? x : x - s.w / 2, at[1] - s.h / 2); x = (i ? x : x - s.w / 2) + s.w + gap; return made; });
+    steps.begin(); change({ objects: [...now.current.objects, ...os] }); steps.end();
+    setSel(os.filter((o) => ids.includes(fileBehind(o) ?? "")).map((o) => o.id));
     landed(before, os.map((o) => o.id), []);
+  };
+  /** A new folder in the content an area stands for, as an area inside it, named in its bar. One step with its making: Undo takes both back. */
+  const newFolder = async (id: string, size: { w: number; h: number } = NEW_FOLDER) => {
+    const area = objects.find((o) => o.id === id), inside = area?.link?.kind === "content" ? area.link.file : null;
+    if (locked || !area || !inside) return;
+    const folder = crypto.randomUUID(), root = placeRoot(projectId);
+    try { await changeContents(root, [{ op: "folder", to: inside, id: folder, name: "New folder" }]); } catch (e) { notChanged(e); return; }
+    const os = now.current.objects, at = os.find((o) => o.id === id);
+    if (!at) return;
+    const { lies } = placesIn(os), room = roomIn({ ...at, w: Math.max(at.w, size.w + (2 * GAP) / BOARD_UNIT) }, os.filter((o) => o.kind !== "group" && lies(o, at)), [size]), a = newArea({ ...room.places[0], ...size, link: { kind: "content", file: folder } });
+    steps.begin(); change({ objects: [...growArea(os, id, { w: size.w + (2 * GAP) / BOARD_UNIT, h: room.h }), a] }); steps.end();
+    links.with({ undo: () => store.bin(root, [folder]), redo: () => store.restore(root, [folder]) }, now.current);
+    setSel([a.id]); setTitling(a.id);
+  };
+  /**
+   * What was dragged with Ctrl out of a content stays where it was; copies of it stand where it was let go. A folder is
+   * copied with everything in it, and its copy's areas stand for the copy's folders; a file is linked there too.
+   */
+  const copyInstead = async (before: readonly AreaObject[], ids: readonly string[]) => {
+    const all = now.current.objects, going = all.filter((o) => ids.includes(o.id) || (!!o.group && ids.includes(o.group))), was = new Map((before as readonly DrawObject[]).map((o) => [o.id, o])), is = placesIn(all), root = placeRoot(projectId);
+    change({ objects: all.map((o) => was.get(o.id) ?? o) });
+    const made: string[] = [], folders = new Map<string, string>();
+    let said = "";
+    for (const o of going) {
+      const x = map.get(fileBehind(o) ?? ""), to = isContentFolder(x) && !folders.has(x!.id) ? is.areasOf(o).find((a) => a.link?.kind === "content" && !misfitOf(a.link, x!, world)) : undefined, into = to?.link?.kind === "content" ? to.link.file : null;
+      if (!x || !into || going.some((y) => y.id === to!.id) || x.internal_of === into) continue;
+      const owner = areaOwner(to!.link!, map) as FileRec, copy = await withLocks([owner], (h) => store.duplicate(x, { into }, h)), fresh = store.filesById(root);
+      made.push(copy.id);
+      // The copy has the same folders in the same order.
+      const there = [x, ...contentFolders(x, (id) => map.get(id))], here = [fresh.get(copy.id)!, ...contentFolders(fresh.get(copy.id)!, (id) => fresh.get(id))];
+      there.forEach((y, i) => { if (here[i]) folders.set(y.id, here[i].id); });
+      said = `“${x.name}” copied to “${contentName(map.get(into)!, map)}”`;
+    }
+    const names = new Map(going.map((o) => [o.id, newId(o.kind === "area" ? "a" : "f")]));
+    const copies = going.map((o): DrawObject => ({ ...o, id: names.get(o.id)!, ...(o.group ? { group: names.get(o.group) ?? null } : {}), ...(o.link?.kind === "content" && folders.has(o.link.file ?? "") ? { link: { kind: "content", file: folders.get(o.link.file!)! } } : {}) }));
+    const old = fitted(now.current.objects);
+    steps.begin(); change({ objects: [...now.current.objects, ...copies] }); steps.end();
+    setSel(copies.filter((o) => !o.group).slice(0, 1).map((o) => o.id));
+    const files = store.filesById(root), plan = planDrop(old, fitted(now.current.objects), copies.map((o) => o.id), [], { files, defs: placing.defs });
+    if (made.length) {
+      const body = now.current;
+      links.with({ undo: () => store.bin(root, made), redo: () => store.restore(root, made) }, body);
+      toast(said, { action: { label: "Undo", onClick: () => { if (now.current === body) undo.run(); else void store.bin(root, made).catch(toastError); } } });
+    } else if (plan.edits.length) links.run({ ...plan, kept: [], misfits: [] }, now.current);
+  };
+  /** Placed files as areas for their content, in rows in the order they stood, from where the first one is. One step; no drop, so no link changes. */
+  const areasOf = (os: readonly Obj[]) => {
+    const line = Math.max(...os.map((o) => o.h)) / 2, list = [...os].sort((a, b) => (Math.abs(a.y - b.y) > line ? a.y - b.y : a.x - b.x)), columns = Math.ceil(Math.sqrt(list.length * 1.6)), gap = GAP / BOARD_UNIT, x0 = Math.min(...os.map((o) => o.x)), y0 = Math.min(...os.map((o) => o.y));
+    const made = list.map((o, i) => newArea({ x: x0 + (i % columns) * (NEW_AREA.w + gap), y: y0 + Math.floor(i / columns) * (NEW_AREA.h + gap), ...NEW_AREA, link: { kind: "content", file: o.file! } })), gone = new Set(os.map((o) => o.id));
+    steps.begin(); change({ objects: [...made, ...now.current.objects.filter((o) => !gone.has(o.id))] }); steps.end();
+    setSel(made.map((o) => o.id));
+    const types = [...new Set(list.map((o) => placed(o).file!.type))], body = now.current;
+    toast(`${types.length === 1 ? count(made.length, kindOf(types[0]).label.toLowerCase(), kindOf(types[0]).plural.toLowerCase()) : count(made.length, "file")} are areas now`, { action: { label: "Undo", onClick: () => { if (now.current === body) undo.run(); } } });
   };
   const newArea = (at: { x: number; y: number; w: number; h: number; link?: AreaLink; group?: string }): DrawObject => {
     const names = now.current.objects.filter((o) => o.kind === "area").map((o) => o.name);
@@ -289,6 +385,14 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
   const answered = () => { if (sheets && asking) setPanels(dockShow(panels, "properties")); setAsking(null); };
   /** What an area stands for, and does. */
   const bindTo = (id: string, link: AreaLink | null) => { alter(id, ({ link: _was, ...o }) => ({ ...o, ...(link ? { link } : {}) })); answered(); };
+  /** An area that stands for a file, for a new folder of its content instead; named in its bar. */
+  const folderFor = async (id: string, owner: FileRec) => {
+    const folder = crypto.randomUUID(), root = placeRoot(projectId);
+    try { await changeContents(root, [{ op: "folder", to: owner.id, id: folder, name: "New folder" }]); } catch (e) { notChanged(e); return; }
+    bindTo(id, { kind: "content", file: folder });
+    links.with({ undo: () => store.bin(root, [folder]), redo: () => store.restore(root, [folder]) }, now.current);
+    setTitling(id);
+  };
   /** The middle of what is seen, in units; asked when a file is added, since the panel is not drawn again while the view moves. */
   const seenNow = useRef(view.view);
   seenNow.current = view.view;
@@ -317,8 +421,15 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
     : replacing
     ? { id: "replace", where: "the board", at: "on the board", act: "Replace with this", one: true, takes: PLACEABLE, again: true, used: timesOf, add: ([id]) => swap(replacing, id) }
     : { id: "board", where: "the board", at: "on the board", takes: TAKES, again: true, used: timesOf, add: (ids) => place(ids, middle()) };
-  const drops = useDropTargets(), dropped = (d: Dragged) => (locked ? [] : picksIn(d, map, TAKES));
-  const ontoBoard = drops.target("board", { takes: (d) => (dropped(d).length ? "Place on the board" : null), onDrop: (d, e) => { setAsking(null); place(dropped(d), draw.at(e)); } });
+  // A content folder dragged out of a window is placed as an area; what it holds stands in it.
+  const drops = useDropTargets(), dropped = (d: Dragged) => (locked ? [] : [...picksIn(d, map, TAKES), ...(FILES.in(d) ?? []).filter((id) => isContentFolder(map.get(id)))]);
+  /** The area a file from a panel would go into. */
+  const under = (d: Dragged, e: PointerEvent) => { const [id] = dropped(d), at = draw.at(e), x = map.get(id ?? ""); return isContentFolder(x) ? undefined : takingAt({ id: "", kind: "file", x: at[0], y: at[1], w: 0, h: 0, visible: true }, x); };
+  const ontoBoard = drops.target("board", {
+    takes: (d, _mode, e) => { if (!dropped(d).length) return null; const a = under(d, e); return a ? `Add to ${labelOf(map.get((a.link as { file: string }).file)!)}` : "Place on the board"; },
+    onOver: (d, e) => setOverArea((e && under(d, e)?.id) ?? null),
+    onDrop: (d, e) => { setAsking(null); setOverArea(null); place(dropped(d), draw.at(e)); },
+  });
 
   const pasted = usePasted({ f, files, projectId, off: locked, active, host: view.fit, at: (e) => draw.at(e), middle, onReady: putFiles });
   pictures.current = pasted.rest;
@@ -349,8 +460,9 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
 
   // ---------- The panels ----------
   const ofArea = (o: Obj) => {
-    const l = o.link, look = areaLook(o, placing), state = states.areas.get(o.id), props = areaProperties(placing.defs), stands = naming === o.id ? "file" : !l ? "none" : l.kind === "value" ? "value" : "file";
-    const options = l && look.file && "file" in l ? linksFor(look.file, placing.defs) : [], prop = l?.kind === "value" ? props.find((d) => d.id === l.property) : undefined;
+    const l = o.link, look = areaLook(o, placing, objects), state = states.areas.get(o.id), props = areaProperties(placing.defs), stands = naming === o.id ? "file" : !l ? "none" : l.kind === "value" ? "value" : "file";
+    const owner = l && look.file ? (areaOwner(l, map) as FileRec | undefined) ?? look.file : undefined, folders = owner && l?.kind !== "value" ? contentFolders(owner, (id) => map.get(id)) : [];
+    const options: AreaLink[] = l && owner && "file" in l ? [...linksFor(owner, placing.defs).slice(0, 1), ...(holdsContent(owner.type) ? folders.map((x): AreaLink => ({ kind: "content", file: x.id })) : []), ...linksFor(owner, placing.defs).slice(1)] : [], prop = l?.kind === "value" ? props.find((d) => d.id === l.property) : undefined;
     const values = (d: (typeof props)[number]) => (d.def.field === "yesno" ? [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }] : (d.def.options ?? []).map((x) => ({ value: x.id, label: x.label })));
     const toValue = (d: (typeof props)[number], v: string) => bindTo(o.id, { kind: "value", property: d.id, value: d.def.field === "yesno" ? v === "yes" : v });
     const lost = missingOf(o), inIt = objects.filter((x) => state?.unlinked.includes(x.id)), more = state?.notPlaced ?? [];
@@ -365,9 +477,9 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
         {naming === o.id && <p className="dr-note">Choose the file in the Files panel.</p>}
         {stands === "file" && look.file && naming !== o.id && <>
           <PropertyLine><span className="bd-of" title={labelTip(look.file)}><AppIcon {...fileSlate(look.file)} size={20} /><strong>{look.label}</strong></span></PropertyLine>
-          <div className="dr-bar">{opensHere(look.file.type) && <Button size="sm" icon="external" onClick={() => open(o)}>Open</Button>}<Button size="sm" onClick={() => ask(o.id, "area")}>Choose another…</Button></div>
-          <PropertyLine label="On drop"><Select size="sm" aria-label="What a file dropped in gets" value={linkKey(l!)} onChange={(k) => bindTo(o.id, options.find((x) => linkKey(x) === k)!)}
-            options={options.map((x) => ({ value: linkKey(x), label: x.kind === "file" ? `Gets it as ${placing.defs.find((d) => d.id === x.property)!.name}` : "Goes into its content" }))} /></PropertyLine>
+          <div className="dr-bar">{opensHere(owner!.type) && <Button size="sm" icon="external" onClick={() => open(o)}>Open</Button>}<Button size="sm" onClick={() => ask(o.id, "area")}>Choose another…</Button></div>
+          <PropertyLine label="On drop"><Select size="sm" aria-label="What a file dropped in gets" value={linkKey(l!)} onChange={(k) => { if (k === "new") void folderFor(o.id, owner!); else bindTo(o.id, options.find((x) => linkKey(x) === k)!); }}
+            options={[...options.map((x) => ({ value: linkKey(x), label: x.kind === "file" ? `Gets it as ${placing.defs.find((d) => d.id === x.property)!.name}` : x.kind === "content" && x.file !== owner!.id ? `Goes into ${contentName(map.get(x.file!)!, map).split(" › ").slice(1).join(" › ")}` : "Goes into its content" })), ...(holdsContent(owner!.type) ? [{ value: "new", label: "Goes into a new folder…" }] : [])]} /></PropertyLine>
         </>}
         {l?.kind === "value" && stands === "value" && <>
           <PropertyLine label="Property"><Select size="sm" aria-label="Property" value={l.property} onChange={(id) => { const d = props.find((x) => x.id === id)!; toValue(d, values(d)[0].value); }} options={props.map((d) => ({ value: d.id, label: d.name }))} /></PropertyLine>
@@ -404,7 +516,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
         {replacing === o.id && <p className="dr-note">Choose the file in the Files panel.</p>}
         {lost.length > 0 && <div className="dr-bar"><span className="dr-grow">{says(lost, false)}</span><Button size="sm" icon="link" onClick={() => restore([o])}>Restore link</Button></div>}
         {outside && <p className="dr-note">{outside}</p>}
-        {x?.internal_of === f.id && <div className="dr-bar"><span className="dr-grow">Only on this board</span><Button size="sm" onClick={() => void releaseFile(x)}>Make it a project file…</Button></div>}
+        {x?.internal_of === f.id && <div className="dr-bar"><span className="dr-grow">Only on this board{files.some((y) => y.refs?.some((r) => r.kind === "content" && r.to === x.id)) && ", and so is its link in a content: it goes with the board"}</span><Button size="sm" onClick={() => void releaseFile(x)}>Make it a project file…</Button></div>}
         {times > 1 && <PropertyLine label="Placed"><span>{times} times</span><Button size="sm" variant="quiet" icon="arrow-right" title={tip("Next place", "board", "nextPlace")} onClick={() => nextPlace(o)}>Next place</Button></PropertyLine>}
         {(frames.length > 0 || gone) && x?.photo && (
           <>

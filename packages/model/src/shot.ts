@@ -26,6 +26,8 @@ export interface Cover { to: string; type: "photo" | "sketch" | "progression" }
 /** The types a progression shows, and a shot has as pictures of its own. */
 export const PICTURE_TYPES: readonly string[] = ["photo", "sketch"];
 
+/** The types that are shown by something of their content. What a script's breakdown makes is shown by its icon. */
+export const COVERED_TYPES: readonly string[] = ["shot", "set", "location", "person"];
 /**
  * What a shot, a set or a location is shown by (#611): the stage at the start of its first progression that has something on
  * it, else the first photo or sketch of its content. `typeOf` says what a referenced file is (null: missing), `filled`

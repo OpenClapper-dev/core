@@ -39,7 +39,7 @@ const MOST_BYTES = { render: 12 * 1024 * 1024, thumbnail: 600 * 1024 };
 // A file on a board changed while nobody has the board open (a composition, #616): its pictures are drawn anew.
 registerRedraw("board", async (f, files, page) => {
   const all = [...files.values()], placing: Placing = { map: files, bin: new Map(), presets: new Map(presetsIn(all).map((p) => [p.id, p.body])), defs: readerOf(all).defs as Definition[] };
-  await storeBoard(f.id, { page, body: bodyOf(f), placed: (o) => placedOf(o, placing), area: (o) => areaLook(o, placing) }, "");
+  await storeBoard(f.id, { page, body: bodyOf(f), placed: (o) => placedOf(o, placing), area: (o) => areaLook(o, placing, bodyOf(f).objects) }, "");
 });
 /** Draws and stores a board's picture and its thumbnail. */
 async function storeBoard(id: string, input: BoardInput, holder: string) {
@@ -125,7 +125,7 @@ export function Editing({ f, files, bin, projectId, active, close, hosted, sheet
     clearTimeout(waits.current.picture); waits.current.picture = undefined;
     return inTurn(async () => {
       if (!lock.held()) return;
-      const input = { page: page.current ?? document, body: latest.current, placed: (o: Parameters<typeof placedOf>[0]) => placedOf(o, held.current), area: (o: Parameters<typeof areaLook>[0]) => areaLook(o, held.current) };
+      const input = { page: page.current ?? document, body: latest.current, placed: (o: Parameters<typeof placedOf>[0]) => placedOf(o, held.current), area: (o: Parameters<typeof areaLook>[0]) => areaLook(o, held.current, latest.current.objects) };
       try {
         await storeBoard(f.id, input, lock.holder);
         void store.loadFiles(placeRoot(projectId), [f.id]);
@@ -164,7 +164,7 @@ export function Editing({ f, files, bin, projectId, active, close, hosted, sheet
   const links = useLinks({ projectId, nameOf: (u) => (u === me?.id ? null : nameOf(u)), last: () => latest.current, undoBoard: undo });
 
   // A placed file or an area's changed elsewhere (its picture, its label): the board shows it at once, and its picture is drawn again.
-  const looks = useMemo(() => body.objects.map((o) => { if (o.kind === "area") { const a = areaLook(o, placing); return `${a.label}${a.does ?? ""}${JSON.stringify(a.color)}`; } if (o.kind !== "file") return ""; const p = placedOf(o, placing); return `${p.label}${p.small ?? ""}${p.aspect}${p.drawing ? JSON.stringify(p.drawing) : ""}`; }).join("|"), [body.objects, placing]);
+  const looks = useMemo(() => body.objects.map((o) => { if (o.kind === "area") { const a = areaLook(o, placing, body.objects); return `${a.label}${a.does ?? ""}${JSON.stringify(a.color)}`; } if (o.kind !== "file") return ""; const p = placedOf(o, placing); return `${p.label}${p.small ?? ""}${p.aspect}${p.drawing ? JSON.stringify(p.drawing) : ""}`; }).join("|"), [body.objects, placing]);
   const drawn = useRef<string | null>(null);
   // One that was left behind while nobody edited is drawn again as soon as somebody does.
   useEffect(() => { if (lock.editing && isStale(f.rendered_at, latest.current.objects, placing.map, placing.bin)) soon("picture", PICTURE_AFTER_MS, picture); }, [lock.editing]);

@@ -41,6 +41,8 @@ export interface Prefs {
   homeInFiles: boolean;
   /** The folder tree of Files also shows files whose content has folders, with those below them (#774). */
   contentInTree: boolean;
+  /** Where a picture pasted on a board, or dropped on it from outside, lies (#774): only on the board, in Photos, or in the folder Pasted in Photos. */
+  pastedTo: "board" | "photos" | "pasted";
   /** The recycle bin has an icon on the desktop. */
   binOnDesktop: boolean;
   /** Taskbar items hidden (#426); the launcher and the task view always stay. */
@@ -87,7 +89,7 @@ export type ViewValue = string | number | boolean;
 export type TaskbarItem = "clock" | "account" | "theme" | "search" | "project" | "windows";
 export interface ColumnSetup { visible?: string[]; widths?: Record<string, number>; /** Every column's key in the user's order (#426); absent: the default order. */ order?: string[] }
 
-export const DEFAULT_PREFS: Prefs = { panels: {}, toolbars: {}, views: {}, lightParamsHidden: {}, keyframeFieldsHidden: [], columns: {}, taskbarHide: [], taskbar: {}, theme: "auto", taskbarEdge: "bottom", taskbarAlign: "start", pins: {}, icons: {}, newAtTop: false, startAt: "last", homeInFiles: false, contentInTree: false, sidePins: {}, binOnDesktop: true, collectionMark: "bar", rowArt: "picture", cardArt: "picture", cardMark: "m", searchMark: "accent", clipHoldMs: 2000, textSize: TEXT_SIZE, stencils: [] };
+export const DEFAULT_PREFS: Prefs = { panels: {}, toolbars: {}, views: {}, lightParamsHidden: {}, keyframeFieldsHidden: [], columns: {}, taskbarHide: [], taskbar: {}, theme: "auto", taskbarEdge: "bottom", taskbarAlign: "start", pins: {}, icons: {}, newAtTop: false, startAt: "last", homeInFiles: false, contentInTree: false, pastedTo: "board", sidePins: {}, binOnDesktop: true, collectionMark: "bar", rowArt: "picture", cardArt: "picture", cardMark: "m", searchMark: "accent", clipHoldMs: 2000, textSize: TEXT_SIZE, stencils: [] };
 export type PrefsState = "local" | "loading" | "saved" | "saving" | "unsaved";
 
 let prefs: Prefs = { ...DEFAULT_PREFS, theme: getTheme() };

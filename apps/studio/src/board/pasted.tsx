@@ -4,13 +4,15 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Button, Icon, Spinner } from "@openclapper/design";
 import { inRows, type P } from "@openclapper/draw";
-import { BOARD_UNIT, placedSize } from "@openclapper/model";
+import { BOARD_UNIT, defaultFolderOf, placedSize } from "@openclapper/model";
 import type { FileRec } from "../api";
-import { toast } from "../hosts";
+import * as store from "../files";
+import { toast, toastError } from "../hosts";
 import { overlayOpen } from "../keys";
 import { dropStuck, importFiles, refusalOf, retryUploads, uploaded, useUploads } from "../media";
 import { isRedrawn, onlyImageLink, pastedNames, type Incoming } from "./paste";
 import { placeRoot } from "../place";
+import { getPrefs } from "../prefs";
 
 /** Between images that come together, in px of the board. */
 const GAP = 24;
@@ -32,6 +34,17 @@ async function readImage(file: File, page: Document): Promise<{ file: File; aspe
     if (!png) throw new Error("not readable");
     return { file: new File([png], file.name, { type: "image/png", lastModified: file.lastModified }), aspect };
   } finally { bmp.close(); }
+}
+
+/** The folder in Photos that pasted pictures go to, made with the first of them. */
+async function pastedFolder(projectId: string, files: readonly FileRec[], photos: string): Promise<string> {
+  return files.find((f) => f.type === "folder" && f.container === photos && f.name === PASTED)?.id ?? (await store.create(placeRoot(projectId), "folder", { name: PASTED, container: photos })).id;
+}
+const PASTED = "Pasted";
+/** Where new pictures go (Settings › Files): null, they are the board's own; else the folder they lie in. */
+async function placeOfPasted(projectId: string, files: readonly FileRec[]): Promise<{ id: string; name: string } | null> {
+  const to = getPrefs().pastedTo, photos = to === "board" ? null : defaultFolderOf(files, "photo");
+  return !photos ? null : to === "photos" ? { id: photos.id, name: photos.name } : { id: await pastedFolder(projectId, files, photos.id), name: `${photos.name} › ${PASTED}` };
 }
 
 const incoming = (d: DataTransfer): Omit<Incoming, "files"> & { files: File[] } => ({ files: [...d.files], text: (t) => d.getData(t) });
@@ -66,9 +79,12 @@ export function usePasted({ f, files, projectId, off, active, host, at, middle, 
       try { read.push(await readImage(x, page)); } catch { toast(`${pasted ? "The image" : `“${x.name}”`} cannot be read`, { tone: "warning" }); }
     }
     if (!read.length) return;
-    const names = pastedNames(files.filter((x) => x.internal_of === f.id).map((x) => x.name).concat(kept.current.map((w) => w.name)), read.length);
+    let to: Awaited<ReturnType<typeof placeOfPasted>>;
+    try { to = await placeOfPasted(projectId, files); } catch (e) { toastError(e); return; }
+    const names = pastedNames(files.filter((x) => (to ? x.container === to.id : x.internal_of === f.id)).map((x) => x.name).concat(kept.current.map((w) => w.name)), read.length);
     const named = read.map((r, i) => (pasted ? new File([r.file], names[i], { type: r.file.type, lastModified: r.file.lastModified }) : r.file));
-    const { queued } = importFiles(placeRoot(projectId), named, null, f.id), sizes = read.map((r) => placedSize(r.aspect)), spots = inRows(sizes, point, GAP / BOARD_UNIT), n = ++batch.current;
+    const { queued } = importFiles(placeRoot(projectId), named, to?.id ?? null, to ? undefined : f.id), sizes = read.map((r) => placedSize(r.aspect)), spots = inRows(sizes, point, GAP / BOARD_UNIT), n = ++batch.current;
+    if (to) toast(`${named.length === 1 ? `“${named[0].name.replace(/\.\w+$/, "")}” is` : `${named.length} pictures are`} in ${to.name}`, { tone: "success" });
     setWaiting((was) => [...was, ...queued.map((file, i): Waiting => ({ file, x: spots[i][0], y: spots[i][1], ...sizes[i], url: URL.createObjectURL(named[i]), name: named[i].name, batch: n }))]);
   };
   /** Takes what came in; false when nothing of it is for the board. */

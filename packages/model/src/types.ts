@@ -132,6 +132,8 @@ const PREFERENCE_RULES: Record<string, (v: unknown) => boolean> = {
   homeInFiles: (v) => typeof v === "boolean",
   // The folder tree of Files also shows files with content folders, with those below them (#774).
   contentInTree: (v) => typeof v === "boolean",
+  // Where a picture pasted on a board lies (#774): only on the board, in Photos, or in a folder Pasted there.
+  pastedTo: (v) => oneOf(v, ["board", "photos", "pasted"]),
   // Folders and collections pinned to the side bar of Files, per place (#746).
   sidePins: (v) => isRecord(v) && Object.entries(v).every(([place, list]) => isPlace(place) && Array.isArray(list) && list.length <= 60 && list.every((id) => typeof id === "string" && UUID.test(id))),
   // The camera's lenses by the phone's own names (0.5×, 1×) or by focal length (docs/rewrite/ux-5-phone.md).
