@@ -73,17 +73,18 @@ export async function post(by: Post, mail: Mail): Promise<boolean> {
 
 export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-/** A paragraph, lines under each other, or a link with the words of its button. */
-type Part = string | string[] | { link: string; label: string };
+/** A paragraph, lines under each other, a link with the words of its button, or a code to type. */
+type Part = string | string[] | { link: string; label: string } | { code: string };
+const isLink = (p: Part | undefined): p is { link: string; label: string } => typeof p === "object" && "link" in p;
 const P = 'style="margin:0 0 16px"';
 function compose(to: string, subject: string, parts: Part[]): Mail {
   const text = parts.map((p, i) => {
-    const after = typeof parts[i + 1] === "object" && !Array.isArray(parts[i + 1]);
-    return (typeof p === "string" ? p : Array.isArray(p) ? p.join("\n") : p.link) + (after ? "\n" : "\n\n");
+    return (typeof p === "string" ? p : Array.isArray(p) ? p.join("\n") : isLink(p) ? p.link : p.code) + (isLink(parts[i + 1]) ? "\n" : "\n\n");
   }).join("").trimEnd();
   const html = parts.map((p) => {
     if (typeof p === "string") return `<p ${P}>${escapeHtml(p)}</p>`;
     if (Array.isArray(p)) return `<p ${P}>${p.map(escapeHtml).join("<br>")}</p>`;
+    if (!isLink(p)) return `<p ${P}><strong style="font:700 28px/1.2 ui-monospace,monospace;letter-spacing:.12em">${escapeHtml(p.code)}</strong></p>`;
     const href = escapeHtml(p.link);
     return `<p ${P}><a href="${href}" style="display:inline-block;padding:10px 16px;background:#0B45D9;color:#fff;border-radius:6px;text-decoration:none;font-weight:600">${escapeHtml(p.label)}</a><br><span style="color:#52524F;font-size:14px">Or open this link: <a href="${href}">${href}</a></span></p>`;
   }).join("\n");
@@ -98,6 +99,22 @@ export const greeting = (name: string | null): string => (plainWord(wordsOf(name
 /** Somebody in the operator's mail: with their name where every word of it is a plain one, else the address alone. */
 const called = (p: Person) => (wordsOf(p.name).every(plainWord) ? `${wordsOf(p.name).join(" ")} <${p.email}>` : p.email);
 const at = (by: Post) => `OpenClapper at ${by.host}`;
+/** "2 Jan 2027 at 14:09 UTC": the Worker does not know where the person is. */
+const moment = (when: Date) => `${when.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][when.getUTCMonth()]} ${when.getUTCFullYear()} at ${when.toISOString().slice(11, 16)} UTC`;
+const security = (by: Post): Part => ({ link: `${by.app}/#/settings/security`, label: "Open Security" });
+const notYou = (by: Post): Part[] => ["If this was you, there is nothing to do. If not, somebody has your password: set a new one, then look at Settings › Security.", { link: `${by.app}/#/forgot`, label: "Set a new password" }];
+
+/** What changed about an account's second factor (#544), in the words of the mail that says so. */
+export type FactorChange = "app-on" | "app-off" | "app-off-none" | "mail-on" | "mail-off" | "codes" | "passkey-off";
+const CHANGED: Record<FactorChange, (at: string) => string> = {
+  "app-on": (at) => `an authenticator app was set up for your account on ${at}. Signing in on a device without a passkey now asks for its code, no longer for one by e-mail. Your other browsers and phones were signed out.`,
+  "app-off": (at) => `the authenticator app was removed from your account on ${at}. Signing in on a device without a passkey asks for a code by e-mail again.`,
+  "app-off-none": (at) => `the authenticator app was removed from your account on ${at}. Your password alone now signs in on a device without a passkey.`,
+  "mail-on": (at) => `the second factor was turned on for your account on ${at}. Signing in on a device without a passkey now asks for a code by e-mail. Your other browsers and phones were signed out.`,
+  "mail-off": (at) => `the second factor was turned off for your account on ${at}. Your password alone now signs in on any device.`,
+  codes: (at) => `new recovery codes were made for your account on ${at}. The ones from before no longer work.`,
+  "passkey-off": (at) => `a passkey was removed from your account on ${at}. It no longer signs in.`,
+};
 
 export interface Person { email: string; name: string | null }
 export const mails = {
@@ -121,6 +138,25 @@ export const mails = {
   reset: (by: Post, to: Person, token: string) => compose(to.email, "Set a new password for OpenClapper", [
     `Somebody, hopefully you, asked to set a new password for your account on ${at(by)}:`, { link: `${by.app}/#/reset/${token}`, label: "Set a new password" },
     "The link works once, for 1 hour. With a new password every phone and browser signed in to your account is signed out.", "If it was not you, ignore this mail: your password stays as it is.",
+  ]),
+  // ---------- The second factor (#544). None can be switched off: each tells of something that lets somebody in ----------
+  /** The code stands in the text only, never in the subject, which shows on a lock screen. `where`: the browser and system that asked. */
+  code: (by: Post, to: Person, code: string, why: "signin" | "change", where: string, when = new Date()) => compose(to.email, why === "signin" ? "Your code to sign in to OpenClapper" : "Your code to confirm a change at OpenClapper", [
+    { code }, `is the code to ${why === "signin" ? "sign in to" : "confirm a change to your account on"} ${at(by)}. It works once, for 10 minutes.`, `Asked for on ${moment(when)} from ${where}.`,
+    `Nobody from OpenClapper asks you for this code. If it was not you who ${why === "signin" ? "signed in" : "asked for it"}, somebody has your password: set a new one.`, { link: `${by.app}/#/forgot`, label: "Set a new password" },
+  ]),
+  passkeyAdded: (by: Post, to: Person, name: string, where: string, when = new Date()) => compose(to.email, "A passkey was added to your OpenClapper account", [
+    greeting(to.name), `a passkey was added to your account on ${at(by)}${name.split(/\s+/).every(plainWord) ? `: “${name}”` : ""}, on ${moment(when)} from ${where}.`, "It signs in without password and code, wherever it is kept.",
+    "If this was you, there is nothing to do. If not, remove it and set a new password:", security(by),
+  ]),
+  factorChanged: (by: Post, to: Person, what: FactorChange, when = new Date()) => compose(to.email, "The second factor of your OpenClapper account was changed", [greeting(to.name), `on ${moment(when)} ${CHANGED[what](at(by))}`, ...notYou(by)]),
+  recoveryUsed: (by: Post, to: Person, left: number, why: "signin" | "change", where: string, when = new Date()) => compose(to.email, why === "signin" ? "A recovery code was used to sign in to OpenClapper" : "A recovery code was used at OpenClapper", [
+    greeting(to.name), `on ${moment(when)} a recovery code ${why === "signin" ? "signed in to" : "confirmed a change to"} your account on ${at(by)}, from ${where}. That code is used up; ${left} ${left === 1 ? "is" : "are"} left.`,
+    "Lost your authenticator app? Set it up again, and make new recovery codes:", security(by), ...notYou(by),
+  ]),
+  factorReset: (by: Post, to: Person) => compose(to.email, "An administrator reset the second factor of your OpenClapper account", [
+    greeting(to.name), `an administrator reset the second factor of your account on ${at(by)}. Your authenticator app, your passkeys and your recovery codes were removed, and every browser and phone was signed out.`,
+    "Sign in with your password and the code we send to this address, then set up again:", security(by), "If you did not ask for this, tell whoever runs this installation.",
   ]),
   /** To the operator: who waits. `admin`: where the admin board is. */
   waiting: (by: Post, to: string, list: (Person & { confirmed_at: string })[], admin: string) => {

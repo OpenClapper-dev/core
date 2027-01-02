@@ -112,9 +112,13 @@ const ROUTES: Record<string, Case> = {
   "DELETE /api/workspaces/:id/members/:user": { kind: "id", path: (a) => `/api/workspaces/${a.workspace}/members/${a.member}` },
 };
 
-/** The routes that run before sign-in (index.ts isPublic): covered by sessions.test.ts and registration.test.ts. */
+/** The routes that run before sign-in (index.ts isPublic): covered by sessions.test.ts, registration.test.ts and second-factor.test.ts. */
 const PUBLIC = ["GET /api/ping", "POST /api/auth/login", "POST /api/auth/password", "POST /api/auth/logout",
-  "GET /api/auth/options", "POST /api/auth/register", "POST /api/auth/forgot", "POST /api/auth/again", "POST /api/auth/confirm/check", "POST /api/auth/confirm", "POST /api/auth/reset/check", "POST /api/auth/reset"];
+  "GET /api/auth/options", "POST /api/auth/register", "POST /api/auth/forgot", "POST /api/auth/again", "POST /api/auth/confirm/check", "POST /api/auth/confirm", "POST /api/auth/reset/check", "POST /api/auth/reset",
+  "POST /api/auth/step", "POST /api/auth/step/send", "POST /api/auth/step/app", "POST /api/auth/step/app/confirm", "POST /api/auth/step/passkey/options", "POST /api/auth/step/passkey", "POST /api/auth/passkey/options", "POST /api/auth/passkey",
+  // These ask for the session themselves.
+  "GET /api/auth/security", "PUT /api/auth/security/mail", "POST /api/auth/security/app", "POST /api/auth/security/app/confirm", "DELETE /api/auth/security/app", "POST /api/auth/security/recovery", "POST /api/auth/prove", "POST /api/auth/prove/send", "POST /api/auth/prove/passkey",
+  "POST /api/auth/passkeys/options", "POST /api/auth/passkeys", "PATCH /api/auth/passkeys/:id", "DELETE /api/auth/passkeys/:id", "POST /api/auth/open", "POST /api/auth/open/check", "POST /api/auth/open/use"];
 
 const key = (r: { method: string; pattern: string }) => `${r.method} ${r.pattern}`;
 

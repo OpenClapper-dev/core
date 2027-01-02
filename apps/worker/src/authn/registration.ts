@@ -10,6 +10,7 @@ import { emailProblem, mailbox, nameProblem, REGISTRATION, type AccountStatus } 
 import { hashPassword, json, mails, NO_PASSWORD, passwordProblem, post, postOf, readSmallObject, targetIterations, type Post, type Router } from "@openclapper/service-kit";
 import type { Env } from "../index.ts";
 import { full, networkOf, over, tooMany } from "./limits.ts";
+import { placeOf } from "./place.ts";
 import type { PublicCtx } from "./provider.ts";
 import { randomToken, sha256Hex } from "./sessions.ts";
 import { againToken, tokenId, until, type Again } from "./tokens.ts";
@@ -91,8 +92,8 @@ const privacyUrl = (env: Env) => (env.PRIVACY_URL && URL.canParse(env.PRIVACY_UR
 const open = async ({ env, url }: PublicCtx) => !!postOf(env, url.hostname) && (await registration(env)).mode === "approval";
 
 export function registerRegistration(r: Router<PublicCtx>) {
-  /** What the pages before one is signed in show. */
-  r.on("GET", "/api/auth/options", async (ctx) => { const { env, url } = ctx; return json({ registration: await open(ctx), reset: !!postOf(env, url.hostname), turnstile: siteKey(env), privacy: privacyUrl(env) }); });
+  /** What the pages before one is signed in show. `passkeys`: the address of the page they work on, or null. */
+  r.on("GET", "/api/auth/options", async (ctx) => { const { env, url } = ctx, place = placeOf(env, url.hostname); return json({ registration: await open(ctx), reset: !!postOf(env, url.hostname), turnstile: siteKey(env), privacy: privacyUrl(env), passkeys: place?.origin ?? null, phone_passkeys: !!place?.phone }); });
 
   r.on("POST", "/api/auth/register", async (ctx) => {
     const { request, env, url } = ctx, by = postOf(env, url.hostname), settings = await registration(env);
@@ -192,6 +193,7 @@ export function registerRegistration(r: Router<PublicCtx>) {
     const done = await env.DB.batch([
       env.DB.prepare(`UPDATE users SET password_hash = ?3, updated_at = ?2 WHERE id = (${RESETS})`).bind(id, now, hash),
       env.DB.prepare(`DELETE FROM sessions WHERE user_id = (${RESETS})`).bind(id, now),
+      env.DB.prepare(`DELETE FROM signin_steps WHERE user_id = (${RESETS})`).bind(id, now),
       env.DB.prepare(`DELETE FROM auth_tokens WHERE purpose = 'reset' AND user_id = (${RESETS})`).bind(id, now),
     ]);
     return done[0].meta.changes ? new Response(null, { status: 204 }) : GONE();
