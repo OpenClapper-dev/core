@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { localApi, SeedError, uuid } from "./seed/client.mjs";
+import { afterContent, boardLinks } from "../packages/model/src/index.ts";
 import { readSeed } from "./seed/data.mjs";
 import { kindOf, metadataOf, readPictures } from "./seed/pictures.mjs";
 
@@ -25,6 +26,16 @@ test("the seed has something for every part of the app", () => {
   const made = new Set(seed.script.plan.make.map((m) => m.type));
   for (const t of ["scene", "character", "extra", "prop", "vehicle", "costume", "makeup", "animal", "sound", "effect", "dressing"]) assert.ok(made.has(t), t);
   assert.ok(!made.has("set"), "the headings name the sets that are there");
+});
+
+test("props have a content with folders, and a board shows it as it is", () => {
+  const files = new Map([...seed.photos.map((p) => ({ ...p, type: "photo" })), ...seed.files].map((f) => [f.id, f]));
+  for (const m of seed.script.plan.make) files.set(m.id, { id: m.id, type: m.type, refs: [] });
+  for (const c of seed.contents) { const after = afterContent(c.ops, (id) => files.get(id), (id, name, inside) => ({ id, type: "content-folder", name, internal_of: inside, refs: [] })); assert.ok(after.size, c.key); for (const [id, f] of after) files.set(id, f); }
+  assert.deepEqual(seed.contents.map((c) => c.key), ["prop:torch", "content-folder:torch-brainstorming", "content-folder:torch-light", "prop:field-recorder", "content-folder:recorder-found"]);
+  const board = seed.files.find((f) => f.key === "board:props"), state = boardLinks(board.body.objects, { files, defs: [] });
+  assert.deepEqual([...state.objects], [], "nothing lacks a link or stands outside of its area");
+  assert.ok([...state.areas.values()].every((a) => !a.problem && !a.notPlaced.length), "everything linked is on it");
 });
 
 test("days are counted from today", () => {

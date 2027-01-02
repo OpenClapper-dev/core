@@ -108,7 +108,7 @@ function ShotWindow({ f: stored, files, bin, projectId, active, show, showSeq }:
   const lock = useEditLock(stored, nameOf, () => null, () => void store.loadRoot(placeRoot(projectId)), () => flushing.current(), { off: !shot, realtime: liveNow === "realtime" });
   lockRef.current = lock;
   // Who can only look at the project changes nothing of any file.
-  const readonly = useProjects().list?.find((p) => p.id === projectId)?.role === "viewer" || (shot && !lock.editing);
+  const looks = useProjects().list?.find((p) => p.id === projectId)?.role === "viewer", readonly = looks || (shot && !lock.editing);
   const tracks = useTracksDoc(progFile, projectId, world, lockRef, shot && lock.editing);
   const flush = flushing.current = async () => { await flushContent(); await tracks.flush(); };
   const ro = readonly ? { inert: true, className: "sh-readonly" } : {};
@@ -455,7 +455,7 @@ function ShotWindow({ f: stored, files, bin, projectId, active, show, showSeq }:
       bar={shot ? ["undo", "redo", "stage-zoom-out", "stage-fit", "stage-zoom-in", BAR_GAP, "stage"] : person ? [] : made ? ["add-files", "new-folder", "new-sketch", BAR_GAP, "content-as"] : ["add-files", "new-sketch"]}
       options={onStage && !readonly ? <DrawOptions draw={ed.draw} /> : undefined}
       dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zones: editing ? ["bottom"] : undefined, oneSide: true, zoneSizes: { left: 540, right: 340, bottom: shot ? 300 : 220 } }}
-      status={<>{content.length} in the content{through.length > 0 && <>, {through.length} more through progressions</>}{progFile && <> · {progFile.name}: {count(clips.length, "clip")}, {clock(lengthOf(tracks.body))}{ed.sel.length > 0 && <>, <strong>{ed.sel.length} selected</strong></>}</>}{internal.length > 0 && <> · {count(internal.length, "internal file")}</>}{playing && <> · playing</>}{editing && <> · editing <strong>{editFile && labelOf(editFile)}</strong> in place</>}{readonly && <> · read-only{lock.live ? ", live" : ", read again every 5 s"}</>}</>}>
+      status={<>{content.length} in the content{through.length > 0 && <>, {through.length} more through progressions</>}{progFile && <> · {progFile.name}: {count(clips.length, "clip")}, {clock(lengthOf(tracks.body))}{ed.sel.length > 0 && <>, <strong>{ed.sel.length} selected</strong></>}</>}{internal.length > 0 && <> · {count(internal.length, "internal file")}</>}{playing && <> · playing</>}{editing && <> · editing <strong>{editFile && labelOf(editFile)}</strong> in place</>}{looks ? <> · <strong>You can look, not change</strong></> : readonly && <> · read-only{lock.live ? ", live" : ", read again every 5 s"}</>}</>}>
       {editing && editFile ? (
         <div className="sh-edit">
           <div className="sh-host">

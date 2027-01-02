@@ -74,5 +74,26 @@
       { "kind": "file", "file": "@vehicle:orange-car", "x": 1.7, "y": 0.1, "w": 0.24 },
       { "kind": "text", "text": "Which side do we see first?", "x": 1.4, "y": 0.5, "size": 48 }
     ]
+  },
+  {
+    "key": "board:props", "name": "Prop brainstorm",
+    "objects": [
+      { "kind": "area", "x": -1.9, "y": -1, "w": 1.9, "h": 1.46, "link": { "kind": "content", "file": "@prop:torch" } },
+      { "kind": "area", "x": -1.876, "y": -0.94, "w": 1.52, "h": 0.88, "link": { "kind": "content", "file": "@content-folder:torch-brainstorming" } },
+      { "kind": "area", "x": -1.124, "y": -0.88, "w": 0.744, "h": 0.44, "link": { "kind": "content", "file": "@content-folder:torch-light" } },
+      { "kind": "area", "x": -1.876, "y": -0.036, "w": 0.744, "h": 0.44, "link": { "kind": "content", "file": "@content-folder:torch-final" } },
+      { "kind": "file", "file": "@photo:yellow-dashboard", "x": -1.852, "y": -0.88, "w": 0.32 },
+      { "kind": "file", "file": "@photo:blue-interior-start", "x": -1.508, "y": -0.88, "w": 0.32 },
+      { "kind": "file", "file": "@photo:yellow-front-flare", "x": -1.1, "y": -0.82, "w": 0.32 },
+      { "kind": "file", "file": "@sketch:topview", "x": -0.756, "y": -0.82, "w": 0.32 },
+      { "kind": "file", "file": "@photo:orange-inside", "x": -1.108, "y": -0.036, "w": 0.32 },
+      { "kind": "area", "x": 0.024, "y": -1, "w": 0.8, "h": 0.86, "link": { "kind": "content", "file": "@prop:field-recorder" } },
+      { "kind": "area", "x": 0.048, "y": -0.94, "w": 0.744, "h": 0.44, "link": { "kind": "content", "file": "@content-folder:recorder-found" } },
+      { "kind": "file", "file": "@photo:orange-dashboard", "x": 0.072, "y": -0.88, "w": 0.32 },
+      { "kind": "file", "file": "@photo:yellow-seat", "x": 0.416, "y": -0.88, "w": 0.32 },
+      { "kind": "file", "file": "@photo:yellow-dashboard", "x": 0.048, "y": -0.476, "w": 0.32 },
+      { "kind": "area", "x": 0.848, "y": -1, "w": 0.8, "h": 0.5, "link": { "kind": "content", "file": "@prop:car-key" } },
+      { "kind": "area", "x": 0.848, "y": -0.476, "w": 0.8, "h": 0.5, "link": { "kind": "content", "file": "@prop:logbook" } }
+    ]
   }
 ]

@@ -7,13 +7,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { flowRefs } from "../../packages/ext-flows/src/index.ts";
 import {
-  boardRefs, canTag, checkFile, compare, compositionRefs, defaultFolders, defaultKeyOf, drawings, entryValuesError, fileLayout, fileType, middleOf, paperSize, placedAt, planStarters, readFountain, reviewOf, SHOT_ENTRIES, sketchRefs, STAGE_SQUARE, startersFor,
+  boardRefs, canTag, checkFile, contentTakes, compare, compositionRefs, defaultFolders, defaultKeyOf, drawings, entryValuesError, fileLayout, fileType, middleOf, paperSize, placedAt, planStarters, readFountain, reviewOf, SHOT_ENTRIES, sketchRefs, STAGE_SQUARE, startersFor,
   SYSTEM_PROPERTIES, textHeight, tracksRefs, valueError, photoFramesError,
 } from "../../packages/model/src/index.ts";
 import { SeedError, uuid } from "./client.mjs";
 
 const json = (path) => { try { return JSON.parse(readFileSync(path, "utf8")); } catch (e) { throw new SeedError(`${path}: ${e.message}`); } };
-const KEY = /^[a-z]+:[a-z0-9-]+$/, NAMED = /^(p:)?@([a-z]+:[a-z0-9-]+)$/;
+const KEY = /^[a-z-]+:[a-z0-9-]+$/, NAMED = /^(p:)?@([a-z-]+:[a-z0-9-]+)$/;
 /** The order files are made in: what a file needs to be there comes first. */
 const ORDER = ["folder", "collection", "preset", "property", "naming", "set", "location", "person", "composition", "shot", "sketch", "progression", "board", "flow", "timeline", "shotlist", "filter", "shortcut"];
 const NAMES = { rect: "Rectangle", ellipse: "Ellipse", line: "Line", arrow: "Arrow", pen: "Pen", text: "Text" };
@@ -69,6 +69,21 @@ export function readSeed(dir, { today = new Date() } = {}) {
     const { plan } = reviewOf(cmp, {}, (k) => { const [type, ...rest] = k.split(":"), what = rest.join(":"), key = `${type}:${(numbers.get(what) ?? what).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`; keys.add(key); return idOf(key); }, { id: idOf(`breakdown:${script.checkpoint}`), after: null });
     script.plan = plan;
   }
+
+  // The contents of what the breakdown makes, with the folders in them, which have keys like any file; as changes of a content, holder by holder.
+  const contents = [];
+  const fill = (holder, type, list) => {
+    const ops = [], later = [];
+    for (const x of list) {
+      if (typeof x === "object") { if (!/^content-folder:[a-z0-9-]+$/.test(x.key ?? "") || keys.has(x.key) || !x.name) wrong(holder, `a folder has a key "content-folder:<slug>" of its own and a name`); keys.add(x.key); ops.push({ op: "folder", to: idOf(holder), id: idOf(x.key), name: x.name }); later.push(x); continue; }
+      const id = ref(x, holder);
+      if (!contentTakes(type).includes(typeOf(x))) wrong(holder, `its content takes no ${typeOf(x)}`);
+      ops.push({ op: "add", to: idOf(holder), files: [id] });
+    }
+    if (ops.length) contents.push({ key: holder, at: idOf(holder), ops });
+    for (const x of later) fill(x.key, type, x.content ?? []);
+  };
+  for (const [k, list] of Object.entries(project.script?.content ?? {})) { ref(k, "project.json"); fill(k, typeOf(k), list); }
 
   // ---------- Drawings ----------
   const drawn = new Map(), boxOf = (id) => drawings(drawn).of(id)?.box ?? null;
@@ -170,7 +185,7 @@ export function readSeed(dir, { today = new Date() } = {}) {
   // Values of what the breakdown makes, by its keys.
   if (script) script.made = Object.entries(project.script.values ?? {}).map(([k, values]) => ({ key: k, id: ref(k, "project.json"), values: valuesOf({ key: k, values }) }));
   const { key, name, description = "", extensions = [], live, picture, master = [] } = project;
-  return { project: { id: uuid(`project:${key}`), name, description, extensions, ...(live ? { live } : {}), master: master.map((k) => ref(k, "project.json")), picture: picture && (ref(picture, "project.json"), picture.slice(6)) }, photos, files, script };
+  return { project: { id: uuid(`project:${key}`), name, description, extensions, ...(live ? { live } : {}), master: master.map((k) => ref(k, "project.json")), picture: picture && (ref(picture, "project.json"), picture.slice(6)) }, photos, files, script, contents };
 }
 
 /** The Fountain text as a script's body: ids that follow from the words, so they stay when another line changes, and the tags of the words listed for each category. */
