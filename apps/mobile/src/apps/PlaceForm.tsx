@@ -1,24 +1,24 @@
 import { useEffect, useRef, useState } from "react";
-import { ScrollView, Text, useWindowDimensions, View } from "react-native";
-import { emptySketch, hasClips, pointingAt } from "@openclapper/model";
+import { Text, useWindowDimensions, View } from "react-native";
+import { contentFiles, contentList, emptySketch, hasClips, pointingAt } from "@openclapper/model";
 import { canCall, getFile, useCanCall, type FileRec } from "../api";
 import { signedInUserId } from "../auth";
 import { kindOf } from "../browse/kinds";
+import { ContentSection, useMayChange } from "../content/Content";
+import { change } from "../content/edit";
 import { log } from "../log";
-import { edit, loadLibrary, refreshLibrary, rename, takeFile, useDefinitions } from "../media/library";
+import { loadLibrary, refreshLibrary, rename, takeFile, useDefinitions } from "../media/library";
 import { make, sent } from "../outbox/outbox";
 import { useNames } from "../media/values";
 import { coverOf, live } from "../places/cover";
 import { lockedWhy } from "../places/editing";
 import { Picture, useSeen } from "../places/picture";
 import { PlaceMap } from "../places/PlaceMap";
-import { PictureThumb, ProgressionControls, ProgressionPicture, useProgression } from "../places/progression";
+import { ProgressionControls, ProgressionPicture, useProgression } from "../places/progression";
 import { useBack } from "../shell/back";
-import { Banner, Block, Button, FIXED, Header, Hint, Icon, ListRow, makeStyles, NameField, Screen, SectionLabel, Sheet, SheetList, toast, type, useTheme } from "../ui";
+import { Banner, Block, Button, FIXED, Header, Hint, Icon, ListRow, makeStyles, NameField, Screen, SectionLabel, toast, type, useDragScroll } from "../ui";
 import { SketchWeb } from "./SketchView";
 import { PhotoProperties } from "./PhotoProperties";
-
-const contentOf = (f: FileRec) => (f.refs ?? []).filter((r) => r.kind === "content").map((r) => r.to);
 
 /** How often an open shot is asked who edits it: as often as a Studio window that watches without a live connection. */
 const LOOK_MS = 5000;
@@ -55,37 +55,35 @@ function useShotLock(f: FileRec, active: boolean) {
  */
 export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files: ReadonlyMap<string, FileRec>; active: boolean; back: () => void; open: (f: FileRec) => void }) {
   const s = useStyles();
-  const { c } = useTheme();
   const { width, height } = useWindowDimensions();
   const defs = useDefinitions(), names = useNames();
   const kind = f.type, k = kindOf(kind);
-  const content = contentOf(f);
+  /** Every file the content links, with what lies in its folders; and the list at its top, where a progression stands. */
+  const content = contentFiles(f, (id) => files.get(id)), top = contentList(f);
   // A shot's progressions (files inside it, in its content); the one played is the thumbnail's, unless another is chosen.
   const progs = kind === "shot" ? content.map((id) => live(files, id)).filter((x): x is FileRec => x?.type === "progression") : [];
   const cover = coverOf(f, files);
-  const thumbAt = cover ? content.indexOf(cover.to) : -1;
   /** Whether an item becomes the thumbnail at the top: a progression with something on it goes before every picture. */
   const canStand = (id: string) => { const x = live(files, id); if (kind === "person") return x?.type === "photo"; return x?.type === "progression" ? hasClips(x.body) : cover?.type !== "progression" && (x?.type === "photo" || x?.type === "sketch"); };
   const [chosen, setChosen] = useState<string | null>(null);
   const progFile = progs.find((p) => p.id === chosen) ?? progs.find((p) => p.id === cover?.to) ?? progs[0];
   const play = useProgression(progFile, files);
-  const [pick, setPick] = useState<{ list: "prog" } | { list: "content"; i: number } | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [menu, setMenu] = useState<number | null>(null);
+  const [pick, setPick] = useState<{ list: "prog" } | { list: "content"; id: string } | null>(null);
+  const [arrange, setArrange] = useState(false), scroll = useDragScroll();
   const [editing, setEditing] = useState<string | null>(null);
-  useBack(editing ? null : back, active);
+  useBack(editing ? null : arrange ? () => setArrange(false) : back, active);
   const { lock } = useShotLock(f, active), online = useCanCall();
-  const locked = lockedWhy(lock, signedInUserId());
-  const sel = pick ?? (play.total ? { list: "prog" as const } : content.length ? { list: "content" as const, i: 0 } : null);
+  const locked = lockedWhy(lock, signedInUserId()), may = useMayChange(f);
+  const sel = (pick?.list === "content" && !content.includes(pick.id) ? null : pick) ?? (play.total ? { list: "prog" as const } : content.length ? { list: "content" as const, id: content[0] } : null);
   /** The progression's stage is shown, or an item of the content. */
-  const onStage = sel?.list === "prog", shown = !sel ? null : sel.list === "prog" ? (play.step < 0 ? null : play.steps[play.step].file ?? "") : content[sel.i];
+  const onStage = sel?.list === "prog", shown = !sel ? null : sel.list === "prog" ? (play.step < 0 ? null : play.steps[play.step].file ?? "") : sel.id;
   const seen = useSeen(shown, files);
 
-  /** The content list: what was added, removed and put in order elsewhere meanwhile is kept with it (packages/model, fields.ts). */
-  const saveContent = (next: string[]) => edit(f.id, { content: next });
+  /** First in the content, also one that lies in a folder of it: what it is shown by. */
+  const toTop = (id: string) => change([top.includes(id) ? { op: "move", from: f.id, to: f.id, files: [id], before: top.find((x) => x !== id) ?? null } : { op: "add", to: f.id, files: [id], before: top[0] ?? null }]);
   const drawSketch = async () => {
     const s = make({ project_id: f.project_id! }, "sketch", { internal_of: f.id, body: emptySketch() as unknown as Record<string, unknown> });
-    saveContent([...content, s.id]);
+    change([{ op: "add", to: f.id, files: [s.id] }]);
     try { await sent(s.id); setEditing(s.id); } catch (e) { toast(`The editor cannot open yet: ${(e as Error).message}`, "danger"); }
   };
 
@@ -95,7 +93,7 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
   const pointing = kind === "shot" || kind === "person" ? [] : pointingAt(f, kind === "set" ? "shot" : "set", defs, files);
   const thumbW = 96;
   return (
-    <Screen header={<Header title={names.label(f)} sub={names.line(f, k.label)} onBack={back} />} onRefresh={refreshLibrary}>
+    <Screen header={<Header title={names.label(f)} sub={names.line(f, k.label)} onBack={back} />} drag={scroll} onRefresh={arrange ? undefined : refreshLibrary}>
       <View style={{ alignItems: "center", paddingTop: 8 }}>
         {onStage ? <ProgressionPicture p={play} width={width - 16} height={stageH} /> : shown ? <Picture seen={seen} width={width - 16} height={stageH} />
           : <View style={[s.none, { width: width - 16, height: stageH / 2 }]}><Icon name={k.glyph} size={36} color={FIXED.white} /></View>}
@@ -107,19 +105,17 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
       {locked && <Block style={{ paddingTop: 12 }}><Banner kind="info" icon="lock" title={`This ${k.label.toLowerCase()} is being edited`} meta={locked} /></Block>}
       <Block style={{ paddingTop: 12 }}>
         <Text style={s.label}>Name</Text>
-        <NameField key={f.id} name={f.name} onRename={(n) => rename(f.id, n)} editable={!locked} />
+        <NameField key={f.id} name={f.name} onRename={(n) => rename(f.id, n)} editable={!locked && may} />
       </Block>
-      <Block style={{ paddingTop: 12 }}><SectionLabel>{`Content · ${content.length}`}</SectionLabel></Block>
-      {content.length ? (
-        <ScrollView horizontal contentContainerStyle={{ gap: 4, paddingHorizontal: 8 }}>
-          {content.map((id, i) => { const x = files.get(id); return <PictureThumb key={id + i} id={id} files={files} w={thumbW} on={sel?.list === "content" && sel.i === i} label={`${x ? names.label(x) : "Missing file"}${i === thumbAt ? (kind === "person" ? " · portrait" : " · thumbnail") : ""}`} onPress={() => { play.clock.pause(); if (x?.type === "progression") { setChosen(id); setPick({ list: "prog" }); } else setPick({ list: "content", i }); }} onLongPress={() => setMenu(i)} />; })}
-        </ScrollView>
-      ) : <Block><Hint>Nothing yet. Add photos and sketches of the project; press and hold one for more.</Hint></Block>}
-      <Block style={{ paddingTop: 8, flexDirection: "row", gap: 8 }}>
-        <View style={{ flex: 1 }}><Button kind="secondary" icon="plus" label="Add files" disabled={!!locked} onPress={() => setAdding(true)} /></View>
-        <View style={{ flex: 1 }}><Button kind="secondary" icon="brush" label="Draw a sketch" disabled={!!locked || !online} onPress={() => void drawSketch()} /></View>
-      </Block>
-      {!online && <Block style={{ paddingTop: 0 }}><Hint>Drawing needs a connection.</Hint></Block>}
+      <ContentSection f={f} files={files} locked={!!locked} arrange={arrange} onArrange={setArrange} scroll={scroll} open={open}
+        current={onStage ? (progFile?.id ?? null) : shown} badge={(id) => (id === cover?.to ? (kind === "person" ? "Portrait" : "Thumbnail") : null)}
+        pick={(x) => { play.clock.pause(); if (x.type === "progression") { setChosen(x.id); setPick({ list: "prog" }); } else setPick({ list: "content", id: x.id }); }}
+        more={(x, close) => <>
+          {x.id !== cover?.to && canStand(x.id) && <ListRow icon="image" title={kind === "person" ? "Use as the portrait" : "Use as thumbnail"} trailing={null} onPress={() => { close(); toTop(x.id); }} />}
+          {x.type === "sketch" && <ListRow icon="brush" title="Draw on it" meta={online ? undefined : "Needs a connection"} disabled={!online} onPress={() => { close(); setEditing(x.id); }} />}
+        </>} />
+      {may && <Block style={{ paddingTop: 8 }}><Button kind="secondary" icon="brush" label="Draw a sketch" disabled={!!locked || !online} onPress={() => void drawSketch()} /></Block>}
+      {may && !online && <Block style={{ paddingTop: 0 }}><Hint>Drawing needs a connection.</Hint></Block>}
       {pointing.length > 0 && (
         <>
           <Block style={{ paddingTop: 12 }}><SectionLabel>{kind === "set" ? "Shots that play here" : "Sets filmed here"}</SectionLabel></Block>
@@ -128,35 +124,7 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
       )}
       {kind === "location" && <PlaceMap f={f} />}
       <PhotoProperties fileId={f.id} type={f.type} />
-      {menu !== null && (
-        <Sheet visible title={files.has(content[menu]) ? names.label(files.get(content[menu])!) : "Missing file"} onClose={() => setMenu(null)}>
-          <SheetList>
-            {files.get(content[menu])?.type === "sketch" && <ListRow icon="brush" title="Draw on it" meta={online ? undefined : "Needs a connection"} disabled={!online} onPress={() => { const id = content[menu]; setMenu(null); setEditing(id); }} />}
-            {menu !== thumbAt && canStand(content[menu]) && <ListRow disabled={!!locked} icon="image" title={kind === "person" ? "Use as the portrait" : "Use as thumbnail"} trailing={null} onPress={() => { const n = [content[menu], ...content.filter((_, i) => i !== menu)]; setMenu(null); saveContent(n); }} />}
-            {menu > 0 && <ListRow disabled={!!locked} icon="arrow-left" title="Earlier" trailing={null} onPress={() => { const n = [...content]; [n[menu - 1], n[menu]] = [n[menu], n[menu - 1]]; setMenu(null); saveContent(n); }} />}
-            {menu < content.length - 1 && <ListRow disabled={!!locked} icon="arrow-right" title="Later" trailing={null} onPress={() => { const n = [...content]; [n[menu + 1], n[menu]] = [n[menu], n[menu + 1]]; setMenu(null); saveContent(n); }} />}
-            {files.get(content[menu])?.type !== "progression" && <ListRow icon="close" title="Remove from the content" trailing={null} disabled={!!locked} titleColor={locked ? undefined : c.danger} onPress={() => { const n = content.filter((_, i) => i !== menu); setMenu(null); setPick(null); saveContent(n); }} />}
-          </SheetList>
-        </Sheet>
-      )}
-      {adding && <AddSheet files={files} self={f.id} have={content} onClose={() => setAdding(false)} onAdd={(ids) => { setAdding(false); saveContent([...content, ...ids.filter((x) => !content.includes(x))]); }} />}
     </Screen>
-  );
-}
-
-/** Files of the project to add: photos, sketches and other files; nothing internal, none of the project's settings. */
-function AddSheet({ files, self, have, onClose, onAdd }: { files: ReadonlyMap<string, FileRec>; self: string; have: string[]; onClose: () => void; onAdd: (ids: string[]) => void }) {
-  const names = useNames();
-  const [chosen, setChosen] = useState<string[]>([]);
-  const offered = [...files.values()].filter((x) => x.id !== self && !x.internal_of && !x.fixed && !x.deleted_at && !have.includes(x.id) && ["photo", "sketch", "shot", "set", "location"].includes(x.type))
-    .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name, undefined, { numeric: true }));
-  return (
-    <Sheet visible title="Add files" sub={chosen.length ? `${chosen.length} selected` : "Pick several"} onClose={onClose} doneLabel="Add" onDone={() => onAdd(chosen)}>
-      <SheetList>
-        {!offered.length ? <Block><Hint>Nothing else in the project to add.</Hint></Block>
-          : offered.map((x) => <ListRow key={x.id} icon={kindOf(x.type).glyph} title={names.label(x)} meta={names.own(x)} selected={chosen.includes(x.id)} trailing={null} onPress={() => setChosen(chosen.includes(x.id) ? chosen.filter((y) => y !== x.id) : [...chosen, x.id])} />)}
-      </SheetList>
-    </Sheet>
   );
 }
 

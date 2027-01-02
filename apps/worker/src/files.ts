@@ -233,10 +233,15 @@ export async function letGo(env: Env, root: { projectId: string | null; userId: 
   if (gone.size) { save.body = t.forget(save.body, gone); save.refs = save.refs.filter((r) => !gone.has(r.to)); }
 }
 
-/** A file's own references in their order; `missing` when what one points at is gone, binned or not of this root, `unseen` when it is not there for the caller. */
+/**
+ * SQL: the id is a content folder in the recycle bin. It keeps its place in the content it lay in, for the restore, but nobody
+ * is told of it: it is no file to miss there (#774).
+ */
+const binnedFolder = (id: string) => `EXISTS (SELECT 1 FROM files bf WHERE bf.id = ${id} AND bf.type = '${CONTENT_FOLDER}' AND bf.deleted_at IS NOT NULL)`;
+/** A file's own references in their order; `missing` when what one points at is gone, binned or not of this root, `unseen` when it is not there for the caller, or a content folder in the recycle bin. */
 async function storedRefs({ env, tenant }: Access, f: FileRow): Promise<(Ref & { missing: boolean; unseen: boolean })[]> {
   const { results } = await env.DB.prepare(
-    `SELECT r.kind, r.to_file, r.data, NOT EXISTS (SELECT 1 FROM files t WHERE t.id = r.to_file AND t.deleted_at IS NULL AND ${inRoot("t", 2)}) AS missing, ${hiddenId("r.to_file", tenant.shut)} AS unseen
+    `SELECT r.kind, r.to_file, r.data, NOT EXISTS (SELECT 1 FROM files t WHERE t.id = r.to_file AND t.deleted_at IS NULL AND ${inRoot("t", 2)}) AS missing, (${hiddenId("r.to_file", tenant.shut)} OR ${binnedFolder("r.to_file")}) AS unseen
      FROM refs r WHERE r.from_file = ?1 AND r.kind != 'property' ORDER BY r.position`,
   ).bind(f.id, f.project_id, f.home_of).all<{ kind: Ref["kind"]; to_file: string; data: string | null; missing: number; unseen: number }>();
   return results.map((r) => ({ kind: r.kind, to: r.to_file, data: r.data ? (JSON.parse(r.data) as Record<string, unknown>) : null, missing: r.missing === 1, unseen: r.unseen === 1 }));
@@ -509,7 +514,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     // One query for the references of everything listed, whatever the count.
     const refs = (await env.DB.prepare(
       `SELECT r.from_file, r.kind, r.to_file, r.data, NOT EXISTS (SELECT 1 FROM files t WHERE t.id = r.to_file AND t.deleted_at IS NULL AND ${inRoot("t", 2)}) AS missing
-       FROM refs r WHERE r.kind != 'property' AND NOT ${hiddenId("r.to_file", shut)} AND r.from_file IN (SELECT value FROM json_each(?1)) ORDER BY r.from_file, r.position`,
+       FROM refs r WHERE r.kind != 'property' AND NOT ${hiddenId("r.to_file", shut)} AND NOT ${binnedFolder("r.to_file")} AND r.from_file IN (SELECT value FROM json_each(?1)) ORDER BY r.from_file, r.position`,
     ).bind(list(results.map((f) => f.id)), root.projectId, root.userId).all<{ from_file: string; kind: Ref["kind"]; to_file: string; data: string | null; missing: number }>()).results;
     const byFile = new Map<string, unknown[]>();
     for (const r of refs) byFile.set(r.from_file, [...(byFile.get(r.from_file) ?? []), { kind: r.kind, to: r.to_file, data: r.data ? JSON.parse(r.data) : null, missing: r.missing === 1 }]);

@@ -1,6 +1,6 @@
 import { randomUUID } from "expo-crypto";
-import { copyName, DEVICE_COPY, fieldOf, fileType, isListField, mergeFields, sameContent, siblingNames, withFields, entryOf, type Changes, type Doc, type EntryChange, type Overwritten } from "@openclapper/model";
-import { ApiError, binFiles, canCall, getFile, isRejection, listFiles, moveFiles, putFile, putLockedFile, putValues, setEntries, type FileRec } from "../api";
+import { copyName, DEVICE_COPY, fieldOf, fileType, isListField, mergeFields, type ContentOp, sameContent, siblingNames, withFields, entryOf, type Changes, type Doc, type EntryChange, type Overwritten } from "@openclapper/model";
+import { ApiError, binFiles, canCall, changeContent, getFile, isRejection, listFiles, moveFiles, putFile, putLockedFile, putValues, setEntries, type FileRec } from "../api";
 import { signedInUserId } from "../auth";
 import { kv } from "../kv";
 import { log } from "../log";
@@ -216,10 +216,10 @@ async function sendEdit(op: Edit, s: Sender | undefined) {
   const nothing = Object.keys(op.fields).filter((k) => !(k in write));
   if (nothing.length) saved(nothing, file);
 
-  const keys = Object.keys(write), own = keys.filter((k) => s?.own?.fields(k)), entries = keys.filter((k) => entryOf(k)), values = keys.filter((k) => k.startsWith("value:"));
-  const rest = keys.filter((k) => !own.includes(k) && !entries.includes(k) && !values.includes(k));
+  const keys = Object.keys(write), own = keys.filter((k) => s?.own?.fields(k)), entries = keys.filter((k) => entryOf(k)), values = keys.filter((k) => k.startsWith("value:")), content = keys.filter((k) => CONTENT.includes(k));
+  const rest = keys.filter((k) => !own.includes(k) && !entries.includes(k) && !values.includes(k) && !content.includes(k));
   if (rest.length) {
-    const next = withFields(now, Object.fromEntries(rest.map((k) => [k, write[k]]))), listed = rest.some(isListField), body = listed || rest.some((k) => k.startsWith("body:") || k === "doc"), refs = listed || rest.includes("content") || !!doc?.refs;
+    const next = withFields(now, Object.fromEntries(rest.map((k) => [k, write[k]]))), listed = rest.some(isListField), body = listed || rest.some((k) => k.startsWith("body:") || k === "doc"), refs = listed || !!doc?.refs;
     const req = {
       type: now.type, ...rootBody(op), ...(rest.includes("name") ? { name: next.name } : {}), ...(rest.includes("container") ? { container: next.container } : {}),
       ...(body ? { body: s?.body ? s.body(next.body ?? {}) : next.body } : {}), ...(refs ? { refs: (next.refs ?? []).map(({ kind, to, data }) => ({ kind, to, data: data ?? null })) } : {}),
@@ -232,6 +232,18 @@ async function sendEdit(op: Edit, s: Sender | undefined) {
       const { container: _gone, ...left } = req;
       saved(rest, rest.length > 1 ? await send(left as typeof req) : now);
     }
+  }
+  // A content is changed by what was done here, and the server brings it together with what it has by then (#774): a
+  // folder that went somewhere else first, then the lists.
+  if (content.length) {
+    const ops: ContentOp[] = [
+      ...("inside" in write ? [{ op: "move" as const, from: now.internal_of!, to: write.inside as string, files: [now.id] }] : []),
+      ...("content" in write ? [{ op: "order" as const, of: now.id, was: (op.fields.content.from ?? fieldOf(now, "content")) as string[], list: op.fields.content.to as string[] }] : []),
+    ];
+    const changed = await changeContent(now.id, ops, op.holder);
+    // What holds it changed too; whoever keeps a copy takes each.
+    for (const x of changed) if (x.id !== now.id) take({ ...op, id: x.id, type: x.type }, x);
+    saved(content, changed.find((x) => x.id === now.id) ?? file);
   }
   if (values.length) {
     const put = async (ks: readonly string[]) => { const r = await putValues(now.id, Object.fromEntries(ks.map((k) => [k.slice(6), write[k]]))); saved(ks, { ...file, values: r.values, updated_at: r.updated_at }); };
@@ -273,6 +285,8 @@ async function sendMoves(ops: Edit[]) {
   for (const { op, now } of go) { take(op, { ...now, container: to }); moved(op); }
 }
 
+/** What of a file is its content, or its place in one. */
+const CONTENT: readonly string[] = ["content", "inside"];
 const RETRY_MS = 20_000, MANY = 5, MOST = 400;
 let sending: number | null = null, running: Promise<void> | null = null, more = false;
 let soon: ReturnType<typeof setTimeout> | undefined, late: ReturnType<typeof setTimeout> | undefined;

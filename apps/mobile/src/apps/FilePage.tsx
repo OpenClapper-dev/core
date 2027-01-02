@@ -27,7 +27,7 @@ export function FilePage({ f, shelf, active, back: asked, list, go, open, editin
   if (f.type === "board") return drawing ? <BoardWeb Page={FilePage} board={f} shelf={shelf} active={active} onClose={() => setDrawing(false)} />
     : <BoardPage board={f} shelf={shelf} back={back} onEdit={() => setDrawing(true)} />;
   if (isCompositionType(f.type)) return <CompositionPage f={f} shelf={shelf} active={active} back={back} open={open} />;
-  if (isBreakdownType(f.type)) return <PropertiesPage f={f} shelf={shelf} active={active} back={back} />;
+  if (isBreakdownType(f.type)) return <PropertiesPage key={f.id} f={f} shelf={shelf} active={active} back={back} open={open} />;
   if (f.type === "person" && !drawing) return <PersonPage f={f} files={shelf.map} active={active} back={asked} open={open} onEdit={() => setDrawing(true)} />;
   if (f.type === "person") return <PlaceForm key={f.id} f={f} files={shelf.map} active={active} back={() => setDrawing(false)} open={open} />;
   if (f.type !== "photo") return <PlaceForm key={f.id} f={f} files={shelf.map} active={active} back={back} open={open} />;

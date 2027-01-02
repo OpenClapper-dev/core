@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
 import { Image, Keyboard, Text, type LayoutChangeEvent, type TextStyle, type View } from "react-native";
 import { SvgXml } from "react-native-svg";
-import { FOLDER_SHAPE, folderLook, GLYPHS, type IconName } from "@openclapper/design/glyphs";
+import { FOLDER_SHAPE, contentFolderLook, folderLook, GLYPHS, type IconName } from "@openclapper/design/glyphs";
 import { TOKENS } from "@openclapper/design/tokens";
 import { matchRanges } from "@openclapper/model";
 import { FONT, SIZE, useTheme } from "./theme";
@@ -52,14 +52,14 @@ export function Icon({ name, size = SIZE.icon, color }: { name: IconName; size?:
 const mixed = (a: string, b: string, share: number) => `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * share + parseInt(b.slice(i, i + 2), 16) * (1 - share)).toString(16).padStart(2, "0")).join("")}`;
 /**
  * A folder's icon, the Studio's (docs/design.md, "Icons"; #746): a fixed one in its type's colour with the type's glyph, a
- * folder of one's own plain and blue. `fixed` is the file's.
+ * folder of one's own plain and blue. `fixed` is the file's. `of`: the type of the file whose content it is a folder of (#774): plain, in that type's colour.
  */
-export function FolderIcon({ fixed, size = 32 }: { fixed: string | null; size?: number }) {
+export function FolderIcon({ fixed = null, of, size = 32 }: { fixed?: string | null; of?: string; size?: number }) {
   const xml = useMemo(() => {
-    const { glyph, color } = folderLook(fixed), tint = (TOKENS.FIXED as Record<string, string>)[`app${color}`], dark = TOKENS.FIXED.appBody;
+    const { glyph, color } = of ? contentFolderLook(of) : folderLook(fixed), tint = (TOKENS.FIXED as Record<string, string>)[`app${color}`], dark = TOKENS.FIXED.appBody;
     const drawn = glyph === "folder" ? "" : `<g transform="translate(8 ${(FOLDER_SHAPE.top + FOLDER_SHAPE.bottom) / 2 - 8}) scale(${16 / 24})" fill="none" stroke="${dark}" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">${GLYPHS[glyph][1]}</g>`;
     return `<svg viewBox="0 0 32 32"><path d="${FOLDER_SHAPE.back}" fill="${mixed(tint, dark, FOLDER_SHAPE.shade)}"/><path d="${FOLDER_SHAPE.front}" fill="${tint}"/>${drawn}</svg>`;
-  }, [fixed]);
+  }, [fixed, of]);
   return <SvgXml xml={xml} width={size} height={size} />;
 }
 

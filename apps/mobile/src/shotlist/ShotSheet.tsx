@@ -4,7 +4,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { fileType, shotFacts, shotRows, STATE_LABELS, type PropertyReader, type ShotListDoc, type ShotRow, type ShotState } from "@openclapper/model";
+import { contentFiles, fileType, shotFacts, shotRows, STATE_LABELS, type PropertyReader, type ShotListDoc, type ShotRow, type ShotState } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { kindOf } from "../browse/kinds";
 import { useNames } from "../media/values";
@@ -42,7 +42,7 @@ export function ShotSheet({ doc, shotId, files, read, wide, name, pending, planL
   const prev = shots[at - 1], next = shots[at + 1];
   // The shot's content in order; its photos, sketches and progressions are its pictures. A progression is shown by its
   // stage and plays as the big picture.
-  const content = shot ? (shot.refs ?? []).filter((x) => x.kind === "content").map((x) => x.to) : [];
+  const content = shot ? contentFiles(shot, (id) => files.get(id)) : [];
   const entryPic = (id: string) => coverOf({ refs: [{ kind: "content", to: id, data: null }] }, files)?.to ?? null;
   const pics = content.flatMap((id) => { const x = live(files, id), p = x && PICTURES.includes(x.type) ? entryPic(id) : null; return p ? [{ id, pic: p, prog: x!.type === "progression" ? x : undefined }] : []; });
   const shown = pics[Math.min(pic, pics.length - 1)];

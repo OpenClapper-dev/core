@@ -1,5 +1,5 @@
 import { TYPE_GLYPHS } from "@openclapper/design/glyphs";
-import { fileType, isDefaultFolder } from "@openclapper/model";
+import { contentOwner, fileType, isContentFolder, isDefaultFolder } from "@openclapper/model";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import type { FileRec } from "../api";
@@ -46,7 +46,7 @@ export function FilesScreen({ active, type: first = null, onClose }: { active: b
   const push = (o: Open) => setStack((st) => [...st, o]);
   const pop = () => setStack((st) => st.slice(0, -1));
   const open = (f: FileRec, list?: string[]) => {
-    if (f.type === "shortcut") { const to = f.refs?.find((r) => r.kind === "target")?.to, target = to && shelf.map.get(to); if (target) { open(target); return; } }
+    if (f.type === "shortcut") { const to = f.refs?.find((r) => r.kind === "target")?.to, target = to ? shelf.map.get(to) : undefined, at = isContentFolder(target) ? contentOwner(target, (id) => shelf.map.get(id)) : target; if (at) { open(at); return; } }
     if (f.type === "folder" || f.type === "collection" || hasPage(f.type)) { push({ id: f.id, list }); return; }
     // A shot list opens in its tab, or over Files where it is none.
     if (f.type === "shotlist") { if (!openApp("shotlist", f.id)) push({ id: f.id }); return; }

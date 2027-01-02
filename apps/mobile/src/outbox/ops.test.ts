@@ -23,6 +23,18 @@ test("changes of one file gather in one, with what the server had first", () => 
   assert.deepEqual(order(addEdit(ops, edit("a", { "value:v": { from: 1, to: null } }), null)), ["edit b"]);
 });
 
+test("a content folder is moved and deleted here as it will be there", () => {
+  const list = (id: string, ...to: string[]) => ({ id, type: "prop", name: id, container: null, refs: to.map((t) => ({ kind: "content", to: t })) });
+  const files = [list("prop", "ideas", "p1"), { ...list("ideas", "p2"), type: "content-folder", internal_of: "prop" }, { ...list("final"), type: "content-folder", internal_of: "prop" }] as never[];
+  let ops = addEdit([], { ...edit("ideas", { inside: { from: "prop", to: "final" } }), type: "content-folder" }, null);
+  ops = addEdit(ops, edit("prop", { content: { from: ["ideas", "p1"], to: ["p1"] } }), null);
+  const seen = overlaid(files, ops, root, "u", () => null as never) as unknown as { id: string; internal_of?: string; refs: { to: string }[] }[];
+  assert.deepEqual([seen[1].internal_of, seen[0].refs.map((r) => r.to)], ["final", ["p1"]]);
+  // Deleted it is no file to miss in the content it lay in.
+  const gone = overlaid(files, addRemove([], { ...remove("ideas", null), type: "content-folder" }, null), root, "u", () => null as never) as unknown as typeof seen;
+  assert.deepEqual(gone.map((f) => [f.id, f.refs.map((r) => r.to)]), [["prop", ["p1"]], ["final", []]]);
+});
+
 test("a change made while one is under way is not lost with it", () => {
   let ops = addEdit([], edit("a", { "entry:x:state": { from: "left", to: "done" } }), null);
   const sending = ops[0].n;

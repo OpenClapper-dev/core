@@ -1,9 +1,9 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { BREAKDOWN_TYPES, byTime, defaultFolderOf, definitionsAmong, sameContent, type Changes, type Named, type PresetBody } from "@openclapper/model";
+import { BREAKDOWN_TYPES, byTime, CONTENT_FOLDER, defaultFolderOf, definitionsAmong, isContentFolder, sameContent, type Changes, type Named, type PresetBody } from "@openclapper/model";
 import { canCall, getFile, listFiles, reach, type FileRec, type PhotoFacts } from "../api";
 import { log } from "../log";
 import { change, flush as sendChanges, make, onSettled, outbox, recordOf, remove, setDefaultPlace } from "../outbox/outbox";
-import { overlaid, type Op } from "../outbox/ops";
+import { overlaid, without, type Op } from "../outbox/ops";
 import { onAuthChange, signedInUserId } from "../auth";
 import { APART, isHome, isOwn, keyAt, placeOf, rootAt } from "../place";
 import { activePlace, currentPlace, projects } from "../projects";
@@ -79,11 +79,11 @@ export function takeFile(file: FileRec) {
   takenAt.set(file.id, Date.now());
   storeOf(l.projectId).set({ ...l, files: had ? l.files.map((f) => (f === had ? { ...f, ...file, values: file.values ?? f.values } : f)) : [file, ...l.files] });
 }
-const dropFile = (project: string, id: string) => storeOf(project).set((l) => (l && l.files.some((f) => f.id === id) ? { ...l, files: l.files.filter((f) => f.id !== id) } : l));
+const dropFile = (project: string, id: string) => storeOf(project).set((l) => (l && l.files.some((f) => f.id === id) ? { ...l, files: [...without(l.files.filter((f) => f.id !== id), new Set(l.files.filter((f) => f.id === id && isContentFolder(f)).map((f) => f.id)))] } : l));
 onSettled((op, file) => { if (file && !file.deleted_at) takeFile(file); else dropFile(placeOf(op.root), op.id); });
 
 /** The types the library holds whole, which `GET /api/files/:id` can replace one by one (the others are kept without their bodies). */
-const WHOLE = ["shot", "set", "location", "person", "progression", "shotlist", "composition", "template", "flow"];
+const WHOLE = [CONTENT_FOLDER, ...BREAKDOWN_TYPES, "shot", "set", "location", "person", "progression", "shotlist", "composition", "template", "flow"];
 /** Reads a file again that was changed elsewhere (live.ts); one the library does not know brings the whole library. */
 export async function rereadFile(id: string): Promise<void> {
   const had = libraryFile(id);
@@ -123,13 +123,13 @@ export function loadProject(id: string): Promise<boolean> {
       // Shots, sets and locations with their lists (references) and bodies, and the progressions inside shots; sketches made inside a shot or a progression too (internal).
       // Shot lists and flows the same way, so they open and change offline; and compositions and templates, which a stage draws from their bodies.
       // Boards by name too: their page shows their picture. Timelines without their bodies, so Files and a shot's content name them offline; a shortcut with what it opens.
-      // So are scripts, and what their breakdown makes: that is a name and values and nothing else (#619).
+      // So are scripts. What their breakdown makes comes with its content, and the folders of every content with theirs (#774).
       // The fixed folders too, but Settings: what lies in it is not browsed here.
       const [photos, holders, places, named] = await Promise.all([
         listFiles(root, { type: "photo,sketch", values: true, refs: true, internal: true }),
         listFiles(root, { type: "folder,collection,property,naming,preset,filter,shortcut", body: true, refs: true, values: true }),
         listFiles(root, { type: WHOLE.join(), body: true, refs: true, values: true, internal: true }),
-        listFiles(root, { type: `timeline,board,script,${BREAKDOWN_TYPES.join()}`, values: true }),
+        listFiles(root, { type: "timeline,board,script", values: true }),
       ]);
       if (isHome(id) && signedInUserId() !== user) return false;
       // At home nor the folders of what has its own pages here (Hardware, Remotes, the camera's layouts).

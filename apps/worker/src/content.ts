@@ -85,11 +85,11 @@ export async function changeContent(ctx: Ctx, root: AnyRoot, ops: readonly Conte
  * content in nor loses one of its own.
  */
 export async function wholeList(env: Env, id: string, stored: readonly Ref[], sent: Ref[]): Promise<Ref[]> {
-  const { results } = await env.DB.prepare(`SELECT f.id, f.internal_of, f.deleted_at FROM files f WHERE f.type = '${CONTENT_FOLDER}' AND f.id IN (SELECT value FROM json_each(?1))`)
-    .bind(list([...new Set([...stored, ...sent].map((r) => r.to))])).all<{ id: string; internal_of: string; deleted_at: string | null }>();
+  const { results } = await env.DB.prepare(`SELECT f.id, f.internal_of FROM files f WHERE f.type = '${CONTENT_FOLDER}' AND f.id IN (SELECT value FROM json_each(?1))`)
+    .bind(list([...new Set([...stored, ...sent].map((r) => r.to))])).all<{ id: string; internal_of: string }>();
   if (!results.length) return sent;
   const folders = new Map(results.map((f) => [f.id, f])), own = sent.filter((r) => !folders.has(r.to) || folders.get(r.to)!.internal_of === id), by = new Map([...stored, ...own].map((r) => [r.to, r]));
-  return keepFolders(stored.map((r) => r.to), own.map((r) => r.to), (x) => { const f = folders.get(x); return !!f && !f.deleted_at && f.internal_of === id; }).map((x) => by.get(x)!);
+  return keepFolders(stored.map((r) => r.to), own.map((r) => r.to), (x) => folders.get(x)?.internal_of === id).map((x) => by.get(x)!);
 }
 /** What restores a content folder into a list that does not name it any more: at its end. */
 export const listedAgain = (env: Env, ids: readonly string[]): D1PreparedStatement[] => ids.map((id) => env.DB.prepare(
