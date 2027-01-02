@@ -24,5 +24,6 @@ export async function signIn(api) {
   catch { throw new SeedError(`No Worker at ${api}. Start it with make all or pnpm dev:worker.`); }
   if (!res.ok) throw new SeedError(`Sign-in as ${email} failed (${res.status}). Run make init, or set SEED_EMAIL and SEED_PASSWORD.`);
   const { token } = await res.json();
+  if (!token) throw new SeedError(`${email} has a second factor, and a seed cannot answer it. Take dev@localhost (make init), or turn the factor off: node scripts/user.mjs --email ${email} --second-factor off`);
   return (path, { headers, ...init } = {}) => fetch(api + path, { ...init, headers: { ...headers, authorization: `Bearer ${token}` } });
 }

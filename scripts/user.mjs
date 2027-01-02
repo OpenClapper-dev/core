@@ -7,6 +7,8 @@
 //
 // --features   what the account is given (packages/model, features.ts; comma-separated, "" takes all away); without it
 //              they stay as they are. Deployed, they are given in the admin plane, which notes it in its audit trail.
+// --second-factor   on or off: its switch for the code by e-mail (#544), the same one as in Settings › Security; for the local
+//              database. Without it a new account starts with the code, as every account does, and another keeps what it has.
 // --status     pending or unconfirmed: an account as somebody's registration leaves it (#749), without a workspace, and
 //              an unconfirmed one without a password; for the local database, and for a new account only.
 // --remote     the deployed database (default: the local one of `wrangler dev`); needs the deployment's
@@ -25,6 +27,7 @@ const { values: opts } = parseArgs({
     email: { type: "string" },
     name: { type: "string" },
     features: { type: "string" },
+    "second-factor": { type: "string" },
     status: { type: "string", default: "active" },
     remote: { type: "boolean", default: false },
     iterations: { type: "string", default: "100000" },
@@ -41,6 +44,11 @@ if (features?.some((f) => !/^[a-z-]+$/.test(f)) || (features && opts.remote)) {
 }
 if (!["active", "pending", "unconfirmed"].includes(opts.status) || (opts.status !== "active" && opts.remote)) {
   console.error("--status is pending or unconfirmed, for the local database");
+  process.exit(2);
+}
+const factor = opts["second-factor"];
+if (factor !== undefined && (!["on", "off"].includes(factor) || opts.remote)) {
+  console.error("--second-factor is on or off, for the local database; deployed, each account has its own switch");
   process.exit(2);
 }
 const iterations = Number(opts.iterations);
@@ -80,6 +88,7 @@ const sql = `UPDATE users SET password_hash = ${q(hash)}, failed_logins = 0, loc
       WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = ${email} COLLATE NOCASE);
     INSERT INTO workspaces (id, name, owner_user_id, kind) SELECT ${wid}, 'Personal', ${uid}, 'personal' WHERE EXISTS (SELECT 1 FROM users WHERE id = ${uid} AND status = 'active');
     INSERT INTO workspace_members (workspace_id, user_id, role) SELECT ${wid}, ${uid}, 'owner' WHERE EXISTS (SELECT 1 FROM users WHERE id = ${uid} AND status = 'active');
+    ${factor ? `UPDATE users SET mail_code = ${factor === "on" ? 1 : 0} WHERE email = ${email} COLLATE NOCASE;` : ""}
     ${features ? `UPDATE users SET features = ${q(JSON.stringify(features))} WHERE email = ${email} COLLATE NOCASE;` : ""}`;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
