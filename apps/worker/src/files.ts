@@ -1,7 +1,7 @@
 import {
   BIN_RETENTION_DAYS, canBeInternal, defaultFolders, defaultKeyOf, checkFile, containerTypes, copyName, copyStem, matchesSearch, FIXED_FOLDERS, fileType, SETTINGS_PAGE_NAMES, SETTINGS_PAGES, type SettingsPage, fileTypes, isCompositionType, MAX_BULK, MAX_CONTAINER_DEPTH,
   insideError, CONTENT_FOLDER, isContentFolder, nameError, placementError, siblingNames, type Body, type FileType, type PresetBody, type PropertyDef, type Ref, type RootKind, type Shut, accountOf, keepGuarded, keepShut, withoutShut, isInstance } from "@openclapper/model";
-import { changeContent, copyInto, listedAgain, untilApplied, wholeList } from "./content.ts";
+import { changeContent, copyInto, listedAgain, sinceThen, unchanged, untilApplied, wholeList } from "./content.ts";
 import { keptOwn, writeEntryRefs } from "./entries.ts";
 import { hidden, hiddenId, notForThisAccount, shutFolders } from "./gate.ts";
 import { tellRoom } from "./live.ts";
@@ -542,11 +542,15 @@ export function registerFileRoutes(r: Router<Ctx>) {
    * internal_of? (create only), body?, body_version?, refs? }. What is absent is kept; a new file
    * gets its type's next name and empty body, and starts in its type's default folder (#746). `container` null is the top level. `refs`, when
    * sent, replaces the file's references; what a list's entries carry stays (entries.ts). A file's type and root never change.
+   * Where its content changes between the read and the write, the save is worked out again on the list there is then (#802).
    */
   r.on("PUT", "/api/files/:id", async (ctx, { id }) => {
-    const { env, request, tenant } = ctx;
-    const fid = assertUuid(id, "id");
-    const b = await readObject(request);
+    const fid = assertUuid(id, "id"), b = await readObject(ctx.request), came: { list?: string[] } = {};
+    return untilApplied(() => putFile(ctx, fid, b, came));
+  });
+  /** One try of it. `came`: the content list the first one found. */
+  async function putFile(ctx: Ctx, fid: string, b: Record<string, unknown>, came: { list?: string[] }): Promise<Response> {
+    const { env, tenant } = ctx;
     const stored = await findFile(ctx, fid, "editor");
     if (stored?.deleted_at) throw new HttpError(409, "the file is in the recycle bin; restore it first");
     const t = typeOf(stored?.type ?? b.type), { shut } = tenant;
@@ -598,6 +602,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
 
     // The body and the references are checked together, so whichever was not sent is read back.
     let save: { body: Body; version: number; refs: Ref[] | null } | null = null;
+    const had = stored && (b.body !== undefined || b.refs !== undefined) ? await storedRefs(ctx, stored) : [];
     // What of a new template's body comes from the composition it was made from, where its maker does not see it (keepShut).
     let slots: { file: string; ext: Record<string, unknown> } | null = null;
     if (!stored || b.body !== undefined || b.refs !== undefined) {
@@ -611,7 +616,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
         if (kept.template && isInstance(body) && body.of) slots = { file: body.of, ext: kept.template };
       }
       const version = b.body !== undefined ? b.body_version : stored ? stored.body_version : t.version;
-      const had = stored ? await storedRefs(ctx, stored) : [], refs = b.refs !== undefined ? withUnseen(had, b.refs, t, body) : had;
+      const refs = b.refs !== undefined ? withUnseen(had, b.refs, t, body) : had;
       const checked = checkFile(t, body, version, refs);
       if (!checked.ok) throw new HttpError(400, checked.error);
       save = { body: checked.body, version: checked.version, refs: b.refs !== undefined || !stored ? checked.refs : null };
@@ -619,7 +624,10 @@ export function registerFileRoutes(r: Router<Ctx>) {
     }
     if (page !== undefined && save?.body.page !== page) throw new HttpError(400, "a settings page stays the page it is");
     if (save) await letGo(env, root, t, save);
-    if (save?.refs && t.refs?.includes("content")) save.refs = await wholeList(env, fid, stored ? await storedRefs(ctx, stored) : [], save.refs);
+    // The content: with what changed in it since the save came, and written only where it is still the list that was read here.
+    const listed = stored && save?.refs && t.refs?.includes("content") ? had.filter((r) => r.kind === "content").map((r) => r.to) : null;
+    if (listed) save!.refs = sinceThen((came.list ??= listed), listed, save!.refs!);
+    if (save?.refs && t.refs?.includes("content")) save.refs = await wholeList(env, fid, had, save.refs);
     // Some references point only at certain types (a progression shows pictures only); a missing target is accepted.
     if (save?.refs && t.refTargets) await assertRefTargets(ctx, root, t, save.refs);
     if (save?.refs) await assertNoCircle(env, fid, t, save.refs);
@@ -643,7 +651,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
 
     const at = now();
     const system = stored ? [] : await systemStatements(env, root.projectId, t.type, tenant.userId, at);
-    const stmts: D1PreparedStatement[] = [...system];
+    const stmts: D1PreparedStatement[] = [...(listed ? [unchanged(env, fid, list(listed))] : []), ...system];
     if (stored) {
       // A list's save leaves what its entries carry alone: that is changed entry by entry (entries.ts).
       stmts.push(env.DB.prepare(`UPDATE files SET name = ?2, container = ?3, updated_at = ?4, body = coalesce(${t.entries ? keptOwn("?5", t.entries) : "?5"}, body), body_version = coalesce(?6, body_version) WHERE id = ?1`)
@@ -666,7 +674,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     // The root's watchers read this file only, unless the write reached others: a definition's values, references to a new file.
     if (!redefined && !system.length && (stored || !(await pointedAt(env, fid)))) changedOnly(ctx, fid, ...(above ? [above.id] : []));
     return json({ file: await fileOut(ctx, fid) }, stored ? 200 : 201);
-  });
+  }
 
   /** Move files into a folder or collection of their root, or to its top level: JSON { ids, container: id | null }. All or none; `423` while somebody else edits one of them. */
   r.on("POST", "/api/files/move", async (ctx) => {

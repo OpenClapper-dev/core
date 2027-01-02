@@ -5,7 +5,7 @@
  */
 import { assertUuid, HttpError, json, readObject, type Router } from "@openclapper/service-kit";
 import {
-  applyContent, CONTENT_FOLDER, contentList, contentOpsError, contentOwner, contentRows, fileType, folderMisfit, isContentFolder, keepFolders, MAX_BULK, MAX_CONTENT, namedByOps, type ContentFile, type ContentOp, type FileOf, type Ref,
+  applyContent, CONTENT_FOLDER, contentList, contentOpsError, contentOwner, contentRows, fileType, folderMisfit, isContentFolder, keepFolders, mergeOrder, MAX_BULK, MAX_CONTENT, namedByOps, type ContentFile, type ContentOp, type FileOf, type Ref,
 } from "@openclapper/model";
 import { accessFile, assertPlace, changedOnly, fileOut, inRoot, writeRefs, type Root } from "./files.ts";
 import { hidden } from "./gate.ts";
@@ -37,8 +37,8 @@ async function worldOf(ctx: Ctx, root: AnyRoot, ids: readonly string[], deep: bo
   return (id) => by.get(id);
 }
 
-/** Stops the batch it stands in when a list is no longer what was read: nothing is written then, and the change is worked out again. */
-const unchanged = (env: Env, id: string, was: string) =>
+/** Stops the batch it stands in when a list (`was`: its ids as JSON) is no longer what was read: nothing is written then, and the change is worked out again. For a change under `untilApplied`. */
+export const unchanged = (env: Env, id: string, was: string) =>
   env.DB.prepare(`INSERT INTO refs (from_file, kind, position, to_file) SELECT NULL, 'content', 0, '' WHERE ${LIST("?1")} IS NOT ?2`).bind(id, was);
 const raced = (e: unknown) => /NOT NULL constraint failed: refs\.from_file/.test(String(e));
 /**
@@ -100,6 +100,14 @@ export async function wholeList(env: Env, id: string, stored: readonly Ref[], se
   if (!results.length) return sent;
   const folders = new Map(results.map((f) => [f.id, f])), own = sent.filter((r) => !folders.has(r.to) || folders.get(r.to)!.internal_of === id), by = new Map([...stored, ...own].map((r) => [r.to, r]));
   return keepFolders(stored.map((r) => r.to), own.map((r) => r.to), (x) => folders.get(x)?.internal_of === id).map((x) => by.get(x)!);
+}
+/**
+ * A content list that was sent whole, where the stored one is no longer what it was when the save came (`was`): what came in
+ * since is in it, what went since is not. The sender could not know of either.
+ */
+export function sinceThen(was: readonly string[], stored: readonly string[], sent: Ref[]): Ref[] {
+  const by = new Map(sent.map((r) => [r.to, r]));
+  return mergeOrder(was, sent.map((r) => r.to), stored).list.map((to) => by.get(to) ?? { kind: "content", to });
 }
 /** What restores a content folder into a list that does not name it any more: at its end. */
 export const listedAgain = (env: Env, ids: readonly string[]): D1PreparedStatement[] => ids.map((id) => env.DB.prepare(
