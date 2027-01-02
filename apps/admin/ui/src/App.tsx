@@ -7,6 +7,7 @@ import { Hosts, toast } from "./hosts";
 import { Monitoring, type Range } from "./Monitoring";
 import { Registration, Waiting } from "./Registration";
 import { bytes, Tile } from "./shared";
+import { SignInSection, without } from "./SignIn";
 import { GLYPH, LABEL, NEXT, useTheme } from "./theme";
 import { Workspaces } from "./Workspaces";
 
@@ -27,7 +28,7 @@ const iconFor = (env: string) => (env === "development" ? linked.replace(/\/icon
 
 /**
  * The admin board (issue #116): instance totals, who waits for approval and the settings of registration
- * (#749), every account (create, block, reset the password, delete) and every workspace with its size; a Monitoring tab (epic #67) with storage over time and
+ * (#749) and signing in (#544), every account (create, block, reset the password or the second factor, delete) and every workspace with its size; a Monitoring tab (epic #67) with storage over time and
  * the operator's marks; an Audit tab (#224) with every change made here. Operators sign in through Cloudflare Access.
  * On the rebuilt app's design system (#426), like the Studio.
  */
@@ -88,16 +89,17 @@ export function App() {
       {!error && !overview && <div className="adm-center"><Spinner /></div>}
       {tab === "board" && overview && (
         <div className="adm-tiles">
-          <Tile label="Accounts" value={overview.users} sub={`${overview.active_30d} active in 30 days${overview.blocked ? ` · ${overview.blocked} blocked` : ""}${overview.waiting ? ` · ${overview.waiting} waiting` : ""}`} />
+          <Tile label="Accounts" value={overview.users} sub={`${overview.active_30d} active in 30 days${overview.blocked ? ` · ${overview.blocked} blocked` : ""}${overview.waiting ? ` · ${overview.waiting} waiting` : ""}${users && settings ? ` · ${without(users, settings.mail.from !== null)} without a second factor` : ""}`} />
           <Tile label="Workspaces" value={overview.workspaces} sub={`${overview.projects} projects`} />
           <Tile label="Files" value={overview.files} sub={`${overview.photos} photos`} />
           <Tile label="Storage" value={bytes(overview.bytes)} sub={overview.unsized ? `+ ${overview.unsized} photos from before sizes were recorded` : "photos in R2"} />
         </div>
       )}
       {tab === "board" && users && settings && <Waiting list={users.filter((u) => u.status === "pending")} settings={settings} act={act} />}
-      {tab === "board" && users && <Users users={users.filter((u) => u.status !== "pending")} act={act} />}
+      {tab === "board" && users && settings && <Users users={users.filter((u) => u.status !== "pending")} mail={settings.mail.from !== null} act={act} />}
       {tab === "board" && workspaces && <Workspaces list={workspaces} />}
       {tab === "board" && settings && <Registration settings={settings} me={me ?? ""} act={act} />}
+      {tab === "board" && settings && <SignInSection settings={settings} act={act} />}
       {tab === "audit" && <Audit />}
       {tab === "monitoring" && storage && <Monitoring report={storage} overlay={overlay} range={range} onRange={setRange} onSaved={() => fetchStorage(range).then(setStorage)} />}
       <Hosts />

@@ -5,15 +5,15 @@
  * installation has registration on it decides on those people made themselves (#749). Same D1 as the app, whose migrations it never runs.
  */
 import {
-  AccessError, assertEnum, assertNumber, assertString, assertUuid, BUILD, hashPassword, HttpError, json, mailMissing, mails, post, postOf, readObject, Router, targetIterations, verifyAccessJwt, type Mail, type MailEnv,
+  AccessError, appUrl, assertEnum, assertNumber, assertString, assertUuid, BUILD, hashPassword, HttpError, json, mailMissing, mails, phoneApp, post, postOf, readObject, Router, targetIterations, verifyAccessJwt, type Mail, type MailEnv, type PhoneEnv,
 } from "@openclapper/service-kit";
-import { isFeature, readFeatures, readRegistration, REGISTRATION_KEY, registrationProblem, type AccountStatus, type RegistrationSettings } from "@openclapper/model";
+import { isFeature, readFeatures, readRegistration, readSignIn, REGISTRATION_KEY, registrationProblem, SIGN_IN_KEY, signInProblem, type AccountStatus, type RegistrationSettings, type SignInSettings } from "@openclapper/model";
 import { auditEntry, listAudit, mailFailed, type AuditAction } from "./audit.ts";
 import { configured, MAX_DAYS, overlay, snapshotCloudflare } from "./cloudflare.ts";
 import { marksStatement, parseMarks, readMarks, settingStatement, storageReport } from "./storage.ts";
 
 /** Mail is optional (packages/service-kit, mail.ts): without it registration cannot be switched on. */
-export interface Env extends MailEnv {
+export interface Env extends MailEnv, PhoneEnv {
   DB: D1Database;
   SHOTS_BUCKET: R2Bucket;
   ACCESS_TEAM_DOMAIN: string;
@@ -73,6 +73,11 @@ function assertDecided(u: Account) {
 }
 /** SQL: the links of the mails to an account that set a password or confirm an address. */
 const endLinks = (env: Env, id: string) => env.DB.prepare("DELETE FROM auth_tokens WHERE user_id = ?1").bind(id);
+/** SQL: every session of an account, and every sign-in that is under way. `why`: what its clients are told when they ask again. */
+const endSessions = (env: Env, id: string, why?: "reset") => [
+  ...(why ? [env.DB.prepare("INSERT OR REPLACE INTO ended_sessions (id, reason, ended_at) SELECT id, ?2, ?3 FROM sessions WHERE user_id = ?1").bind(id, why, new Date().toISOString())] : []),
+  env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(id), env.DB.prepare("DELETE FROM signin_steps WHERE user_id = ?1").bind(id),
+];
 
 /** Readable once, typed once: 4 groups of 4 from letters and digits that are hard to confuse. */
 function tempPassword(): string {
@@ -109,10 +114,12 @@ router.on("GET", "/api/users", async ({ env }) => {
     `SELECT u.id, u.email, u.name, u.status, u.features, u.created_at, u.confirmed_at, u.password_hash = '!' AS no_password,
        (SELECT count(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?1) AS sessions,
        (SELECT max(s.last_used_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen,
-       (SELECT count(*) FROM workspace_members m WHERE m.user_id = u.id) AS workspaces
+       (SELECT count(*) FROM workspace_members m WHERE m.user_id = u.id) AS workspaces,
+       u.mail_code, (SELECT count(*) FROM authenticators a WHERE a.user_id = u.id) AS app, (SELECT count(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeys,
+       (SELECT count(*) FROM recovery_codes r WHERE r.user_id = u.id AND r.used_at IS NULL) AS recovery
      FROM users u ORDER BY u.created_at`,
-  ).bind(new Date().toISOString()).all<{ no_password: number; features: string }>();
-  return json({ users: results.map((u) => ({ ...u, no_password: u.no_password === 1, features: readFeatures(u.features) })) });
+  ).bind(new Date().toISOString()).all<{ no_password: number; features: string; mail_code: number; app: number; passkeys: number; recovery: number }>();
+  return json({ users: results.map(({ mail_code, app, passkeys, recovery, ...u }) => ({ ...u, no_password: u.no_password === 1, features: readFeatures(u.features), second_factor: { mail: mail_code === 1, app: app > 0, passkeys, recovery } })) });
 });
 
 /** Loose on purpose: the address is first a sign-in name; one that no mail reaches only has no "Forgot password?". */
@@ -215,7 +222,7 @@ router.on("PATCH", "/api/users/:id", async (ctx, { id }) => {
   if (b.status !== undefined) {
     const status = assertEnum(b.status, "status", ["active", "blocked"] as const);
     stmts.push(env.DB.prepare("UPDATE users SET status = ?2, updated_at = ?3 WHERE id = ?1").bind(uid, status, now));
-    if (status === "blocked") stmts.push(env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(uid), endLinks(env, uid));
+    if (status === "blocked") stmts.push(...endSessions(env, uid), endLinks(env, uid));
     changes.status = status;
   }
   if (b.features !== undefined) {
@@ -239,11 +246,33 @@ router.on("POST", "/api/users/:id/password", async (ctx, { id }) => {
   await env.DB.batch([
     env.DB.prepare("UPDATE users SET password_hash = ?2, updated_at = ?3 WHERE id = ?1")
       .bind(uid, await hashPassword(password, targetIterations(env)), new Date().toISOString()),
-    env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(uid),
+    ...endSessions(env, uid),
     endLinks(env, uid),
     audit(ctx, "user.password", { userId: uid, email: u.email }),
   ]);
   return json({ password });
+});
+
+/**
+ * Reset the second factor (#544): the authenticator app, the passkeys and the recovery codes go, every session ends, and the
+ * account is back at what accounts start with. A mail tells the person. JSON {}.
+ */
+router.on("POST", "/api/users/:id/second-factor", async (ctx, { id }) => {
+  const { env } = ctx, uid = assertUuid(id, "id"), entry = crypto.randomUUID();
+  await readObject(ctx.request);
+  const u = await account(env, uid), by = postOf(env, ctx.url.hostname);
+  assertDecided(u);
+  const had = (await env.DB.prepare(
+    `SELECT (SELECT count(*) FROM authenticators WHERE user_id = ?1) AS app, (SELECT count(*) FROM passkeys WHERE user_id = ?1) AS passkeys,
+       (SELECT count(*) FROM recovery_codes WHERE user_id = ?1 AND used_at IS NULL) AS recovery, (SELECT count(*) FROM sessions WHERE user_id = ?1 AND expires_at > ?2) AS sessions`,
+  ).bind(uid, new Date().toISOString()).first<{ app: number; passkeys: number; recovery: number; sessions: number }>())!;
+  await env.DB.batch([
+    ...endSessions(env, uid, "reset"),
+    ...["authenticators", "passkeys", "recovery_codes"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?1`).bind(uid)),
+    env.DB.prepare("UPDATE users SET mail_code = 1, updated_at = ?2 WHERE id = ?1").bind(uid, new Date().toISOString()),
+    audit(ctx, "user.second-factor", { userId: uid, email: u.email }, { ...had, app: had.app > 0, mail: by ? "sent" : "none" }, { id: entry }),
+  ]);
+  return tell(ctx, entry, by && mails.factorReset(by, u));
 });
 
 /**
@@ -299,27 +328,41 @@ router.on("GET", "/api/storage", async ({ env, url }) => {
   return json(await storageReport(env.DB, days));
 });
 
+const signInOf = (env: Env) => env.DB.prepare("SELECT value FROM admin_settings WHERE key = ?1").bind(SIGN_IN_KEY).first<{ value: string }>().then((r) => readSignIn(r?.value));
+/** What passkeys depend on in the environment, for the board to show: the address they are made for, and the phone app's two settings. */
+function passkeys({ env, url }: Ctx) {
+  const app = phoneApp(env);
+  return { host: appUrl(env, url.hostname)?.hostname ?? null, packages: app?.packages ?? [], certificates: app?.certificates.length ?? 0 };
+}
 const registrationOf = (env: Env) => env.DB.prepare("SELECT value FROM admin_settings WHERE key = ?1").bind(REGISTRATION_KEY).first<{ value: string }>().then((r) => readRegistration(r?.value));
 /** The settings, and what of the environment they depend on: whether mail can be sent and from whom, what is missing for it, whether the forms have Turnstile. */
-router.on("GET", "/api/settings", async ({ env, url }) => {
-  const by = postOf(env, url.hostname), [storage_marks, registration] = await Promise.all([readMarks(env.DB), registrationOf(env)]);
-  return json({ storage_marks, registration, mail: { from: by?.from ?? null, missing: by ? [] : mailMissing(env, url.hostname) }, turnstile: !!env.TURNSTILE_SITE_KEY });
+router.on("GET", "/api/settings", async (ctx) => {
+  const { env, url } = ctx, by = postOf(env, url.hostname), [storage_marks, registration, sign_in] = await Promise.all([readMarks(env.DB), registrationOf(env), signInOf(env)]);
+  return json({ storage_marks, registration, sign_in, passkeys: passkeys(ctx), mail: { from: by?.from ?? null, missing: by ? [] : mailMissing(env, url.hostname) }, turnstile: !!env.TURNSTILE_SITE_KEY });
 });
 
 /**
  * JSON { storage_marks: [{ bytes, label }] }: the whole list, at most MAX_MARKS, or { registration: { mode?, notify?,
- * notify_to?, cap? } }: what changes (packages/model, registration.ts). Validated strictly.
+ * notify_to?, cap? } }: what changes (packages/model, registration.ts), or { sign_in: { require } } (secondFactor.ts). Validated strictly.
  */
 router.on("PUT", "/api/settings", async (ctx) => {
   const { env, request } = ctx;
   const b = await readObject(request);
   if (b.registration !== undefined) return json({ registration: await saveRegistration(ctx, b.registration) });
+  if (b.sign_in !== undefined) return json({ sign_in: await saveSignIn(ctx, b.sign_in) });
   if (b.storage_marks === undefined) throw new HttpError(400, "nothing to update");
   const marks = parseMarks(b.storage_marks);
   await env.DB.batch([marksStatement(env.DB, marks, ctx.admin), audit(ctx, "settings.update", {}, { storage_marks: marks })]);
   return json({ storage_marks: marks });
 });
 
+async function saveSignIn(ctx: Ctx, v: unknown): Promise<SignInSettings> {
+  const { env } = ctx, problem = signInProblem(v);
+  if (problem) throw new HttpError(400, problem);
+  const next = v as SignInSettings;
+  if (next.require !== (await signInOf(env)).require) await env.DB.batch([settingStatement(env.DB, SIGN_IN_KEY, JSON.stringify(next), ctx.admin), audit(ctx, "settings.update", {}, { sign_in: next })]);
+  return next;
+}
 async function saveRegistration(ctx: Ctx, v: unknown): Promise<RegistrationSettings> {
   const { env } = ctx, problem = registrationProblem(v);
   if (problem) throw new HttpError(400, problem);
