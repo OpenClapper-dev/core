@@ -98,3 +98,7 @@ Keep the prototype isolated through blocking. Use Graphite AppFrame, panels and 
 ## Actor blocking
 
 Choose **Actor** or select the bartender in the bar. Set standing height, pose, eyeline yaw and wardrobe. **Focus on eyes** sets the active camera's axial focus distance once. **Add mark** records the current position, rotation, pose and gaze. Move the actor and repeat. Click a numbered mark to recall it. In Plan and Orbit the selected actor shows a turquoise eyeline and orange route. Neither is drawn into camera frames. Marks are spatial notes with no timing. Existing scenes with manually assembled figures retain their original geometry.
+
+## Local haze
+
+Bunkerschanze uses **Interior haze**. Select it from the list to see and place the box in Plan or Orbit. Add **Haze volume** for separate areas. With one or more boxes, haze is zero outside them. Where boxes overlap the denser one wins. Density multiplies the lighting preset's Haze slider. Edge fade specifies the fraction of each dimension to fade inward. Up to six volumes are available. Removing them all returns to global haze. The effect samples light along the camera ray, so very narrow volumes can look noisy. It does not simulate airflow.

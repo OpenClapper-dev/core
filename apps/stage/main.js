@@ -26,11 +26,11 @@ const view = viewport(
   (patch) => edit((o) => Object.assign(o, patch)),
   append,
 );
+const scalable = (o) => o.kind === "haze" || (o.kind === "prop" && !o.actor);
 function select(index) {
   selected = index;
   if (items[index].kind === "camera") active = index;
-  if ((items[index].kind !== "prop" || items[index].actor) && tool === "scale")
-    tool = "translate";
+  if (!scalable(items[index]) && tool === "scale") tool = "translate";
   render();
 }
 function snapshot() {
@@ -360,7 +360,7 @@ function inspector(o) {
   for (const [op, title] of [
     ["translate", "Move"],
     ["rotate", "Rotate"],
-    ["scale", "Scale"],
+    ["scale", o.kind === "haze" ? "Dimensions · m" : "Scale"],
   ]) {
     const b = button(
       title,
@@ -370,7 +370,7 @@ function inspector(o) {
       },
       op === tool,
     );
-    b.disabled = op === "scale" && (o.kind !== "prop" || o.actor);
+    b.disabled = op === "scale" && !scalable(o);
     tools.append(b);
   }
   panel.append(tools);
@@ -389,7 +389,7 @@ function inspector(o) {
       );
       continue;
     }
-    if (key === "scale" && (o.kind !== "prop" || o.actor)) continue;
+    if (key === "scale" && !scalable(o)) continue;
     const label = document.createElement("label");
     label.textContent = title + "  /  X Y Z";
     const row = document.createElement("div");
@@ -416,6 +416,18 @@ function inspector(o) {
         o.daylight ?? 1,
         (obj, v) => (obj.daylight = v),
       ).step = 0.05;
+  } else if (o.kind === "haze") {
+    field("Density · 0–1", "number", o.density, (obj, v) => (obj.density = v));
+    field(
+      "Edge fade · 0–50%",
+      "number",
+      +(o.edge * 100).toFixed(2),
+      (obj, v) => (obj.edge = v / 100),
+    );
+    const note = document.createElement("p");
+    note.textContent =
+      "Cinematic haze is confined to the volumes in this scene. The Haze slider controls all of them.";
+    panel.append(note);
   } else if (o.actor) actorInspector(o);
   else if (o.kind === "light") {
     const mc = o.fixture === "mc";
@@ -518,9 +530,13 @@ function render() {
   items.forEach((o, i) => {
     const b = button(o.name, () => select(i), i === selected);
     const icon = document.createElement("span");
-    icon.textContent = { camera: "◩", prop: "◇", wall: "▰", light: "☼" }[
-      o.kind
-    ];
+    icon.textContent = {
+      camera: "◩",
+      prop: "◇",
+      wall: "▰",
+      light: "☼",
+      haze: "▧",
+    }[o.kind];
     b.prepend(icon);
     $("list").append(b);
     if (o.kind === "camera")
@@ -637,6 +653,7 @@ for (const name of [
   "Actor",
   "Camera",
   "Light",
+  "Haze volume",
 ])
   $("add").add(new Option(name, name));
 $("add").onchange = () => {

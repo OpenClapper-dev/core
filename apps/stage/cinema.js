@@ -1,3 +1,4 @@
+import { maxVolumes } from "./haze.js";
 import * as T from "three";
 
 export const looks = {
@@ -141,6 +142,20 @@ const shaderHeader = `
 uniform vec4 stagePanels[${capacity}];
 uniform bool stageCinema;
 uniform float stageMist;
+uniform int stageBoxes;
+uniform mat4 stageInverse[${maxVolumes}];
+uniform vec2 stageDensity[${maxVolumes}];
+float stageFogAt(vec3 world){
+ if(stageBoxes==0)return 1.;
+ float amount=0.;
+ for(int j=0;j<${maxVolumes};j++){
+   if(j>=stageBoxes)break;
+   vec3 p=abs((stageInverse[j]*vec4(world,1.)).xyz);
+   float insideBox=.5-max(p.x,max(p.y,p.z));
+   amount=max(amount,stageDensity[j].x*smoothstep(0.,max(.00001,stageDensity[j].y),insideBox));
+ }
+ return amount;
+}
 uniform vec3 stageSun;
 uniform mat4 stageShadow;
 uniform sampler2D stageDepths;
@@ -154,13 +169,19 @@ const hazeChunk = `
    vec3 delta=vDirectionalShadowCoord[0].xyz-eye;
    float distanceToSurface=length(vViewPosition);
    float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
-   float sum=0.;
+   vec3 ray=-transpose(mat3(viewMatrix))*vViewPosition;
+   float sum=0.,total=0.;
    for(int i=0;i<14;i++){
-     vec3 q=eye+delta*((float(i)+jitter)/14.);
+     float t=(float(i)+jitter)/14.;
+     float density=stageFogAt(cameraPosition+t*ray);
+     if(density<=0.)continue;
+     total+=density;
+     vec3 q=eye+delta*t;
      if(all(greaterThan(q,vec3(0.))) && all(lessThan(q,vec3(1.))))
-       sum+=texture2DCompare(directionalShadowMap[0],q.xy,q.z);
+       sum+=density*texture2DCompare(directionalShadowMap[0],q.xy,q.z);
    }
-   float mist=stageMist*min(12.,distanceToSurface);
+   float mist=stageMist*min(12.,distanceToSurface*total/14.);
+   sum*=14./max(.0001,total);
    outgoingLight=outgoingLight*exp(-.03*mist)+mist*(vec3(.002,.003,.005)+stageSun*sum*.00077);
  }
 #endif
@@ -182,6 +203,13 @@ export function cinematicLighting(renderer, scene, sun, sky) {
     stageCinema: { value: false },
     stageSun: { value: new T.Color() },
     stageMist: { value: 0 },
+    stageBoxes: { value: 0 },
+    stageInverse: {
+      value: Array.from({ length: maxVolumes }, () => new T.Matrix4()),
+    },
+    stageDensity: {
+      value: Array.from({ length: maxVolumes }, () => new T.Vector2()),
+    },
     stageShadow: { value: sun.shadow.matrix },
     stageDepths: { value: depths },
   };
@@ -222,6 +250,15 @@ export function cinematicLighting(renderer, scene, sun, sky) {
       sky.intensity = options.fill;
       uniforms.stageSun.value.copy(sun.color).multiplyScalar(options.sun);
       uniforms.stageMist.value = options.haze;
+      let count = 0;
+      for (const g of groups) {
+        const volume = g.userData.haze;
+        if (!volume) continue;
+        g.updateMatrixWorld();
+        uniforms.stageInverse.value[count].copy(g.matrixWorld).invert();
+        uniforms.stageDensity.value[count++].set(volume.density, volume.edge);
+      }
+      uniforms.stageBoxes.value = count;
       scene.background.set(options.sky);
     } else {
       sun.position.set(-5, 8, 3);

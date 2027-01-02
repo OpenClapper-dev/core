@@ -153,6 +153,13 @@ export function viewport(host, preview, select, commit, addWall) {
   );
   const drafting = planTools(canvas, plan, addWall, invalidate);
   let drawing = false;
+  const mistEdges = new T.EdgesGeometry(geometries.box);
+  const mistWire = new T.LineBasicMaterial({
+    color: 0x9caef8,
+    transparent: true,
+    opacity: 0.65,
+    depthWrite: false,
+  });
   const materials = new Map();
   const haloCanvas = document.createElement("canvas");
   haloCanvas.width = haloCanvas.height = 128;
@@ -262,6 +269,11 @@ export function viewport(host, preview, select, commit, addWall) {
       g.scale.fromArray(o.scale);
       if (o.kind === "prop" || o.kind === "wall") {
         g.userData.asset = true;
+      } else if (o.kind === "haze") {
+        g.userData.haze = { density: o.density, edge: o.edge };
+        const wire = new T.LineSegments(mistEdges, mistWire);
+        wire.raycast = () => {};
+        g.add(wire);
       } else if (o.kind === "camera") {
         mesh(g, "box", "#e8a24d", [0.36, 0.25, 0.42], [0, 0, 0.32]);
         mesh(g, "cylinder", "#222222", [0.19, 0.18, 0.19], [0, 0, 0.08]);
@@ -444,6 +456,7 @@ export function viewport(host, preview, select, commit, addWall) {
             o.cutaway !== "roof" && (mode === "Plan" || !near[o.cutaway]);
         }
         if (o.kind === "camera" && i !== active && atlas) g.visible = false;
+        if (o.kind === "haze") g.visible = i === selected;
         g.userData.pickable = g.visible;
         if (o.kind === "light") g.children[0].visible = !g.userData.face;
       });
@@ -472,7 +485,7 @@ export function viewport(host, preview, select, commit, addWall) {
       ? [(w - width) / 2, (h - height) / 2, width, height]
       : [w - width - 18, 18, width, height];
     groups.forEach((g, i) => {
-      g.visible = items[i].kind !== "camera";
+      g.visible = items[i].kind !== "camera" && !g.userData.haze;
       if (items[i].kind === "light") g.children[0].visible = false;
     });
     grid.visible = helper.visible = false;

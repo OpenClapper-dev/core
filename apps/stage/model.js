@@ -1,3 +1,4 @@
+import { maxVolumes } from "./haze.js";
 import { poses, actorDefaults, mannequin } from "./blocking.js";
 import { framing, readPreset, focusModel } from "./optics.js";
 import { finishes, decals } from "./surfaces.js";
@@ -23,7 +24,8 @@ export function readDocument(doc) {
   const items = doc.type === "scene" ? doc.items : [doc.item];
   check(Array.isArray(items) && items.length <= 300);
   let budget = 3000;
-  let lights = 0;
+  let lights = 0,
+    volumes = 0;
   const result = items.map((o) => {
     check(typeof o?.name === "string" && o.name.trim() && o.name.length <= 80);
     check(vector(o.position) && vector(o.rotation) && vector(o.scale, 0.001));
@@ -37,6 +39,14 @@ export function readDocument(doc) {
     if (o.finish !== undefined) {
       check(finishes.includes(o.finish));
       item.finish = o.finish;
+    }
+    if (o.kind === "haze") {
+      check(
+        ++volumes <= maxVolumes &&
+          range(o.density, 0, 1) &&
+          range(o.edge, 0, 0.5),
+      );
+      return { ...item, density: o.density, edge: o.edge };
     }
     if (o.kind === "wall") {
       const w = readWall(item, o);
@@ -205,6 +215,15 @@ const oak = "#954e31",
 export function prop(type) {
   const o = base(type);
   const add = (...parts) => o.parts.push(...parts);
+  if (type === "Haze volume")
+    return {
+      ...o,
+      kind: "haze",
+      position: [0, 1.25, 0],
+      scale: [3, 2.5, 3],
+      density: 1,
+      edge: 0.06,
+    };
   if (type === "Camera")
     return {
       ...o,

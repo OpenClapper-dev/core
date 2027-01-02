@@ -72,6 +72,12 @@ export function snapshot(groups, shot, sun, sky, look, wear) {
     ambient: sky.color.clone().multiplyScalar(sky.intensity).toArray(),
     sky: sky.color.clone().set(look.sky).toArray(),
     haze: look.haze,
+    volumes: groups
+      .filter((g) => g.userData.haze)
+      .map((g) => ({
+        ...g.userData.haze,
+        inverse: g.matrixWorld.clone().invert().toArray(),
+      })),
     exposure: look.exposure,
   };
 }

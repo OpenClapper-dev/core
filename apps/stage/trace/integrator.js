@@ -1,3 +1,4 @@
+import { hazeSampler } from "../haze.js";
 import { Vector3, Matrix4 } from "three";
 import { geometry } from "./geometry.js";
 
@@ -31,6 +32,7 @@ function texel(map, u, v) {
 
 export function tracer(scene) {
   const { intersect, surfaces, triangles, bytes } = geometry(scene);
+  const density = hazeSampler(scene.volumes);
   const vec = () => new Vector3();
   const origin = vec(),
     dir = vec(),
@@ -155,9 +157,9 @@ export function tracer(scene) {
       if (normal.dot(dir) > 0) normal.negate();
       point.addScaledVector(normal, 0.00045);
       if (!bounce && scene.haze > 0) {
-        const mist = scene.haze * Math.min(distance, 12);
         const mid = axis.copy(origin).addScaledVector(dir, random() * distance);
-        if (!intersect(mid, sunDir, 2000, true))
+        const mist = scene.haze * Math.min(distance, 12) * density(mid);
+        if (mist && !intersect(mid, sunDir, 2000, true))
           radiance.addScaledVector(sunlight, mist * 0.0108);
         radiance.addScaledVector(axis.set(0.002, 0.003, 0.005), mist);
         throughput.multiplyScalar(Math.exp(-0.03 * mist));

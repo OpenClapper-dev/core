@@ -440,6 +440,13 @@ export function bunker() {
   light("B · Chamber pool", -0.65, 2.17, -2.97, 5, "#ebf2ff");
   light("C · Rack light", 4.1, 2.25, -2.52, 5, "#ffedcd");
   light("D · Work light", 4.65, 2.05, 1.91, 4, "#ffedcd");
+  items.push({
+    ...prop("Haze volume"),
+    name: "Interior haze",
+    position: [0.8, 1.5, -0.525],
+    scale: [11.62, 3, 7.87],
+    edge: 0.022,
+  });
   return items;
 }
 
