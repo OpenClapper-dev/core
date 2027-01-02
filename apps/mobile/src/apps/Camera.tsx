@@ -260,11 +260,6 @@ function Camera({ active }: { active: boolean }) {
       {ref && <View pointerEvents="none" style={[rect(ref.w * pw * scale, ref.h * ph * scale), { borderWidth: 2, borderColor: FIXED.human, borderStyle: "dashed" }]} />}
       {flash && <View style={[StyleSheet.absoluteFill, { backgroundColor: FIXED.black }]} />}
       {(["top", "bottom", "left", "right"] as Edge[]).map(overAt)}
-      {into && !preview && (
-        <Pressable onPress={() => shootInto.set(null)} style={s.intoChip} accessibilityRole="button" accessibilityLabel={`Photos go into ${into.name}. Tap to stop`}>
-          <Icon name="folder" size={14} color={FIXED.black} /><Text style={s.previewText} numberOfLines={1}>{`Into ${into.name}`}</Text><Icon name="close" size={14} color={FIXED.black} />
-        </Pressable>
-      )}
       {preview && (
         <Pressable onPress={leavePreview} style={s.previewChip} accessibilityRole="button" accessibilityLabel="Leave the Studio's preview">
           <Icon name="eye" size={14} color={FIXED.black} /><Text style={s.previewText}>Studio preview · buttons off · tap to leave</Text>
@@ -272,12 +267,22 @@ function Camera({ active }: { active: boolean }) {
       )}
     </View>
   );
+  // In a row of its own above the picture, never over it: a layout may have readouts and controls anywhere on the picture.
+  const intoRow = into && !preview && (
+    <View style={s.intoRow}>
+      <Pressable onPress={() => shootInto.set(null)} style={s.intoChip} accessibilityRole="button" accessibilityLabel={`Photos go into ${into.name}. Tap to stop`}>
+        <Icon name="folder" size={14} color={FIXED.black} /><Text style={[s.previewText, { flexShrink: 1 }]} numberOfLines={1}>{`Into ${into.name}`}</Text><Icon name="close" size={14} color={FIXED.black} />
+      </Pressable>
+    </View>
+  );
   const measure = (e: LayoutChangeEvent) => { if (!preview) measureCamera(landscape, e.nativeEvent.layout.width, e.nativeEvent.layout.height); };
   return (
     <View style={[s.root, landscape && { flexDirection: "row" }]} onLayout={measure}>
       {landscape ? at("left") : at("top")}
+      {!landscape && intoRow}
       <View style={[s.mid, landscape && { flexDirection: "column" }]}>
         {landscape ? at("top") : at("left")}
+        {landscape && intoRow}
         {picture}
         {landscape ? at("bottom") : at("right")}
       </View>
@@ -508,7 +513,8 @@ const useStyles = makeStyles(() => ({
   cam: { minWidth: SIZE.touchMin, height: SIZE.touchMin, borderRadius: SIZE.touchMin / 2, borderWidth: 2, borderColor: FIXED.white, backgroundColor: FIXED.black, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 4 },
   camPill: { paddingHorizontal: 14 },
   camText: { ...type("label", "bold"), ...num },
-  intoChip: { position: "absolute", top: 12, alignSelf: "center", maxWidth: "80%", flexDirection: "row", gap: 8, alignItems: "center", backgroundColor: FIXED.white, borderRadius: 22, minHeight: 44, paddingHorizontal: 16 },
+  intoRow: { alignItems: "center", paddingHorizontal: 12, paddingVertical: 4, backgroundColor: FIXED.photoBg },
+  intoChip: { maxWidth: "100%", flexDirection: "row", gap: 8, alignItems: "center", backgroundColor: FIXED.white, borderRadius: 22, minHeight: 44, paddingHorizontal: 16 },
   previewChip: { position: "absolute", left: 12, right: 12, top: "45%", flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", backgroundColor: FIXED.white, borderRadius: 20, paddingVertical: 8 },
   previewText: { ...type("label", "bold"), color: FIXED.black },
   input: { ...type("body"), minHeight: 48, borderWidth: 2, borderRadius: RADIUS.sm, paddingHorizontal: 14, marginVertical: 8 },
