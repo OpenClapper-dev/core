@@ -4,7 +4,7 @@
 // on a file does, and what its menu holds besides, is the window's.
 import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
-import { useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { AppIcon, Button, cx, Icon, layerOf, modeOf, useDropTargets, type Dragged, type MenuEntry } from "@openclapper/design";
 import { CONTENT_FOLDER, contentFolders, contentList, contentRows, contentText, folderMisfit, isContentFolder, type ContentOp, type ContentRow } from "@openclapper/model";
 import type { FileRec } from "../api";
@@ -59,11 +59,26 @@ export interface ContentProps {
 /** A folder's or a file's own words while it is not there: in the recycle bin, or gone for good (a picture of a board that was deleted). */
 const missingName = (x: FileRec | undefined, files: Files) => (!x ? "This file is gone" : x.internal_of && files.get(x.internal_of)?.type === "board" ? `${labelOf(x)} · gone with its board` : `${labelOf(x)} · in the recycle bin`);
 
+/**
+ * The row or card with the focus keeps it while the list is drawn anew. One that changes its place is taken out of the page
+ * and put back, or (a card past a folder) made again, and the browser drops its focus without a word.
+ */
+function useKeptFocus(host: { current: HTMLElement | null }) {
+  const active = () => host.current?.ownerDocument.activeElement as HTMLElement | null | undefined, at = active();
+  const key = at && host.current!.contains(at) ? at.dataset.place : undefined;
+  useLayoutEffect(() => {
+    const now = active();
+    if (key === undefined || !host.current || (now && now !== now.ownerDocument.body)) return;
+    [...host.current.querySelectorAll<HTMLElement>("[data-place]")].find((x) => x.dataset.place === key)?.focus();
+  });
+}
+
 export function useContentView({ f, files, as, readonly, acts, isCurrent, meta, badge, empty, host: given }: ContentProps) {
   const get = (id: string) => files.get(id), root = rootOf(f);
   const [folded, setFolded] = useRemembered<string[]>(`content.folded.${f.id}`, []), shut = new Set(folded);
   const [sel, setSel] = useState<string | null>(null), [line, setLine] = useState<{ at: Line; layer: Element } | null>(null), [inside, setInside] = useState<string | null>(null);
   const own = useRef<HTMLDivElement>(null), host = given ?? own, drops = useDropTargets();
+  useKeptFocus(host);
   const all = contentRows(f, get), rows = contentRows(f, get, shut), times = new Map<string, number>();
   for (const r of all) times.set(r.id, (times.get(r.id) ?? 0) + 1);
   const selected = all.find((r) => r.key === sel);
@@ -154,7 +169,7 @@ export function useContentView({ f, files, as, readonly, acts, isCurrent, meta, 
   });
   /** What every row and card has: selecting, dragging, its keys and its menu. */
   const item = (r: Row): Record<string, unknown> => ({
-    ...target(r.key, (e, el) => aim(r, e, el)), "data-file-id": r.id, tabIndex: 0,
+    ...target(r.key, (e, el) => aim(r, e, el)), "data-file-id": r.id, "data-place": r.key, tabIndex: 0,
     onPointerDown: off || !r.file || acts!.naming.id === r.id ? undefined : (e: PointerEvent) => dragFiles(e, files, () => [r.file!], () => { setLine(null); setInside(null); }, r.holder),
     onClick: (e: MouseEvent) => { e.stopPropagation(); setSel(r.key); if (!isContentFolder(r.file)) acts?.pick(r); },
     onDblClick: (e: MouseEvent) => { e.stopPropagation(); if (isContentFolder(r.file)) fold(r.id); else if (r.file && !r.file.deleted_at) acts?.open(r); },
