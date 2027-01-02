@@ -15,7 +15,7 @@ Everything runs on one Cloudflare account per installation; nothing else is need
 
 ## Auth
 
-- **App users** sign in with email and password ([accounts](features/accounts.md)): the Studio keeps an HttpOnly session cookie, the phone a bearer token in its keystore. Accounts are made in the admin plane (or with `scripts/user.mjs`); there is no public sign-up.
+- **App users** sign in with email and password ([accounts](features/accounts.md)): the Studio keeps an HttpOnly session cookie, the phone a bearer token in its keystore. Accounts are made in the admin plane (or with `scripts/user.mjs`); people sign up themselves only where registration is switched on. A second factor and passkeys: [accounts](features/accounts.md#the-second-factor).
 - **Operators** of the admin plane sign in through its Cloudflare Access application, never with an app account.
 - **Local development**: the app signs in as in production, as `dev@localhost` / `openclapper-local-dev` (a local user made by `make init`). Only the admin plane has a bypass, `ADMIN_DEV_BYPASS="true"` in its gitignored `.dev.vars`, since no Access application sits in front of it on a laptop; it works only for requests to `localhost` / `127.0.0.1` and must never be set in a deployed config.
 

@@ -53,7 +53,7 @@ describe("what a home holds", () => {
     await Promise.all([1, 2, 3].map(() => ok(api(w.token, "GET", "/api/files?home=1"))));
     const fixed = (await all("home=1", w)).filter((f) => f.fixed).map((f) => f.fixed);
     expect(fixed.sort()).toEqual(["board", "composition", "desktop", "layout", "photo", "preset", "script", "settings", "sketch", "template"]);
-    expect((await all("home=1", w)).filter((f) => f.type === "settings").length).toBe(5);
+    expect((await all("home=1", w)).filter((f) => f.type === "settings").length).toBe(6);
   });
 });
 

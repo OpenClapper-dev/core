@@ -54,6 +54,8 @@ Every setting is a GitHub variable or secret: your copy of the repository → Se
 | `MAIL_FROM` | variable | With it: the sender, e.g. `OpenClapper <no-reply@example.com>`. |
 | `TURNSTILE_SITE_KEY` | variable | Optional, [Turnstile](#turnstile). |
 | `TURNSTILE_SECRET` | secret | With it. |
+| `SECOND_FACTOR_KEY` | secret | Optional, [the second factor](#the-second-factor): made by the deploy when there is none. |
+| `ANDROID_PACKAGE`, `ANDROID_CERT_SHA256` | variable | Optional, [passkeys in the phone app](#passkeys-in-the-phone-app). |
 | `PRIVACY_URL` | variable | Optional: the address of your privacy page. The sign-up form then links to it. |
 
 ## 3. Deploy
@@ -107,7 +109,7 @@ Optional. With it, people can set a new password themselves ("Forgot password?")
 3. Run Deploy server again. It puts the key on both Workers: the app mails who registers, the admin plane who was approved.
 4. Admin plane › Registration: **Send a test mail**, then switch registration to **With approval** and name the address that is told when someone waits. Set `PRIVACY_URL` if you have a privacy page, which should then say that the installation keeps email, name and a hashed password, and that Resend delivers the mails.
 
-To stop sending, remove the secret or `MAIL_FROM` and deploy again. A [copy](#a-second-installation-staging) of an installation starts with registration off. A deployment repository that calls the Deploy server workflow with a list of secrets adds `RESEND_API_KEY` and `TURNSTILE_SECRET` to it (with `secrets: inherit` they come along).
+To stop sending, remove the secret or `MAIL_FROM` and deploy again. A [copy](#a-second-installation-staging) of an installation starts with registration off. A deployment repository that calls the Deploy server workflow with a list of secrets adds `RESEND_API_KEY`, `TURNSTILE_SECRET` and, if you keep one, `SECOND_FACTOR_KEY` to it (with `secrets: inherit` they come along).
 
 ## Turnstile
 
@@ -115,6 +117,26 @@ Optional: Cloudflare's check that a person fills in the sign-up form and "Forgot
 
 1. Cloudflare dashboard → Turnstile → Add widget, mode Managed, with the hostname of your app (and the workers.dev one if people use it).
 2. Set its site key as the variable `TURNSTILE_SITE_KEY` and its secret key as the secret `TURNSTILE_SECRET`, and run Deploy server again. One without the other leaves it off; the admin plane shows which it is.
+
+## The second factor
+
+What it is for the people is in [accounts](features/accounts.md#the-second-factor). With [mail](#mail) every account is asked for a code by e-mail after its password, from the deploy that brings it on; without mail accounts start with the password alone, and each can set up an authenticator app and passkeys. Admin plane › Sign-in says what is there, and there you can require a factor.
+
+- **`SECOND_FACTOR_KEY`** encrypts the keys of people's authenticator apps, so that the database alone gives no codes away. Deploy server makes a random one the first time, as a secret of the app Worker, and never replaces it; nobody can read it back. To be able to move the installation or make the Worker anew, set your own before the first deploy, as a secret: `openssl rand -base64 32`. With another key than before, codes of the apps that were set up cannot be checked: their people use a recovery code, or you reset them. Deploying from your own machine: run `node scripts/second-factor-key.mjs` after the app Worker.
+- **Passkeys in the Studio** need nothing but `APP_URL` (or `APP_DOMAIN`): they are made for its hostname and work at that address only. People who open the workers.dev address beside a custom domain sign in with password and code there.
+- **When the hostname changes**, every passkey stops working, for good: it belongs to the old name. People sign in with password and code and are offered a new one; the old ones are listed in Settings › Security, to remove. So decide on the domain before people make passkeys, and do not require "Authenticator app or passkey" in the same move. The phone app is built again for the new address, and `/.well-known/assetlinks.json` must be served there.
+- **A copy of an installation** keeps the accounts as they are: their passkeys do not work there (another hostname), authenticator apps only with the same `SECOND_FACTOR_KEY`. Recovery codes work, else reset the account in the copy's own admin plane.
+
+### Passkeys in the phone app
+
+Android lets an app use passkeys of a site only if the site says that the app is its own. The app Worker says so at `https://<your app>/.well-known/assetlinks.json`, from two variables:
+
+- `ANDROID_PACKAGE`: `org.openclapper`, or the package of the build you use; several separated by commas.
+- `ANDROID_CERT_SHA256`: the SHA-256 fingerprint of the certificate the app on the phones is signed with (`AA:BB:…`), several separated by commas:
+  - from Google Play: Play Console → the app → Protected with Play → Play Store protection → Manage Play app signing → **App signing key** (Google's key, not your upload key; the menus have moved before, [Google's page](https://support.google.com/googleplay/android-developer/answer/9842756)). Each app has its own. Where that page lists several, as Google does for apps with "quantum-ready" signing (three keys, by Android version), copy all of them;
+  - an APK you hand out yourself: your own key, `keytool -list -v -keystore openclapper-release.jks`.
+
+Then run Deploy server, and open the address in a browser: it must answer `200` with JSON, without a redirect, and be reachable for Google (no Cloudflare Access in front of the app). Without the two variables the app signs in with password and code only, and says nothing about it. Every certificate named there may make and use passkeys of your installation: name only your own.
 
 ## 6. Monitoring (optional)
 
