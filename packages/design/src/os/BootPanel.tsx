@@ -16,7 +16,7 @@ export interface BootPanelProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>,
   notice?: ComponentChildren;
   /** Where else to go, at the foot: Links. One alone stands at the right. */
   links?: ComponentChildren;
-  /** Room for a widget 300 px wide. */
+  /** Room for a widget 300 px wide, or two recovery codes beside each other. */
   wide?: boolean;
   onSubmit?: () => void;
   children?: ComponentChildren;
