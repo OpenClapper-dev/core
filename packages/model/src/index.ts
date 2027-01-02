@@ -50,3 +50,4 @@ export * from "./scriptTags.ts";
 export * from "./breakdownReview.ts";
 export * from "./scriptNames.ts";
 export * from "./preferences.ts";
+export * from "./registration.ts";

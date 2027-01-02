@@ -26,6 +26,13 @@
 //   AUTH_PROVIDER           optional: a module to use instead of the first-party sign-in (the auth seam)
 //   INSTANCE_LABEL          optional: a name such as "staging", shown by the Studio and the admin board so a
 //                           second instance is never mistaken for production; empty for production
+//   APP_URL                 the app's address, for the links of mails (the phone builds use it too); default https://<APP_DOMAIN>
+//   MAIL_FROM               optional: the sender of mails, "Name <address>", of a domain verified at Resend
+//   RESEND_API_KEY          optional secret: without both the installation sends no mail, so no registration and no
+//                           "Forgot password?" (docs/self-hosting.md, "Mail")
+//   TURNSTILE_SITE_KEY      optional, with the secret TURNSTILE_SECRET: Cloudflare Turnstile on the public forms
+//   PRIVACY_URL             optional: where the sign-up form's link "Privacy" leads
+//                           These secrets are only looked at here (set or not); the workflow puts them, like the next one.
 //   CF_ANALYTICS_TOKEN      optional secret, set with `wrangler secret put` after the deploy (the workflow does); the
 //                           admin config only gets CLOUDFLARE_ACCOUNT_ID, APP_WORKER_NAME and R2_BUCKET as vars for it
 import { execFileSync } from "node:child_process";
@@ -74,6 +81,11 @@ function write(app, edit) {
   cfg.d1_databases = cfg.d1_databases.map((d) => ({ ...d, database_name: dbName, database_id: dbId }));
   cfg.r2_buckets = cfg.r2_buckets.map((b) => ({ ...b, bucket_name: bucket }));
   cfg.vars = { ...cfg.vars, INSTANCE_LABEL: setting("INSTANCE_LABEL", ""), ...(env.PBKDF2_ITERATIONS ? { PBKDF2_ITERATIONS: env.PBKDF2_ITERATIONS } : {}) };
+  // Always written, also empty: the tracked config names this machine, where mails are logged instead of sent.
+  cfg.vars.APP_URL = setting("APP_URL", env.APP_DOMAIN ? `https://${env.APP_DOMAIN}` : "");
+  // Only with its secret, so that what is missing is off and the admin board says so.
+  cfg.vars.MAIL_FROM = env.RESEND_API_KEY ? setting("MAIL_FROM", "") : "";
+  cfg.vars.TURNSTILE_SITE_KEY = env.TURNSTILE_SECRET ? setting("TURNSTILE_SITE_KEY", "") : "";
   // The commit this deploy runs (BUILD in packages/service-kit), so a running Worker can say which one.
   cfg.define = { ...cfg.define, __OPENCLAPPER_COMMIT__: JSON.stringify(commit) };
   edit(cfg, dir);
@@ -89,6 +101,9 @@ const domain = (cfg, name) => { if (env[name]) cfg.routes = [{ pattern: env[name
 write("worker", (cfg, dir) => {
   cfg.name = setting("APP_WORKER_NAME", "openclapper-api");
   domain(cfg, "APP_DOMAIN");
+  cfg.vars.PRIVACY_URL = setting("PRIVACY_URL", "");
+  if (!cfg.vars.MAIL_FROM || !cfg.vars.APP_URL) console.log("deploy-config: RESEND_API_KEY, MAIL_FROM or APP_URL missing: no mail, so no registration and no new password by mail (docs/self-hosting.md)");
+  if (!env.TURNSTILE_SITE_KEY !== !env.TURNSTILE_SECRET) console.log("deploy-config: TURNSTILE_SITE_KEY and TURNSTILE_SECRET go together: Turnstile stays off");
   if (env.AUTH_PROVIDER) {
     const abs = isAbsolute(env.AUTH_PROVIDER) ? env.AUTH_PROVIDER : join(root, env.AUTH_PROVIDER);
     if (!existsSync(abs)) fail(`AUTH_PROVIDER ${env.AUTH_PROVIDER} does not exist`);

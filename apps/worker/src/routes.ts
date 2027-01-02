@@ -24,7 +24,7 @@ import { registerProjectRoutes } from "./projects.ts";
 import { registerPropertyRoutes } from "./properties.ts";
 import { registerWorkspaceRoutes } from "./workspaces.ts";
 
-/** Routes that run without a user: the provider's /api/auth/* and a liveness probe that also says which version and instance run. */
+/** Routes that run without a user: the provider's /api/auth/* (signing in, registering, a new password by mail) and a liveness probe that also says which version and instance run. */
 export const publicRouter = new Router<PublicCtx>();
 publicRouter.on("GET", "/api/ping", async ({ env }) => json({ ok: true, ...BUILD, instance: env.INSTANCE_LABEL ?? "" }));
 provider.registerPublic(publicRouter);

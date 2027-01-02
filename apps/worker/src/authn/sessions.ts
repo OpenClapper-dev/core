@@ -25,6 +25,9 @@ interface Db {
 
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
+/** 256 random bits for a link or a cookie: what a session and the links of the mails (tokens.ts) are. */
+export const randomToken = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
+
 export async function sha256Hex(s: string): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
   return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -51,7 +54,7 @@ export function sessionCookie(token: string): string {
 export const CLEAR_COOKIE = `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 
 export async function createSession(env: Db, userId: string, client: SessionClient): Promise<{ token: string; expiresAt: string }> {
-  const token = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const token = randomToken();
   const now = Date.now();
   const expiresAt = new Date(now + LIFETIME_MS[client]).toISOString();
   await env.DB.prepare("INSERT INTO sessions (id, user_id, client, expires_at, last_used_at) VALUES (?1, ?2, ?3, ?4, ?5)")
@@ -60,7 +63,7 @@ export async function createSession(env: Db, userId: string, client: SessionClie
   return { token, expiresAt };
 }
 
-/** The live session's user, or null (unknown, expired, or the user is blocked). */
+/** The live session's user, or null (unknown, expired, or the account is not active). */
 export async function resolveSession(env: Db, token: string): Promise<SessionUser | null> {
   const id = await sha256Hex(token);
   const row = await env.DB.prepare(

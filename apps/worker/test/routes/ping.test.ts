@@ -13,7 +13,7 @@ describe("GET /api/ping", () => {
 
   test("names the instance when INSTANCE_LABEL is set (staging)", async () => {
     const url = new URL("http://localhost/api/ping");
-    const res = await publicRouter.handle("GET", url.pathname, { request: new Request(url), env: { ...env, INSTANCE_LABEL: "staging" }, url });
+    const res = await publicRouter.handle("GET", url.pathname, { request: new Request(url), env: { ...env, INSTANCE_LABEL: "staging" }, url, waitUntil: () => {} });
     expect(await res.json()).toMatchObject({ instance: "staging" });
   });
 });

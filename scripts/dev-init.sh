@@ -45,3 +45,9 @@ echo "Local sign-in: dev@localhost / openclapper-local-dev (and lena@localhost, 
 OPENCLAPPER_PASSWORD="openclapper-local-dev" node "$root/scripts/user.mjs" --email dev@localhost --name Dev --features flows-hardware --iterations 10000 >/dev/null
 # Somebody else, as most people are (#748): no feature, and nothing but the project the seed lets them into.
 OPENCLAPPER_PASSWORD="openclapper-local-dev" node "$root/scripts/user.mjs" --email lena@localhost --name Lena --features "" --iterations 10000 >/dev/null
+# Registration (#749): on, as no installation is by itself, with somebody who waits for the approval and somebody who has
+# not confirmed the address (the same password). Mail is not sent here: the Worker's log shows it with its link.
+echo "Registration is on here: mira@example.com waits for approval (make admin), jonas@example.net is unconfirmed"
+OPENCLAPPER_PASSWORD="openclapper-local-dev" node "$root/scripts/user.mjs" --email mira@example.com --name "Mira Okafor" --status pending --iterations 10000 >/dev/null
+OPENCLAPPER_PASSWORD="openclapper-local-dev" node "$root/scripts/user.mjs" --email jonas@example.net --name "Jonas Brandt" --status unconfirmed --iterations 10000 >/dev/null
+(cd "$root/apps/worker" && npx wrangler d1 execute DB --local --command "INSERT OR IGNORE INTO admin_settings (key, value) VALUES ('registration', '{\"mode\":\"approval\"}')" >/dev/null)

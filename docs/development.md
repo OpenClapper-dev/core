@@ -81,6 +81,8 @@ T=$(curl -s localhost:8787/api/auth/login -H 'content-type: application/json' -d
 curl -H "Authorization: Bearer $T" localhost:8787/api/projects
 ```
 
+**Registration** (#749) is on locally after `make init`: `mira@example.com` waits for approval (admin board) and `jonas@example.net` has not confirmed the address, both with the password above. No mail is sent: the Worker's log shows each one with its link (`mail (local, not sent)`). Turnstile shows with Cloudflare's [testing keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) in `apps/worker/.dev.vars`: `TURNSTILE_SITE_KEY="1x00000000000000000000AA"`, `TURNSTILE_SECRET="1x0000000000000000000000000000000AA"`.
+
 More accounts: `node scripts/user.mjs --email you@example.com` (password from `OPENCLAPPER_PASSWORD` or asked). `--features flows-hardware` gives the account Flows and hardware ([accounts](features/accounts.md#features)); `make init` gives it to `dev@localhost`. A database from before has accounts without: run `make init` again, or use the local admin plane.
 
 **The second local account**, `lena@localhost` with the same password (`make init`, #748), is what most people are: without the feature, and, once the seed ran, an editor of Ruinenlust and of nothing else. Look at a change with both: nothing of Flows, lights, remotes or other projects may show with Lena's. In one browser a second profile or a private window keeps both signed in.

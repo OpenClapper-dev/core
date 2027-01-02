@@ -4,10 +4,31 @@ Epic [#107](https://github.com/OpenClapper-dev/core/issues/107). OpenClapper has
 
 ## Accounts
 
-- **Sign-in** is email + password (`apps/worker/src/authn/`). There is no sign-up for now: `#/register` says so. Accounts are made by an administrator: the admin board (#116), or `node scripts/user.mjs --email … [--remote]` ([development](../development.md)).
+- **Sign-in** is email + password (`apps/worker/src/authn/`). Accounts are made by an administrator: the admin board (#116), or `node scripts/user.mjs --email … [--remote]` ([development](../development.md)). Where the installation has it switched on, people [register](#registering) and an administrator approves them.
 - **Sessions** are opaque tokens, stored hashed. The Studio keeps its session in an HttpOnly cookie for 30 days; the phone keeps a bearer token for 180 days. Both slide while in use. A session that ends (it expires, or the account is blocked or signed out elsewhere) shows the sign-in page at the next request.
-- The message for an unknown email and for a wrong password is the same, and both cost the same time. There is **no brute-force limit** (#224): the account lockout was dropped (anyone could lock an account out with it, and its 429 told a guesser the email exists). Rate limiting by IP and email comes with the sign-in revamp before the app opens up to users; `users.failed_logins` and `locked_until` stay in the schema, unused.
+- The message for an unknown email and for a wrong password is the same, and both cost the same time. Signing in has **no brute-force limit** (#224): the account lockout was dropped (anyone could lock an account out with it, and its 429 told a guesser the email exists). Rate limiting by IP and email comes with the sign-in revamp (#544); `users.failed_logins` and `locked_until` stay in the schema, unused.
 - **Changing one's password** (#148): Settings › Account in the Studio, Settings › Account › Change password on the phone. The current password, then the new one twice (at least 10 characters, the same rule as everywhere). A wrong current password is refused (403). Every other session of the account ends; the one that changed it stays signed in. Only an administrator can change an account's email or name (admin board › Edit).
+
+## Registering
+
+Issue [#749](https://github.com/OpenClapper-dev/core/issues/749). Off for every installation until the operator switches it on in the [admin plane](admin.md#registration), which needs outgoing mail ([self-hosting](../self-hosting.md#mail)). On, it is sign-up with approval: nobody signs in before an administrator approved them, and there are no invitations.
+
+An account's **status**: `unconfirmed` → `pending` → `active`; `rejected` comes from pending, `blocked` from active.
+
+1. **The form** (`#/register`): email, name (needed, up to 80 characters, one line without a web address), the password twice (at least 10 characters), Turnstile where the installation has its keys, what is kept, and a link "Privacy" where the installation names an address (`PRIVACY_URL`).
+2. **Check your mail**: the same page for every address. One that has an account already gets a mail that says so, and nothing about it changes; a rejected one gets none. "Send again" works after a minute.
+3. **The link** works once, for 24 hours. It opens a page of the Studio that confirms by itself, so a mail scanner that only fetches the link confirms nothing. The page also says when the link is too old (with a new one to send), used, or unknown.
+4. **Waiting**: the account is `pending`. The operator approves or rejects it. Approved, it is active, gets its personal workspace, and a mail says so; no features and no projects, somebody adds them. Rejected, it gets a short mail without a reason unless the operator switched that off.
+
+- **Registering again** while the address is unconfirmed replaces the first: its name, its password and its links. So nobody parks a password on an address of somebody else. The link of the newest mail counts: who confirms a registration they did not make confirms the password of whoever made it, which the mail says ("If this was not you, ignore this mail").
+- **Signing in while not active** says why, only after the right password: confirm first (with "Send the link again"), waiting, declined, blocked.
+- **Deleted**: unconfirmed accounts after 7 days; rejected ones after 30, with their address in the audit trail. Until then the address cannot register again.
+- **Limits** (constants in `packages/model/src/registration.ts`): five registrations per network an hour and twenty other requests for a mail (an IPv6 network is its first 64 bits), ten tries per address a day, five mails per address a day. With as many waiting as the operator set (50), the form says that registration is closed for the moment. The price: who asks for mails to an address of somebody else uses up that address's day.
+- **No answer says whether an address has an account.** The limits count the address as typed, and the account is looked up only after the answer went out (`apps/worker/src/authn/registration.ts`).
+
+**Forgot password** (`#/forgot`) shows wherever the installation sends mail, also with registration off. The link works once, for an hour, and a mail goes to active and waiting accounts only. The new password (twice) ends every session of the account and does not sign in. A password changed otherwise, a new address or a block end such links too.
+
+**The mails** (`packages/service-kit/src/mail.ts`) are English, plain text and the same words as HTML with the link as a button; no pictures, nothing that tracks. They name the installation by its address. In a mail to an address nobody confirmed, the greeting takes the first word of the name only, and only if it is letters. Locally no mail is sent: the Worker's log shows it with its link.
 
 ## Workspaces
 
@@ -69,7 +90,7 @@ Some of the app is for accounts that were given it (#748). Today that is one fea
 
 ## Studio
 
-- **Sign-in page** (the design system's `SignIn`): shown by the shell (`wm/Shell.tsx`) while `user.ts` knows no user; an eye button in the password field shows what was typed. Signing in as another account starts from fresh data. Window layouts are per browser, account and place, so they come back and nobody else sees them; preferences are the account's ([desktop](desktop.md#preferences-prefsts-themets)).
+- **Sign-in page** (the design system's `SignIn`): shown by the shell (`wm/Shell.tsx`) while `user.ts` knows no user, with the links "Create an account" and "Forgot password?" where the installation has them. The pages behind them and behind the links of the mails are in `apps/studio/src/signin/` (`#/register`, `#/confirm/<token>`, `#/forgot`, `#/reset/<token>`), on the design system's `BootPanel`. The last two of a mail open also for somebody who is signed in. On the sign-in page an eye button in the password field shows what was typed. Signing in as another account starts from fresh data. Window layouts are per browser, account and place, so they come back and nobody else sees them; preferences are the account's ([desktop](desktop.md#preferences-prefsts-themets)).
 - **Taskbar**: the account button (last before the clock) shows who is signed in, and opens Account or signs out. Signing out empties the address, so whoever signs in next starts on their own desktop. The palette (Ctrl + K) can sign out too.
 - **Settings › Account** (`apps/AccountPage.tsx`, `#/settings/account`):
   - Who is signed in, and Sign out.

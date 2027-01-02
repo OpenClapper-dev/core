@@ -47,6 +47,11 @@ on:
       # A read-only analytics token for the admin board's Cloudflare section (docs/features/monitoring.md).
       CF_ANALYTICS_TOKEN:
         required: false
+      # Outgoing mail (Resend) and Turnstile on the public forms (docs/self-hosting.md, "Mail", "Turnstile").
+      RESEND_API_KEY:
+        required: false
+      TURNSTILE_SECRET:
+        required: false
 
 # One deploy at a time per instance; two instances do not wait for each other.
 concurrency:
@@ -79,7 +84,13 @@ jobs:
       INSTANCE_LABEL: ${{ vars.INSTANCE_LABEL }}
       PBKDF2_ITERATIONS: ${{ vars.PBKDF2_ITERATIONS }}
       AUTH_PROVIDER: ${{ vars.AUTH_PROVIDER }}
+      APP_URL: ${{ vars.APP_URL }}
+      MAIL_FROM: ${{ vars.MAIL_FROM }}
+      TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+      PRIVACY_URL: ${{ vars.PRIVACY_URL }}
       CF_ANALYTICS_TOKEN: ${{ secrets.CF_ANALYTICS_TOKEN }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
     steps:
       - name: Settings
         working-directory: .
@@ -152,6 +163,19 @@ jobs:
         if: env.CF_ANALYTICS_TOKEN != ''
         working-directory: ${{ inputs.path || '.' }}/apps/admin
         run: printf '%s' "$CF_ANALYTICS_TOKEN" | pnpm exec wrangler secret put CF_ANALYTICS_TOKEN --config wrangler.deploy.jsonc
+
+      # Both Workers send mail: the app to who registers, the admin plane to who was approved or rejected.
+      - name: Key of the mail service
+        if: env.RESEND_API_KEY != ''
+        run: |
+          for app in worker admin; do
+            (cd "apps/$app" && printf '%s' "$RESEND_API_KEY" | pnpm exec wrangler secret put RESEND_API_KEY --config wrangler.deploy.jsonc)
+          done
+
+      - name: Turnstile secret
+        if: env.TURNSTILE_SECRET != ''
+        working-directory: ${{ inputs.path || '.' }}/apps/worker
+        run: printf '%s' "$TURNSTILE_SECRET" | pnpm exec wrangler secret put TURNSTILE_SECRET --config wrangler.deploy.jsonc
 
       - name: Admin plane locked
         if: env.ACCESS_TEAM_DOMAIN == '' || env.ADMIN_ACCESS_AUD == ''

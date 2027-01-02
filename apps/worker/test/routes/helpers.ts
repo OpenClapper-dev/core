@@ -7,7 +7,7 @@ import { createExecutionContext, createScheduledController, waitOnExecutionConte
 import { env, exports } from "cloudflare:workers";
 import { hashPassword } from "@openclapper/service-kit";
 import { expect } from "vitest";
-import worker from "../../src/index.ts";
+import worker, { type Env } from "../../src/index.ts";
 
 export const uuid = () => crypto.randomUUID();
 const BASE = "http://openclapper.test";
@@ -51,10 +51,10 @@ export async function ok<T = Record<string, unknown>>(res: Response | Promise<Re
   return (text ? JSON.parse(text) : null) as T;
 }
 
-/** Runs the daily cron (recycle bin and session purge, storage snapshot) to completion. */
-export async function runCron(): Promise<void> {
+/** Runs the cron to completion, at the hour of the daily jobs (recycle bin, sessions and registrations, storage snapshot) or another one. */
+export async function runCron(hour = 3, e: Env = env): Promise<void> {
   const ctx = createExecutionContext();
-  await worker.scheduled(createScheduledController({ scheduledTime: Date.now(), cron: "17 3 * * *" }), env, ctx);
+  await worker.scheduled(createScheduledController({ scheduledTime: new Date().setUTCHours(hour, 17), cron: "17 * * * *" }), e, ctx);
   await waitOnExecutionContext(ctx);
 }
 

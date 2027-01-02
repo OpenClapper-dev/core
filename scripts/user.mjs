@@ -7,6 +7,8 @@
 //
 // --features   what the account is given (packages/model, features.ts; comma-separated, "" takes all away); without it
 //              they stay as they are. Deployed, they are given in the admin plane, which notes it in its audit trail.
+// --status     pending or unconfirmed: an account as somebody's registration leaves it (#749), without a workspace;
+//              for the local database, and for a new account only.
 // --remote     the deployed database (default: the local one of `wrangler dev`); needs the deployment's
 //              settings exported, the same variables as scripts/deploy-config.mjs, whose config it uses.
 //              Usually not needed: accounts are made in the admin plane.
@@ -23,6 +25,7 @@ const { values: opts } = parseArgs({
     email: { type: "string" },
     name: { type: "string" },
     features: { type: "string" },
+    status: { type: "string", default: "active" },
     remote: { type: "boolean", default: false },
     iterations: { type: "string", default: "100000" },
   },
@@ -34,6 +37,10 @@ if (!opts.email || !opts.email.includes("@")) {
 const features = opts.features?.split(",").map((f) => f.trim()).filter(Boolean);
 if (features?.some((f) => !/^[a-z-]+$/.test(f)) || (features && opts.remote)) {
   console.error(opts.remote ? "--features is for the local database; deployed, use the admin plane" : "--features is a comma-separated list of features");
+  process.exit(2);
+}
+if (!["active", "pending", "unconfirmed"].includes(opts.status) || (opts.status !== "active" && opts.remote)) {
+  console.error("--status is pending or unconfirmed, for the local database");
   process.exit(2);
 }
 const iterations = Number(opts.iterations);
@@ -69,10 +76,10 @@ const wid = q(crypto.randomUUID());
 // (the last two only if the user row was created by this run).
 const sql = `UPDATE users SET password_hash = ${q(hash)}, failed_logins = 0, locked_until = NULL, updated_at = ${now}
       WHERE email = ${email} COLLATE NOCASE;
-    INSERT INTO users (id, email, name, password_hash) SELECT ${uid}, ${email}, ${q(opts.name)}, ${q(hash)}
+    INSERT INTO users (id, email, name, password_hash, status, confirmed_at) SELECT ${uid}, ${email}, ${q(opts.name)}, ${q(hash)}, ${q(opts.status)}, ${opts.status === "pending" ? now : "NULL"}
       WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = ${email} COLLATE NOCASE);
-    INSERT INTO workspaces (id, name, owner_user_id, kind) SELECT ${wid}, 'Personal', ${uid}, 'personal' WHERE EXISTS (SELECT 1 FROM users WHERE id = ${uid});
-    INSERT INTO workspace_members (workspace_id, user_id, role) SELECT ${wid}, ${uid}, 'owner' WHERE EXISTS (SELECT 1 FROM users WHERE id = ${uid});
+    INSERT INTO workspaces (id, name, owner_user_id, kind) SELECT ${wid}, 'Personal', ${uid}, 'personal' WHERE EXISTS (SELECT 1 FROM users WHERE id = ${uid} AND status = 'active');
+    INSERT INTO workspace_members (workspace_id, user_id, role) SELECT ${wid}, ${uid}, 'owner' WHERE EXISTS (SELECT 1 FROM users WHERE id = ${uid} AND status = 'active');
     ${features ? `UPDATE users SET features = ${q(JSON.stringify(features))} WHERE email = ${email} COLLATE NOCASE;` : ""}`;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
