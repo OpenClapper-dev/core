@@ -37,3 +37,20 @@ export function buildPanel(group, o, mesh) {
   );
   return face;
 }
+
+export function coneLimits(beam, softness) {
+  const angle = (beam * Math.PI) / 360;
+  return [Math.cos(angle), Math.cos(angle * (1 - Math.max(0.001, softness)))];
+}
+export function coneGain([outer, inner], facing) {
+  const t = Math.min(1, Math.max(0, (facing - outer) / (inner - outer)));
+  return t * t * (3 - 2 * t);
+}
+export function aimAt(position, target) {
+  const [x, y, z] = target.map((n, i) => n - position[i]);
+  if (Math.hypot(x, y, z) < 0.001)
+    throw Error("Light and target are in the same position");
+  return [-Math.atan2(y, Math.hypot(x, z)), Math.atan2(x, z), 0].map(
+    (v) => +((v * 180) / Math.PI).toFixed(2),
+  );
+}

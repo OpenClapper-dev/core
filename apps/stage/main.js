@@ -1,4 +1,5 @@
-import { poses, eyeDistance } from "./blocking.js";
+import { aimAt } from "./practical.js";
+import { poses, eyeDistance, eyesOf } from "./blocking.js";
 import { formats, applyPreset, focusModel, framing } from "./optics.js";
 import { focalsOf } from "@openclapper/model";
 import { looks, controls, readLook } from "./cinema.js";
@@ -431,23 +432,65 @@ function inspector(o) {
   } else if (o.actor) actorInspector(o);
   else if (o.kind === "light") {
     const mc = o.fixture === "mc";
-    panel.append(
-      button(mc ? "Use point light" : "Use mini LED panel", () =>
+    choice(
+      "Fixture",
+      [
+        ["point", "Point light"],
+        ["spot", "Spotlight"],
+        ["mc", "Mini LED panel"],
+      ],
+      o.fixture ?? "point",
+      (value) =>
         edit((obj) => {
-          if (mc) delete obj.fixture;
-          else
+          delete obj.fixture;
+          obj.spill = false;
+          if (value === "mc")
             Object.assign(obj, {
-              fixture: "mc",
-              spill: false,
+              fixture: value,
               diffuser: true,
               effect: "steady",
               frequency: 5,
               speed: 5,
             });
+          if (value === "spot")
+            Object.assign(obj, { fixture: value, beam: 45, softness: 0.3 });
         }),
-      ),
     );
-    if (mc) {
+    if (o.fixture) {
+      const targets = items.flatMap((item, i) =>
+        i === selected || item.kind === "haze" ? [] : [[i, item.name]],
+      );
+      choice("Aim along +Z", [["", "Aim at object…"], ...targets], "", (id) => {
+        if (id !== "")
+          edit(
+            (obj) =>
+              (obj.rotation = aimAt(
+                obj.position,
+                items[id].actor
+                  ? eyesOf(items[id]).eye.toArray()
+                  : items[id].position,
+              )),
+          );
+      });
+    }
+    if (o.fixture === "spot") {
+      field(
+        "Beam angle · 5–150°",
+        "number",
+        o.beam,
+        (obj, v) => (obj.beam = v),
+      ).step = 1;
+      field(
+        "Edge softness · 0–100%",
+        "number",
+        +(o.softness * 100).toFixed(2),
+        (obj, v) => (obj.softness = v / 100),
+      ).step = 1;
+      const note = document.createElement("p");
+      note.textContent =
+        "Use Cinematic to see the beam. Rotate to aim the light.";
+      panel.append(note);
+    } else if (mc) {
       const title = document.createElement("label");
       title.textContent = "Aputure MC · 93 × 61 mm · +Z";
       panel.append(
@@ -653,6 +696,7 @@ for (const name of [
   "Actor",
   "Camera",
   "Light",
+  "Spotlight",
   "Haze volume",
 ])
   $("add").add(new Option(name, name));

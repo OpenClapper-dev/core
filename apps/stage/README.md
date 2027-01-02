@@ -79,7 +79,7 @@ Local Chromium with SwiftShader rendered P8 at 320 × 200 with one bounce and 4 
 
 **Night FX** loads a separate Cinematic study at P8. Three warm panels in B, C and D mimic independent faulty bulbs. B also has steady cool fill. Use **Pause flicker** to hold all lights at their steady output for framing and stills. Playback starts paused with reduced motion enabled. Progressive uses steady light.
 
-Select a light and choose **Use mini LED panel**. Rotate its local +Z axis toward the subject. **Silicone diffuser** widens the beam and reduces its peak. Enable **Faulty bulb** to adjust how often dropouts occur (frequency) and how quickly they recover (speed). Both controls accept 1–10 or 11 for random variation. The effect and fixture settings travel with scene JSON. Playback is local to the preview.
+Select a light and choose **Fixture → Mini LED panel**. Rotate its local +Z axis toward the subject. **Silicone diffuser** widens the beam and reduces its peak. Enable **Faulty bulb** to adjust how often dropouts occur (frequency) and how quickly they recover (speed). Both controls accept 1–10 or 11 for random variation. The effect and fixture settings travel with scene JSON. Playback is local to the preview.
 
 The housing follows the [Aputure MC dimensions](https://aputure.com/en-US/products/mc). The beam, diffuser, intensity and waveform are artistic estimates. The controls follow the MC effect mapping in packages/ext-hardware/src/lighting.ts. Stage sends no hardware commands.
 
@@ -102,3 +102,7 @@ Choose **Actor** or select the bartender in the bar. Set standing height, pose, 
 ## Local haze
 
 Bunkerschanze uses **Interior haze**. Select it from the list to see and place the box in Plan or Orbit. Add **Haze volume** for separate areas. With one or more boxes, haze is zero outside them. Where boxes overlap the denser one wins. Density multiplies the lighting preset's Haze slider. Edge fade specifies the fraction of each dimension to fade inward. Up to six volumes are available. Removing them all returns to global haze. The effect samples light along the camera ray, so very narrow volumes can look noisy. It does not simulate airflow.
+
+## Spotlight
+
+Choose **Spotlight** from Add object or change an existing light's Fixture. In Cinematic the light falls off within a 9 m reach and respects the same wall and door shadows as practicals. Set the full beam angle and edge softness. In Plan or Orbit the selected light shows a guide cone. Aim at object turns the light towards an object's pivot or an actor's eyes once. Aiming does not create a tracking constraint. The beam models illumination on surfaces. Haze shafts currently use sunlight only.

@@ -1,3 +1,4 @@
+import { coneLimits } from "./practical.js";
 import { maxVolumes } from "./haze.js";
 import * as T from "three";
 
@@ -129,7 +130,9 @@ const lightChunk = T.ShaderChunk.lights_fragment_begin.replace(
    vec4 panel=stagePanels[UNROLLED_LOOP_INDEX];
    if(panel.w>0.){
      float facing=dot(normalize(stageRay),panel.xyz);
-     directLight.color*=panel.w>1.? .65*pow(max(0.,(facing+.22)/1.22),.7):pow(max(0.,facing),1.6);
+     vec2 cone=stageCones[UNROLLED_LOOP_INDEX];
+     if(panel.w==3.)directLight.color*=smoothstep(cone.x,cone.y,facing);
+     else directLight.color*=panel.w>1.? .65*pow(max(0.,(facing+.22)/1.22),.7):pow(max(0.,facing),1.6);
    }
    float horizontal=max(length(stageRay.xz),.0001);
    vec2 stageUv=vec2(atan(stageRay.z,stageRay.x)/(2.*PI)+.5,
@@ -139,6 +142,7 @@ const lightChunk = T.ShaderChunk.lights_fragment_begin.replace(
  }`,
 );
 const shaderHeader = `
+uniform vec2 stageCones[${capacity}];
 uniform vec4 stagePanels[${capacity}];
 uniform bool stageCinema;
 uniform float stageMist;
@@ -197,6 +201,9 @@ export function cinematicLighting(renderer, scene, sun, sky) {
   );
   depths.needsUpdate = true;
   const uniforms = {
+    stageCones: {
+      value: Array.from({ length: capacity }, () => new T.Vector2()),
+    },
     stagePanels: {
       value: Array.from({ length: capacity }, () => new T.Vector4(0, 0, 0, 0)),
     },
@@ -281,6 +288,14 @@ export function cinematicLighting(renderer, scene, sun, sky) {
       const panel = uniforms.stagePanels.value[slot++];
       panel.w = 0;
       const state = groups[i].userData;
+      if (o.fixture === "spot") {
+        const n = groups[i].getWorldDirection(new T.Vector3());
+        panel.set(n.x, n.y, n.z, 3);
+        const limits = coneLimits(o.beam, o.softness);
+        uniforms.stageCones.value[slot - 1].fromArray(limits);
+        light.userData.panel = panel.toArray();
+        light.userData.cone = limits;
+      }
       if (state.face) {
         const normal = groups[i].getWorldDirection(new T.Vector3());
         panel.set(normal.x, normal.y, normal.z, o.diffuser ? 2 : 1);

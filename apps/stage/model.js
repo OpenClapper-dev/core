@@ -81,6 +81,14 @@ export function readDocument(doc) {
       return item;
     }
     if (o.kind === "light") {
+      if (o.fixture === "spot") {
+        check(!o.spill && range(o.beam, 5, 150) && range(o.softness, 0, 1));
+        Object.assign(item, {
+          fixture: "spot",
+          beam: o.beam,
+          softness: o.softness,
+        });
+      }
       if (o.fixture === "mc") {
         check(
           !o.spill &&
@@ -232,6 +240,16 @@ export function prop(type) {
       lens: 35,
       width: 36,
       aspect: 2.39,
+    };
+  if (type === "Spotlight")
+    return {
+      ...prop("Light"),
+      name: "Spotlight",
+      fixture: "spot",
+      beam: 45,
+      softness: 0.3,
+      power: 28,
+      rotation: [35, 0, 0],
     };
   if (type === "Light")
     return {

@@ -30,6 +30,7 @@ export function snapshot(groups, shot, sun, sky, look, wear) {
           color: m.color.clone().multiplyScalar(m.intensity).toArray(),
           decay: m.decay,
           panel: m.userData.panel,
+          cone: m.userData.cone,
         });
         continue;
       }

@@ -62,8 +62,8 @@ export function viewport(host, preview, select, commit, addWall) {
       child.material.dispose();
     }
     guides.clear();
-    if (!o.actor) return;
-    const { eye, direction } = eyesOf(o);
+    if (!o.actor && o.fixture !== "spot") return;
+
     const line = (points, color) => {
       const path = new T.Line(
         new T.BufferGeometry().setFromPoints(points),
@@ -77,6 +77,25 @@ export function viewport(host, preview, select, commit, addWall) {
       path.renderOrder = 12;
       guides.add(path);
     };
+    if (o.fixture === "spot") {
+      const start = new T.Vector3(...o.position),
+        rotation = new T.Euler(...o.rotation.map((n) => n * rad), "YXZ");
+      const distance = Math.min(3, 2 / Math.tan((o.beam * Math.PI) / 360)),
+        radius = distance * Math.tan((o.beam * Math.PI) / 360);
+      const ring = Array.from({ length: 33 }, (_, i) =>
+        new T.Vector3(
+          radius * Math.sin((i * Math.PI) / 16),
+          radius * Math.cos((i * Math.PI) / 16),
+          distance,
+        )
+          .applyEuler(rotation)
+          .add(start),
+      );
+      line(ring, 0xffcb70);
+      for (let i = 0; i < 32; i += 8) line([start, ring[i]], 0xffcb70);
+      return;
+    }
+    const { eye, direction } = eyesOf(o);
     line([eye, eye.clone().addScaledVector(direction, 2)], 0x62eee1);
     const route = o.actor.marks.map((m) => new T.Vector3(...m.position));
     if (!route.length) return;

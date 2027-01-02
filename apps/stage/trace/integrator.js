@@ -1,3 +1,4 @@
+import { coneGain } from "../practical.js";
 import { hazeSampler } from "../haze.js";
 import { Vector3, Matrix4 } from "three";
 import { geometry } from "./geometry.js";
@@ -188,9 +189,11 @@ export function tracer(scene) {
           const [x, y, z, type] = light.panel;
           const facing = -towards.dot(axis.set(x, y, z));
           scale *=
-            type === 2
-              ? 0.65 * Math.max(0, (facing + 0.22) / 1.22) ** 0.7
-              : Math.max(0, facing) ** 1.6;
+            type === 3
+              ? coneGain(light.cone, facing)
+              : type === 2
+                ? 0.65 * Math.max(0, (facing + 0.22) / 1.22) ** 0.7
+                : Math.max(0, facing) ** 1.6;
         }
         illuminate(towards, light.color, dist, scale, s.metal);
       }
