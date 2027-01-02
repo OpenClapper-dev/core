@@ -1,3 +1,4 @@
+import { eyesOf } from "./blocking.js";
 import { depthPreview } from "./depth.js";
 import { buildPanel, bulbLevel } from "./practical.js";
 import { snapshot } from "./trace/snapshot.js";
@@ -53,6 +54,46 @@ export function viewport(host, preview, select, commit, addWall) {
   host.append(canvas);
   renderer.autoClear = false;
   const scene = new T.Scene();
+  const guides = new T.Group();
+  scene.add(guides);
+  function updateGuides(o) {
+    for (const child of guides.children) {
+      child.geometry.dispose();
+      child.material.dispose();
+    }
+    guides.clear();
+    if (!o.actor) return;
+    const { eye, direction } = eyesOf(o);
+    const line = (points, color) => {
+      const path = new T.Line(
+        new T.BufferGeometry().setFromPoints(points),
+        new T.LineBasicMaterial({
+          color,
+          transparent: true,
+          opacity: 0.9,
+          depthTest: false,
+        }),
+      );
+      path.renderOrder = 12;
+      guides.add(path);
+    };
+    line([eye, eye.clone().addScaledVector(direction, 2)], 0x62eee1);
+    const route = o.actor.marks.map((m) => new T.Vector3(...m.position));
+    if (!route.length) return;
+    line([...route, new T.Vector3(...o.position)], 0xffb05a);
+    const points = new T.Points(
+      new T.BufferGeometry().setFromPoints(route),
+      new T.PointsMaterial({
+        color: 0xffb05a,
+        size: 8,
+        sizeAttenuation: false,
+        transparent: true,
+        depthTest: false,
+      }),
+    );
+    points.renderOrder = 13;
+    guides.add(points);
+  }
   const plane = new T.LineLoop(
     new T.BufferGeometry().setFromPoints(
       [
@@ -303,6 +344,7 @@ export function viewport(host, preview, select, commit, addWall) {
     showLevel(compare ? leftLevel : fidelity);
     gizmo.detach();
     selected = index;
+    updateGuides(items[selected]);
     active = cam;
     mode = view;
     tick();
@@ -364,6 +406,7 @@ export function viewport(host, preview, select, commit, addWall) {
     shot.aspect = cam.aspect;
     shot.fov = angleOfViewDeg(cam.width / cam.aspect, cam.lens);
     shot.updateProjectionMatrix();
+    guides.visible = mode !== "Camera";
     plane.visible = mode !== "Camera" && selected === active && !!cam.focus;
     if (plane.visible) {
       const width = (cam.focus * cam.width) / cam.lens;
@@ -413,6 +456,7 @@ export function viewport(host, preview, select, commit, addWall) {
       );
       renderer.render(scene, main);
     }
+    guides.visible = false;
     plane.visible = false;
     if (preview.hidden && mode !== "Camera") return;
     const width = preview.hidden

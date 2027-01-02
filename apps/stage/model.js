@@ -1,3 +1,4 @@
+import { poses, actorDefaults, mannequin } from "./blocking.js";
 import { framing, readPreset, focusModel } from "./optics.js";
 import { finishes, decals } from "./surfaces.js";
 import { recipes } from "./detail.js";
@@ -93,6 +94,42 @@ export function readDocument(doc) {
         power: o.power,
         ...(o.spill === true ? { spill: true } : {}),
       };
+    }
+    if (o.kind === "prop" && o.actor) {
+      const { pose, height, shirt, trousers, skin, gaze, marks } = o.actor;
+      check(
+        o.scale.every((n) => n === 1) &&
+          poses.includes(pose) &&
+          range(height, 0.5, 2.5) &&
+          range(gaze, -85, 85) &&
+          [shirt, trousers, skin].every(color),
+      );
+      check(Array.isArray(marks) && marks.length <= 32);
+      item.actor = {
+        pose,
+        height,
+        shirt,
+        trousers,
+        skin,
+        gaze,
+        marks: marks.map((m) => {
+          check(
+            vector(m?.position) &&
+              vector(m.rotation) &&
+              poses.includes(m.pose) &&
+              range(m.gaze, -85, 85),
+          );
+          return {
+            position: m.position,
+            rotation: m.rotation,
+            pose: m.pose,
+            gaze: m.gaze,
+          };
+        }),
+      };
+      item.parts = mannequin(item.actor).parts;
+      check((budget -= item.parts.length) >= 0);
+      return item;
     }
     check(
       o.kind === "prop" &&
@@ -197,21 +234,8 @@ export function prop(type) {
     );
   }
   if (type === "Actor") {
-    const skin = "#d59470";
-    for (const s of [-1, 1])
-      add(
-        cyl(black, s * 0.115, 0.45, 0, 0.165, 0.86),
-        box(dark, s * 0.115, 0.055, 0.04, 0.18, 0.11, 0.29),
-        cyl(red, s * 0.272, 1.16, 0, 0.12, 0.55),
-        ball(skin, s * 0.272, 0.86, 0, 0.115, 0.18),
-      );
-    add(
-      box(red, 0, 1.16, 0, 0.43, 0.63, 0.26),
-      cyl(skin, 0, 1.49, 0, 0.14, 0.15),
-      ball(skin, 0, 1.65, 0, 0.275, 0.34, 0.29),
-      ball(dark, 0, 1.76, -0.028, 0.3, 0.19, 0.3),
-      box(skin, 0, 1.64, 0.144, 0.045, 0.055, 0.04),
-    );
+    o.actor = structuredClone(actorDefaults);
+    o.parts = mannequin(o.actor).parts;
   }
   return o;
 }
@@ -359,9 +383,8 @@ export function bar() {
     -0.84,
     -125,
   );
-  guest.parts
-    .filter((p) => p.color === red)
-    .forEach((p) => (p.color = "#397a84"));
+  guest.actor.shirt = "#397a84";
+  guest.parts = mannequin(guest.actor).parts;
   const a = place(
     { ...prop("Camera"), name: "Camera A" },
     -1.6,

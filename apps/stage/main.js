@@ -1,3 +1,4 @@
+import { poses, eyeDistance } from "./blocking.js";
 import { formats, applyPreset, focusModel, framing } from "./optics.js";
 import { focalsOf } from "@openclapper/model";
 import { looks, controls, readLook } from "./cinema.js";
@@ -28,7 +29,8 @@ const view = viewport(
 function select(index) {
   selected = index;
   if (items[index].kind === "camera") active = index;
-  if (items[index].kind !== "prop" && tool === "scale") tool = "translate";
+  if ((items[index].kind !== "prop" || items[index].actor) && tool === "scale")
+    tool = "translate";
   render();
 }
 function snapshot() {
@@ -85,6 +87,7 @@ function append(o) {
 function duplicate() {
   const o = structuredClone(items[selected]);
   o.position[0] += 0.6;
+  if (o.actor) for (const m of o.actor.marks) m.position[0] += 0.6;
   o.name += " copy";
   delete o.cutaway;
   append(o);
@@ -278,6 +281,76 @@ function compareLenses(cam) {
   }
   dialog.showModal();
 }
+function actorInspector(o) {
+  const a = o.actor,
+    panel = $("inspector");
+  const set = (key) => (obj, v) => (obj.actor[key] = v);
+  choice(
+    "Pose",
+    poses.map((p) => [p, p]),
+    a.pose,
+    (v) => edit((obj) => (obj.actor.pose = v)),
+  );
+  field("Standing height · m", "number", a.height, set("height"));
+  field("Eyeline yaw · °", "number", a.gaze, set("gaze")).step = 5;
+  const distance = eyeDistance(o, items[active]);
+  const focus = button(
+    distance > 0
+      ? "Focus on eyes · " + distance.toFixed(2) + " m"
+      : "Behind camera",
+    () => {
+      const copy = items.slice();
+      copy[active] = {
+        ...items[active],
+        focus: +distance.toFixed(3),
+        aperture: items[active].aperture ?? 2.8,
+      };
+      change(copy, selected);
+    },
+  );
+  focus.disabled = distance <= 0;
+  panel.append(focus);
+  const label = document.createElement("h3");
+  label.textContent = "Blocking marks";
+  panel.append(label);
+  const record = button("Add mark", () =>
+    edit((obj) =>
+      obj.actor.marks.push({
+        position: [...obj.position],
+        rotation: [...obj.rotation],
+        pose: a.pose,
+        gaze: a.gaze,
+      }),
+    ),
+  );
+  record.disabled = a.marks.length >= 32;
+  panel.append(record);
+  a.marks.forEach((m, i) => {
+    const row = document.createElement("div");
+    row.className = "row";
+    const jump = button(i + 1 + " · " + m.pose, () =>
+      edit((obj) => {
+        obj.position = [...m.position];
+        obj.rotation = [...m.rotation];
+        obj.actor.pose = m.pose;
+        obj.actor.gaze = m.gaze;
+      }),
+    );
+    jump.title = m.position.join(", ") + " m";
+    row.append(
+      jump,
+      button("Remove", () => edit((obj) => obj.actor.marks.splice(i, 1))),
+    );
+    panel.append(row);
+  });
+  for (const key of ["shirt", "trousers", "skin"])
+    field(key, "color", a[key], set(key));
+  panel.append(
+    button("Export object", () =>
+      save({ version: 1, type: "object", item: o }),
+    ),
+  );
+}
 function inspector(o) {
   const panel = $("inspector");
   panel.replaceChildren();
@@ -297,7 +370,7 @@ function inspector(o) {
       },
       op === tool,
     );
-    b.disabled = op === "scale" && o.kind !== "prop";
+    b.disabled = op === "scale" && (o.kind !== "prop" || o.actor);
     tools.append(b);
   }
   panel.append(tools);
@@ -316,7 +389,7 @@ function inspector(o) {
       );
       continue;
     }
-    if (key === "scale" && o.kind !== "prop") continue;
+    if (key === "scale" && (o.kind !== "prop" || o.actor)) continue;
     const label = document.createElement("label");
     label.textContent = title + "  /  X Y Z";
     const row = document.createElement("div");
@@ -343,7 +416,8 @@ function inspector(o) {
         o.daylight ?? 1,
         (obj, v) => (obj.daylight = v),
       ).step = 0.05;
-  } else if (o.kind === "light") {
+  } else if (o.actor) actorInspector(o);
+  else if (o.kind === "light") {
     const mc = o.fixture === "mc";
     panel.append(
       button(mc ? "Use point light" : "Use mini LED panel", () =>
