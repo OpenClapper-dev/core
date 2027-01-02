@@ -1,7 +1,7 @@
 import { render } from "preact";
 import { Button, TextInput } from "@openclapper/design";
 
-export function shotPanel({ shots, create, review }) {
+export function shotPanel(root, { shots, create, review }) {
   render(
     <>
       <h3>
@@ -28,22 +28,15 @@ export function shotPanel({ shots, create, review }) {
         </Button>
       ))}
     </>,
-    document.getElementById("shots"),
+    root.getElementById("shots"),
   );
 }
 
-export function showShot({
-  shot,
-  index,
-  count,
-  picture,
-  review,
-  rename,
-  load,
-  remove,
-  save,
-}) {
-  const dialog = document.getElementById("review");
+export function showShot(
+  root,
+  { shot, index, count, picture, review, rename, load, remove, save },
+) {
+  const dialog = root.getElementById("review");
   const cam = shot.camera;
   render(
     <>

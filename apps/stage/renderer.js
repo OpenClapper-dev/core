@@ -15,7 +15,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { angleOfViewDeg } from "@openclapper/fov-math";
 
-const geometries = {
+const makeGeometry = () => ({
   box: new T.BoxGeometry(),
   edge: new RoundedBoxGeometry(1, 1, 1, 1, 0.009),
   bevel: new RoundedBoxGeometry(1, 1, 1, 1, 0.065),
@@ -25,9 +25,12 @@ const geometries = {
   pin: new T.CylinderGeometry(0.5, 0.5, 1, 7),
   sphere: new T.SphereGeometry(0.5, 16, 12),
   cylinder: new T.CylinderGeometry(0.5, 0.5, 1, 20),
-};
+});
 const rad = Math.PI / 180;
 export function viewport(host, preview, select, commit, addWall) {
+  let disposed = false;
+  const geometries = makeGeometry();
+  const root = host.getRootNode();
   const surface = document.createElement("canvas");
   const context = surface.getContext("webgl2", { antialias: true });
   if (!context) {
@@ -40,13 +43,13 @@ export function viewport(host, preview, select, commit, addWall) {
     context,
     antialias: true,
   });
-  const stats = metrics(renderer, document.getElementById("monitor"));
+  const stats = metrics(renderer, root.getElementById("monitor"));
   let look = looks["Late sun"];
   let photos = true,
     compare = false,
     leftLevel,
     rightLevel;
-  const wipe = document.getElementById("wipe");
+  const wipe = root.getElementById("wipe");
   let grass = true,
     fraction = 0.5,
     fidelity = "Blockout";
@@ -360,11 +363,10 @@ export function viewport(host, preview, select, commit, addWall) {
       progressiveLevel && view === "Camera",
       geometry === "Compare45",
     );
-    document.getElementById("stats").disabled = trace.active;
+    root.getElementById("stats").disabled = trace.active;
     stats.toggle(
       !trace.active &&
-        document.getElementById("stats").getAttribute("aria-pressed") ===
-          "true",
+        root.getElementById("stats").getAttribute("aria-pressed") === "true",
     );
     fidelity = progressiveLevel ? "Cinematic" : geometry;
     const levels = {
@@ -374,8 +376,8 @@ export function viewport(host, preview, select, commit, addWall) {
     }[fidelity];
     compare = !!levels;
     [leftLevel, rightLevel] = levels ?? [fidelity, fidelity];
-    document.getElementById("before").textContent = leftLevel;
-    document.getElementById("after").textContent = rightLevel;
+    root.getElementById("before").textContent = leftLevel;
+    root.getElementById("after").textContent = rightLevel;
     wipe.hidden = !compare && geometry !== "Compare45";
     if (trace.active) trace.divide(fraction);
     if (data !== items) rebuild(data);
@@ -579,10 +581,12 @@ export function viewport(host, preview, select, commit, addWall) {
     if (changed) invalidate();
   }
   function invalidate() {
+    if (disposed) return;
     trace.reset();
     if (!queued) {
       queued = true;
       requestAnimationFrame((now) => {
+        if (disposed) return;
         queued = false;
         draw();
         if (
@@ -678,12 +682,31 @@ export function viewport(host, preview, select, commit, addWall) {
       aperture: items[active].aperture ?? 2.8,
     });
   });
-  new ResizeObserver(resize).observe(host);
+  const observer = new ResizeObserver(resize);
+  observer.observe(host);
   return {
     update,
     playFx(on) {
       playing = on;
       tick();
+    },
+    dispose() {
+      disposed = true;
+      clearTimeout(fxTimer);
+      observer.disconnect();
+      trace.update(false, false);
+      controls.forEach((c) => c.dispose());
+      gizmo.dispose();
+      scene.traverse((m) => {
+        if (m.isInstancedMesh) m.dispose();
+        m.geometry?.dispose();
+        if (m.material?.isMaterial) {
+          m.material.map?.dispose();
+          m.material.dispose();
+        }
+      });
+      renderer.dispose();
+      renderer.forceContextLoss();
     },
     restart: drafting.reset,
     setLook(settings) {
@@ -696,6 +719,7 @@ export function viewport(host, preview, select, commit, addWall) {
     },
     async loadPack(data) {
       await library.load(data);
+      if (disposed) return;
       showLevel(compare ? leftLevel : fidelity);
       invalidate();
     },

@@ -1,5 +1,5 @@
-const $ = (id) => document.getElementById(id);
 export function progressive(host, capture) {
+  const $ = (id) => host.getRootNode().getElementById(id);
   const canvas = document.createElement("canvas");
   canvas.id = "resolved";
   canvas.hidden = true;

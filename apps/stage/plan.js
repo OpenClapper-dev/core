@@ -2,7 +2,7 @@ import { pointAt, snap, wall } from "./walls.js";
 
 // A screen-space overlay keeps measurements legible at any zoom.
 export function planTools(canvas, plan, add, invalidate) {
-  const $ = (id) => document.getElementById(id);
+  const $ = (id) => canvas.getRootNode().getElementById(id);
   const overlay = $("drawing");
   let start,
     mouse,
