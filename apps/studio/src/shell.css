@@ -374,4 +374,5 @@ body.wm-gesture { user-select: none; }
 .st-secret { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-3); }
 .oc-boot .st-secret { margin-top: 0; }
 .st-secret code { flex: 1; min-width: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); background: var(--surface-sunken); font: var(--weight-medium) var(--font-size-sm)/1.4 var(--font-mono); overflow-wrap: anywhere; }
-.st-codes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3) var(--space-5); margin: 0; padding: var(--space-5); list-style: none; border-radius: var(--radius-control); background: var(--surface-sunken); font: var(--weight-medium) var(--font-size-sm)/1.3 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Two beside each other where both fit, a code is 17 characters; below each other on a narrow page. */
+.st-codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(17ch, 1fr)); gap: var(--space-3) var(--space-5); margin: 0; padding: var(--space-5); list-style: none; border-radius: var(--radius-control); background: var(--surface-sunken); font: var(--weight-medium) var(--font-size-sm)/1.3 var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
