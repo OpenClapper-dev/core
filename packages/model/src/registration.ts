@@ -15,7 +15,7 @@ export const REGISTRATION = {
   perNetwork: 5, mailsPerNetwork: 20, networkWindow: HOUR,
   /** Addresses a network confirms per day: a crew in one office, not a whole waiting list. */
   confirmsPerNetwork: 20, confirmWindow: DAY,
-  /** Tries to sign in of a network in a quarter of an hour, right or wrong. */
+  /** Tries to sign in of a network in a quarter of an hour that did not sign in. */
   signInsPerNetwork: 50, signInWindow: 15 * MINUTE,
   /** Tries of an address per day, and how many of them send a mail: to register and for a new password each on their own. */
   triesPerAddress: 10, mailsPerAddress: 5, addressWindow: DAY,

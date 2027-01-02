@@ -1,7 +1,7 @@
 import { REGISTRATION, type AccountStatus } from "@openclapper/model";
 import { burnVerification, hashPassword, HttpError, json, passwordProblem, readObject, readSmallObject, targetIterations, verifyPassword, type Router } from "@openclapper/service-kit";
 import type { AuthProvider, PublicCtx } from "./provider.ts";
-import { networkOf, over, tooMany } from "./limits.ts";
+import { networkOf, over, tooMany, uncount } from "./limits.ts";
 import { registerRegistration } from "./registration.ts";
 import { CLEAR_COOKIE, createSession, deleteSession, requestToken, resolveSession, sessionCookie, sha256Hex, type SessionClient } from "./sessions.ts";
 
@@ -44,7 +44,8 @@ export const provider: AuthProvider = {
       const client: SessionClient = b.client === "mobile" ? "mobile" : "dashboard";
       if (!email || !password) throw new HttpError(400, "email and password are required");
       if (email.length > 320 || password.length > 200) throw new HttpError(401, BAD_CREDENTIALS);
-      const wait = await over(env, `sign-in:${networkOf(request)}`, REGISTRATION.signInsPerNetwork, REGISTRATION.signInWindow);
+      // Counted before the password is checked, so that many tries at once all count; one that signs in is taken back.
+      const network = `sign-in:${networkOf(request)}`, wait = await over(env, network, REGISTRATION.signInsPerNetwork, REGISTRATION.signInWindow);
       if (wait !== null) return tooMany("limit", wait);
       const target = targetIterations(env);
       const user = await env.DB.prepare(
@@ -65,6 +66,7 @@ export const provider: AuthProvider = {
         await env.DB.prepare("UPDATE users SET password_hash = ?2 WHERE id = ?1").bind(user.id, await hashPassword(password, target)).run();
       }
       const session = await createSession(env, user.id, client);
+      await uncount(env, network);
       const body = {
         user: { id: user.id, email: user.email, name: user.name },
         expires_at: session.expiresAt,

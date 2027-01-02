@@ -18,6 +18,15 @@ export async function over(env: Db, what: string, limit: number, seconds: number
   return row.count <= limit ? null : Math.max(1, Math.ceil((Date.parse(row.resets_at) - now) / 1000));
 }
 
+/** Whether `what` is at its limit, without counting: null, or the seconds until it counts anew. For what counts only once it was done. */
+export async function full(env: Db, what: string, limit: number): Promise<number | null> {
+  const now = Date.now();
+  const row = await env.DB.prepare("SELECT resets_at FROM rate_limits WHERE key = ?1 AND count >= ?2 AND resets_at > ?3").bind(await sha256Hex(what), limit, new Date(now).toISOString()).first<{ resets_at: string }>();
+  return row && Math.max(1, Math.ceil((Date.parse(row.resets_at) - now) / 1000));
+}
+/** Takes one count back: it was counted before it was known to be harmless. */
+export const uncount = async (env: Db, what: string) => env.DB.prepare("UPDATE rate_limits SET count = count - 1 WHERE key = ?1 AND count > 0").bind(await sha256Hex(what)).run();
+
 /** The answer to one too many: why, and the seconds until it counts anew. */
 export const tooMany = (reason: "limit" | "wait" | "spent", seconds: number) => json({ error: "too many tries", reason, retry_after: seconds }, 429);
 

@@ -256,7 +256,25 @@ describe("limits", () => {
     expect(await ok(confirm(links.at(-1)))).toMatchObject({ state: "confirmed" });
   });
 
-  test("signing in: fifty tries of a network in a quarter of an hour, right or wrong, for every address alike", async () => {
+  test("one link sent many times at once uses up one confirmation of its network, not the others'", async () => {
+    const from = "203.0.113.51", emails = [address(), address()];
+    for (const email of emails) await ok(register(email));
+    const all = await Promise.all(Array.from({ length: REGISTRATION.confirmsPerNetwork + 5 }, (_, i) => confirm(linkOf(mail[0]), `password number ${i}`, from)));
+    const states = await Promise.all(all.map(async (r) => ((await r.json()) as { state: string }).state));
+    expect(states.filter((s) => s === "confirmed")).toHaveLength(1);
+    expect(states.filter((s) => s === "used")).toHaveLength(states.length - 1);
+    expect(await ok(confirm(linkOf(mail[1]), PASSWORD, from))).toMatchObject({ state: "confirmed", email: emails[1] });
+  });
+
+  test("who signs in does not count; an exceeded network is refused all the same, and many tries at once all count", async () => {
+    const u = await newUser({ signIn: false }), from = "203.0.113.61";
+    for (let i = 0; i < REGISTRATION.signInsPerNetwork + 10; i++) await ok(login(u.email, u.password, from));
+    const codes = (await Promise.all(Array.from({ length: REGISTRATION.signInsPerNetwork + 10 }, () => login(u.email, "wrong password", from)))).map((r) => r.status);
+    expect([codes.filter((c) => c === 401).length, codes.filter((c) => c === 429).length]).toEqual([REGISTRATION.signInsPerNetwork, 10]);
+    await ok(login(u.email, u.password, from), 429);
+  });
+
+  test("signing in: fifty wrong tries of a network in a quarter of an hour, for every address alike", async () => {
     const u = await newUser({ signIn: false }), from = "203.0.113.60";
     for (let i = 0; i < REGISTRATION.signInsPerNetwork; i++) await ok(login(i % 2 ? u.email : address(), "wrong password", from), 401);
     for (const [email, password] of [[u.email, u.password], [address(), "wrong password"]]) expect(await ok(login(email, password, from), 429)).toMatchObject({ reason: "limit", retry_after: expect.any(Number) });

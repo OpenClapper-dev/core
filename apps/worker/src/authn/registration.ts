@@ -9,7 +9,7 @@
 import { emailProblem, mailbox, nameProblem, REGISTRATION, type AccountStatus } from "@openclapper/model";
 import { hashPassword, json, mails, NO_PASSWORD, passwordProblem, post, postOf, readSmallObject, targetIterations, type Post, type Router } from "@openclapper/service-kit";
 import type { Env } from "../index.ts";
-import { networkOf, over, tooMany } from "./limits.ts";
+import { full, networkOf, over, tooMany } from "./limits.ts";
 import type { PublicCtx } from "./provider.ts";
 import { randomToken, sha256Hex } from "./sessions.ts";
 import { againToken, tokenId, until, type Again } from "./tokens.ts";
@@ -162,12 +162,14 @@ export function registerRegistration(r: Router<PublicCtx>) {
     if (problem) return wrongField("password", problem);
     const link = await linkState(env, id);
     if (link.state !== "open") return said(link);
-    const net = await over(env, `confirm:${networkOf(request)}`, REGISTRATION.confirmsPerNetwork, REGISTRATION.confirmWindow);
-    if (net !== null) return tooMany("limit", net);
+    // Only an address that was confirmed counts, so that one link sent many times uses up nobody else's.
+    const network = `confirm:${networkOf(request)}`, wait = await full(env, network, REGISTRATION.confirmsPerNetwork);
+    if (wait !== null) return tooMany("limit", wait);
     const hash = await hashPassword(b.password as string, targetIterations(env)), now = until(0);
     // The token is asked for again: a new registration of the address, or the same link sent twice, may have come first.
     const done = await env.DB.prepare("UPDATE users SET status = 'pending', password_hash = ?4, confirmed_at = ?2, updated_at = ?2 WHERE id = ?1 AND status = 'unconfirmed' AND EXISTS (SELECT 1 FROM auth_tokens WHERE id = ?3 AND purpose = 'confirm')").bind(link.user, now, id, hash).run();
     if (!done.meta.changes) return said(await linkState(env, id));
+    await over(env, network, REGISTRATION.confirmsPerNetwork, REGISTRATION.confirmWindow);
     later(ctx, () => tellOperator(env, url.hostname));
     return json({ state: "confirmed", email: link.email });
   });
