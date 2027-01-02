@@ -1,6 +1,6 @@
 import { looks, controls, readLook } from "./cinema.js";
 import { finishes, finishFor } from "./surfaces.js";
-import { bunker, vault, steelDoor, scaffold } from "./bunker.js";
+import { nightBunker, bunker, vault, steelDoor, scaffold } from "./bunker.js";
 import { openingFor } from "./walls.js";
 let drawing = false,
   lighting = readLook();
@@ -172,7 +172,9 @@ function inspector(o) {
   }
   if (o.kind === "camera") {
     field("Lens · mm", "number", o.lens, (obj, v) => (obj.lens = v)).step = 1;
-    if ($("fidelity").value !== "Cinematic")
+    if (
+      !["Cinematic", "Progressive", "Compare45"].includes($("fidelity").value)
+    )
       field(
         "Daylight multiplier",
         "number",
@@ -192,13 +194,64 @@ function inspector(o) {
       (obj, v) => (obj.aspect = v),
     );
   } else if (o.kind === "light") {
-    const spill = document.createElement("input");
-    spill.type = "checkbox";
-    spill.checked = !!o.spill;
-    spill.onchange = () => edit((obj) => (obj.spill = spill.checked));
-    const label = document.createElement("label");
-    label.append(spill, " Daylight spill");
-    panel.append(label);
+    const mc = o.fixture === "mc";
+    panel.append(
+      button(mc ? "Use point light" : "Use mini LED panel", () =>
+        edit((obj) => {
+          if (mc) delete obj.fixture;
+          else
+            Object.assign(obj, {
+              fixture: "mc",
+              spill: false,
+              diffuser: true,
+              effect: "steady",
+              frequency: 5,
+              speed: 5,
+            });
+        }),
+      ),
+    );
+    if (mc) {
+      const title = document.createElement("label");
+      title.textContent = "Aputure MC · 93 × 61 mm · +Z";
+      panel.append(
+        title,
+        button(
+          "Silicone diffuser",
+          () => edit((obj) => (obj.diffuser = !o.diffuser)),
+          o.diffuser,
+        ),
+        button(
+          "Faulty bulb",
+          () =>
+            edit(
+              (obj) =>
+                (obj.effect = o.effect === "steady" ? "faulty_bulb" : "steady"),
+            ),
+          o.effect === "faulty_bulb",
+        ),
+      );
+      if (o.effect === "faulty_bulb")
+        for (const key of ["frequency", "speed"]) {
+          const input = field(
+            (key === "speed" ? "Speed" : "Frequency") + " · 11 random",
+            "number",
+            o[key],
+            (obj, v) => (obj[key] = v),
+          );
+          input.min = 1;
+          input.max = 11;
+          input.step = 1;
+        }
+    } else {
+      const spill = document.createElement("input");
+      spill.type = "checkbox";
+      spill.checked = !!o.spill;
+      spill.onchange = () => edit((obj) => (obj.spill = spill.checked));
+      const label = document.createElement("label");
+      label.append(spill, " Daylight spill");
+      panel.append(label);
+    }
     field("Intensity", "number", o.power, (obj, v) => (obj.power = v)).step = 1;
     field("Light color", "color", o.color, (obj, v) => (obj.color = v));
   } else {
@@ -279,7 +332,8 @@ function render() {
   if (drawing)
     $("hint").textContent =
       "Click corners · Centreline lengths · Right drag to pan · Esc to finish";
-  $("split34").disabled =
+  $("split45").disabled =
+    $("split34").disabled =
     $("split23").disabled =
     $("split").disabled =
       mode !== "Camera";
@@ -287,14 +341,24 @@ function render() {
     $("fidelity").value = "Textured";
   if (mode !== "Camera" && $("fidelity").value === "Compare34")
     $("fidelity").value = "Cinematic";
-  $("lighting").hidden = !["Cinematic", "Compare34"].includes(
-    $("fidelity").value,
-  );
+  if (mode !== "Camera" && $("fidelity").value === "Compare45")
+    $("fidelity").value = "Progressive";
+  $("fx").hidden =
+    !items.some((o) => o.effect === "faulty_bulb") ||
+    !["Cinematic", "Compare34"].includes($("fidelity").value);
+  $("lighting").hidden = ![
+    "Progressive",
+    "Compare45",
+    "Cinematic",
+    "Compare34",
+  ].includes($("fidelity").value);
   $("textures").hidden = ![
     "Textured",
     "Compare23",
     "Cinematic",
     "Compare34",
+    "Progressive",
+    "Compare45",
   ].includes($("fidelity").value);
   if (!$("textures").hidden && items.some((o) => o.decal)) ensurePack();
 
@@ -407,7 +471,16 @@ function save(doc) {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 $("save").onclick = () => save({ version: 1, type: "scene", items, lighting });
-$("still").onclick = () => download(view.still(), "frame.png");
+$("still").onclick = () => {
+  const frame = view.frame();
+  if (!frame) return download(view.still(), "frame.png");
+  frame.toBlob((blob) => {
+    if (!blob) return alert("PNG export failed. Try a smaller render width.");
+    const url = URL.createObjectURL(blob);
+    download(url, "stage-render.png");
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  });
+};
 $("load").onclick = () => $("file").click();
 $("file").onchange = async () => {
   const file = $("file").files[0];
@@ -507,6 +580,30 @@ $("room").querySelector("form").onsubmit = (e) => {
   mode = "Plan";
   change(room(width, depth, height, thickness), 3, 0);
   view.fit(width + thickness, depth + thickness);
+};
+let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+function playback() {
+  $("fx").textContent = playing ? "Pause flicker" : "Play flicker";
+  view.playFx(playing);
+}
+$("fx").onclick = () => {
+  playing = !playing;
+  playback();
+};
+playback();
+$("night").onclick = () => {
+  clearReference();
+  drawing = false;
+  mode = "Camera";
+  $("fidelity").value = "Cinematic";
+  const data = nightBunker();
+  change(
+    data,
+    data.findIndex((o) => o.fixture === "mc"),
+    7,
+    readLook({ preset: "Moonlight", fixtures: 1 }),
+  );
+  view.fit(14, 15, 3);
 };
 $("bunker").onclick = () => {
   clearReference();

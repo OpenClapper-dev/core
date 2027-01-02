@@ -125,6 +125,11 @@ const lightChunk = T.ShaderChunk.lights_fragment_begin.replace(
   `$&
  if(stageCinema && directLight.visible){
    vec3 stageRay=transpose(mat3(viewMatrix))*(geometryPosition-pointLight.position);
+   vec4 panel=stagePanels[UNROLLED_LOOP_INDEX];
+   if(panel.w>0.){
+     float facing=dot(normalize(stageRay),panel.xyz);
+     directLight.color*=panel.w>1.? .65*pow(max(0.,(facing+.22)/1.22),.7):pow(max(0.,facing),1.6);
+   }
    float horizontal=max(length(stageRay.xz),.0001);
    vec2 stageUv=vec2(atan(stageRay.z,stageRay.x)/(2.*PI)+.5,
      (float(UNROLLED_LOOP_INDEX)+clamp(atan(stageRay.y,horizontal)/PI+.5,.004,.996))/${capacity}.);
@@ -133,6 +138,7 @@ const lightChunk = T.ShaderChunk.lights_fragment_begin.replace(
  }`,
 );
 const shaderHeader = `
+uniform vec4 stagePanels[${capacity}];
 uniform bool stageCinema;
 uniform float stageMist;
 uniform vec3 stageSun;
@@ -170,6 +176,9 @@ export function cinematicLighting(renderer, scene, sun, sky) {
   );
   depths.needsUpdate = true;
   const uniforms = {
+    stagePanels: {
+      value: Array.from({ length: capacity }, () => new T.Vector4(0, 0, 0, 0)),
+    },
     stageCinema: { value: false },
     stageSun: { value: new T.Color() },
     stageMist: { value: 0 },
@@ -225,12 +234,28 @@ export function cinematicLighting(renderer, scene, sun, sky) {
         camera?.daylight === undefined ? "#323b44" : "#bfd8de",
       );
     }
+    let slot = 0;
     items.forEach((o, i) => {
       if (o.kind !== "light") return;
       const light = groups[i].children[1];
       light.color.set(o.color);
       light.decay = cinema && o.spill ? 1 : 2;
       light.intensity = o.power;
+      const panel = uniforms.stagePanels.value[slot++];
+      panel.w = 0;
+      const state = groups[i].userData;
+      if (state.face) {
+        const normal = groups[i].getWorldDirection(new T.Vector3());
+        panel.set(normal.x, normal.y, normal.z, o.diffuser ? 2 : 1);
+        light.intensity *= cinema ? (state.level ?? 1) : 1;
+        const output = light.intensity * (cinema ? options.fixtures : 1);
+        state.face.material.color
+          .copy(light.color)
+          .multiplyScalar(output * (o.diffuser ? 0.85 : 1.35));
+        state.halo.material.color.copy(light.color);
+        state.halo.material.opacity = cinema ? Math.min(0.8, output * 0.17) : 0;
+        light.userData.panel = panel.toArray();
+      }
       if (!cinema) return;
       if (o.spill) {
         light.color.lerp(sun.color, 0.55);

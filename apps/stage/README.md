@@ -64,3 +64,21 @@ The four presets set the sun, sky, practical lights, haze and exposure. Sun dire
 Cinematic uses one lighting setup across cameras. Earlier levels retain their per-camera daylight multiplier. On a point light, Daylight spill makes its output follow sunlight and sky fill. Use these lights near openings for approximate bounce. Other point lights follow Practical lights. This is a relative preview for blocking, not a calibrated exposure or indirect lighting simulation.
 
 Sun shadows use the scene meshes within a 16 m shadow region around the origin. Haze samples that same shadow map. Point light visibility uses a coarser depth map of wall openings and upright steel doors, updated after edits. Furniture and actors do not block those point lights. Very thin edges can leak light. Orbit cutaways affect shadows, so check the final composition in Camera. Stats includes the point light depth atlas. Draft lowers the pixel workload while keeping the lighting effects.
+
+## 5 · Progressive camera renders
+
+Open Bunkerschanze, select P8 in Camera and choose **Progressive** or **Compare 4–5**. The left side shows Cinematic. Drag the divider to inspect the ceiling ribs and lettering. Try P4 with Late sun for shadows. Compare Direct only with one or two bounces for light spilling into dark areas and rough reflections on metal. The current lighting rig still includes ambient fill and any authored spill lights.
+
+Stage keeps the Cinematic preview while editing and in Orbit. After 450 ms idle in Camera, a CPU worker traces the visible geometry, including props that can block practical lights. Each completed pass replaces the preview. Changing the scene, camera or lighting starts over. Stop preserves the last complete pass. Restart begins from scratch. Export render PNG saves that entire camera frame even during comparison. If workers are unavailable or the scene exceeds 750,000 triangles, use the Cinematic fallback.
+
+Start at 160 or 320 px. Double the width for roughly four times the work at the same samples per pixel (spp). Up to 3840 px is available for stills. Low sample counts can show grain. The first 32 passes smooth indirect lighting within each surface. Lighting, haze and reflections are approximate. The memory estimate covers triangle and index buffers, the acceleration tree, maps, accumulation and two RGBA frames. Browser, temporary build and WebGL memory are additional.
+
+Local Chromium with SwiftShader rendered P8 at 320 × 200 with one bounce and 4 spp in 18.2 s (~20 MiB estimated). A separate table, wall and point light scene at 1920 × 1080 with one bounce and 1 spp took 6.8 s (~72 MiB). These are single runs after idle, excluding PNG encoding. Hardware GPU comparisons remain open.
+
+## Night FX · Mini LED practicals
+
+**Night FX** loads a separate Cinematic study at P8. Three warm panels in B, C and D mimic independent faulty bulbs. B also has steady cool fill. Use **Pause flicker** to hold all lights at their steady output for framing and stills. Playback starts paused with reduced motion enabled. Progressive uses steady light.
+
+Select a light and choose **Use mini LED panel**. Rotate its local +Z axis toward the subject. **Silicone diffuser** widens the beam and reduces its peak. Enable **Faulty bulb** to adjust how often dropouts occur (frequency) and how quickly they recover (speed). Both controls accept 1–10 or 11 for random variation. The effect and fixture settings travel with scene JSON. Playback is local to the preview.
+
+The housing follows the [Aputure MC dimensions](https://aputure.com/en-US/products/mc). The beam, diffuser, intensity and waveform are artistic estimates. The controls follow the MC effect mapping in packages/ext-hardware/src/lighting.ts. Stage sends no hardware commands.

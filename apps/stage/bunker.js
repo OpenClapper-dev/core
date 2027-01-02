@@ -442,3 +442,51 @@ export function bunker() {
   light("D · Work light", 4.65, 2.05, 1.91, 4, "#ffedcd");
   return items;
 }
+
+// Separate lighting study so the atlas scene stays unchanged.
+export function nightBunker() {
+  const items = bunker().filter((o) => o.kind !== "light" || o.spill);
+  function panel(name, position, yaw, power, color, diffuser, frequency) {
+    items.push({
+      ...prop("Light"),
+      name,
+      position,
+      rotation: [8, yaw, 0],
+      power,
+      color,
+      fixture: "mc",
+      diffuser,
+      effect: frequency ? "faulty_bulb" : "steady",
+      frequency: frequency || 5,
+      speed: 5,
+    });
+  }
+  panel(
+    "B · MC 01 · Faulty bulb",
+    [1.174, 1.92, -3.61],
+    -90,
+    4.4,
+    "#ffb068",
+    false,
+    6,
+  );
+  panel(
+    "B · MC 02 · Cool fill",
+    [-3.65, 1.68, -0.18],
+    180,
+    1.85,
+    "#83adff",
+    true,
+  );
+  panel("C · MC 03 · Faulty bulb", [4.65, 2, -4.42], 0, 4, "#ffcb89", true, 4);
+  panel(
+    "D · MC 04 · Faulty bulb",
+    [6.57, 1.86, 1.67],
+    -90,
+    3.8,
+    "#ff9b55",
+    true,
+    7,
+  );
+  return items;
+}

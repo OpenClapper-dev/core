@@ -6,6 +6,8 @@
   <link rel="stylesheet" href="./style.css" />
   <header>
     <strong><i>◩</i> Stage</strong><button id="bunker">Bunkerschanze</button
+    ><button id="night" title="Bunkerschanze with flickering practical lights">
+      ☾ Night FX</button
     ><button id="undo">↶ Undo</button><button id="redo">↷ Redo</button>
     <div class="space"></div>
     <button id="new">New room</button><button id="draw">Draw walls</button>
@@ -22,6 +24,7 @@
       <div id="lighting" hidden>
         <h3>Lighting <button id="resetLook">Reset</button></h3>
         <select id="look" aria-label="Lighting preset"></select>
+        <button id="fx" hidden>Pause flicker</button>
         <div id="controls"></div>
       </div>
       <h3>Scene <small id="count"></small></h3>
@@ -41,6 +44,8 @@
           <option>Detailed</option>
           <option>Textured</option>
           <option>Cinematic</option>
+          <option>Progressive</option>
+          <option id="split45" value="Compare45">Compare 4–5</option>
           <option id="split34" value="Compare34">Compare 3–4</option>
           <option id="split" value="Compare">Compare 1–2</option>
           <option id="split23" value="Compare23">Compare 2–3</option></select
@@ -70,6 +75,34 @@
         ><span id="packState">Procedural</span
         ><button id="packButton">Load texture pack</button
         ><input id="packFile" type="file" accept=".json" hidden />
+      </div>
+      <div id="renderPanel" hidden>
+        <div class="renderSettings">
+          <select id="renderWidth" aria-label="Render width">
+            <option value="160">160 px</option>
+            <option selected value="320">320 px</option>
+            <option value="640">640 px</option>
+            <option value="1280">1280 px</option>
+            <option value="1920">1920 px</option>
+            <option value="3840">3840 px</option>
+          </select>
+          <select id="samples" aria-label="Samples per pixel">
+            <option>1</option>
+            <option>4</option>
+            <option selected>8</option>
+            <option>32</option>
+            <option>128</option>
+          </select>
+          spp
+          <select id="bounces" aria-label="Indirect bounces">
+            <option value="0">Direct only</option>
+            <option selected value="1">1 bounce</option>
+            <option value="2">2 bounces</option>
+          </select>
+          <button id="renderStop">Stop</button>
+          <output id="renderStatus"></output>
+        </div>
+        <progress id="renderProgress" max="1" value="0"></progress>
       </div>
       <div id="build" hidden>
         <label

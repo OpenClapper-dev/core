@@ -54,6 +54,22 @@ export function readDocument(doc) {
       return { ...item, lens: o.lens, width: o.width, aspect: o.aspect };
     }
     if (o.kind === "light") {
+      if (o.fixture === "mc") {
+        check(
+          !o.spill &&
+            typeof o.diffuser === "boolean" &&
+            ["steady", "faulty_bulb"].includes(o.effect),
+        );
+        for (const n of [o.frequency, o.speed])
+          check(Number.isInteger(n) && range(n, 1, 11));
+        Object.assign(item, {
+          fixture: o.fixture,
+          diffuser: o.diffuser,
+          effect: o.effect,
+          frequency: o.frequency,
+          speed: o.speed,
+        });
+      }
       check(++lights <= 12 && color(o.color) && range(o.power, 0, 250));
       return {
         ...item,

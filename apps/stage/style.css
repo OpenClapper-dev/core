@@ -406,3 +406,38 @@ nav {
   width: auto;
   accent-color: #ffc587;
 }
+#resolved {
+  position: absolute;
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: var(--frame-width);
+  height: var(--frame-height);
+  pointer-events: none;
+}
+#renderPanel {
+  padding: 0 12px 6px;
+}
+.renderSettings {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: #adafb3;
+  font-size: 12px;
+}
+.renderSettings select,
+.renderSettings button {
+  padding: 4px;
+  color: #f5e8d8;
+}
+#renderStatus {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+#renderProgress {
+  width: 100%;
+  height: 5px;
+  accent-color: #ffc587;
+}

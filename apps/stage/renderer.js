@@ -1,3 +1,6 @@
+import { buildPanel, bulbLevel } from "./practical.js";
+import { snapshot } from "./trace/snapshot.js";
+import { progressive } from "./trace/progressive.js";
 import { cinematicLighting, looks } from "./cinema.js";
 import { materialLibrary } from "./materials.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -85,13 +88,31 @@ export function viewport(host, preview, select, commit, addWall) {
     tool,
     hidePreview = false,
     queued = false;
+  const trace = progressive(host, () =>
+    snapshot(groups, shot, sun, sky, look, library.wear.value),
+  );
   const drafting = planTools(canvas, plan, addWall, invalidate);
   let drawing = false;
   const materials = new Map();
+  const haloCanvas = document.createElement("canvas");
+  haloCanvas.width = haloCanvas.height = 128;
+  const ctx = haloCanvas.getContext("2d");
+  const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (const [r, a] of [
+    [0, 1],
+    [0.12, 0.52],
+    [0.35, 0.14],
+    [1, 0],
+  ])
+    gradient.addColorStop(r, "rgba(255,255,255," + a + ")");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 128, 128);
+  const haloMap = new T.CanvasTexture(haloCanvas);
   function mesh(parent, shape, color, size, position) {
     if (!materials.has(color))
       materials.set(color, new T.MeshStandardMaterial({ color }));
     const m = new T.Mesh(geometries[shape], materials.get(color));
+    m.userData.shape = shape;
     m.position.fromArray(position);
     m.scale.fromArray(size);
     m.castShadow = m.receiveShadow = true;
@@ -199,6 +220,27 @@ export function viewport(host, preview, select, commit, addWall) {
         mesh(g, "sphere", o.color, [0.18, 0.18, 0.18], [0, 0, 0]);
         g.children[0].castShadow = false;
         g.add(new T.PointLight(o.color, o.power, 9));
+        if (o.fixture === "mc") {
+          const face = buildPanel(g, o, mesh);
+          face.material = new T.MeshBasicMaterial({ color: o.color });
+          const halo = new T.Sprite(
+            new T.SpriteMaterial({
+              map: haloMap,
+              color: o.color,
+              transparent: true,
+              blending: T.AdditiveBlending,
+              depthWrite: false,
+              toneMapped: false,
+            }),
+          );
+          halo.scale.setScalar(o.diffuser ? 0.54 : 0.38);
+          halo.raycast = () => {};
+          g.add(halo);
+          materials.set(halo.id, halo.material);
+          g.userData.halo = halo;
+          materials.set(face.id, face.material);
+          g.userData.face = face;
+        }
       }
       return g;
     });
@@ -214,7 +256,19 @@ export function viewport(host, preview, select, commit, addWall) {
     geometry,
   ) {
     stats.reset();
-    fidelity = geometry;
+    const progressiveLevel =
+      geometry === "Progressive" || geometry === "Compare45";
+    trace.update(
+      progressiveLevel && view === "Camera",
+      geometry === "Compare45",
+    );
+    document.getElementById("stats").disabled = trace.active;
+    stats.toggle(
+      !trace.active &&
+        document.getElementById("stats").getAttribute("aria-pressed") ===
+          "true",
+    );
+    fidelity = progressiveLevel ? "Cinematic" : geometry;
     const levels = {
       Compare: ["Blockout", "Detailed"],
       Compare23: ["Detailed", "Textured"],
@@ -224,13 +278,15 @@ export function viewport(host, preview, select, commit, addWall) {
     [leftLevel, rightLevel] = levels ?? [fidelity, fidelity];
     document.getElementById("before").textContent = leftLevel;
     document.getElementById("after").textContent = rightLevel;
-    wipe.hidden = !compare;
+    wipe.hidden = !compare && geometry !== "Compare45";
+    if (trace.active) trace.divide(fraction);
     if (data !== items) rebuild(data);
     showLevel(compare ? leftLevel : fidelity);
     gizmo.detach();
     selected = index;
     active = cam;
     mode = view;
+    tick();
     quality = level;
     tool = operation;
     drawing = building;
@@ -316,7 +372,7 @@ export function viewport(host, preview, select, commit, addWall) {
         }
         if (o.kind === "camera" && i !== active && atlas) g.visible = false;
         g.userData.pickable = g.visible;
-        if (o.kind === "light") g.children[0].visible = true;
+        if (o.kind === "light") g.children[0].visible = !g.userData.face;
       });
       lights.apply(
         fidelity === "Cinematic" && mode === "Orbit" ? look : null,
@@ -375,13 +431,39 @@ export function viewport(host, preview, select, commit, addWall) {
     renderer.setScissorTest(false);
     helper.visible = !preview.hidden;
   }
+  let playing = false,
+    fxTimer;
+  function tick() {
+    clearTimeout(fxTimer);
+    const run =
+      playing &&
+      !trace.active &&
+      (fidelity === "Cinematic" || rightLevel === "Cinematic");
+    let animated = false,
+      changed = false;
+    const time = performance.now() / 1000;
+    items.forEach((o, i) => {
+      if (o.effect !== "faulty_bulb") return;
+      animated = true;
+      const value = run ? bulbLevel(o, time, i) : 1;
+      const state = groups[i].userData;
+      if (value !== state.level) {
+        state.level = value;
+        changed = true;
+      }
+    });
+    if (run && animated) fxTimer = setTimeout(tick, 55);
+    if (changed) invalidate();
+  }
   function invalidate() {
+    trace.reset();
     if (!queued) {
       queued = true;
       requestAnimationFrame((now) => {
         queued = false;
         draw();
         if (
+          !trace.active &&
           stats.report(
             now,
             fidelity,
@@ -451,6 +533,10 @@ export function viewport(host, preview, select, commit, addWall) {
   new ResizeObserver(resize).observe(host);
   return {
     update,
+    playFx(on) {
+      playing = on;
+      tick();
+    },
     restart: drafting.reset,
     setLook(settings) {
       look = settings;
@@ -475,12 +561,18 @@ export function viewport(host, preview, select, commit, addWall) {
       showLevel(compare ? leftLevel : fidelity);
       invalidate();
     },
+    frame: trace.frame,
     divide(value) {
       fraction = value;
+      if (trace.active) {
+        trace.divide(value);
+        return;
+      }
       invalidate();
     },
     monitor(on) {
       stats.toggle(on);
+      if (trace.active) return;
       invalidate();
     },
     fit(width, depth, centerZ = 0) {
@@ -519,7 +611,7 @@ export function viewport(host, preview, select, commit, addWall) {
           (out.height - canvas.height) / 2,
         );
       mode = old;
-      invalidate();
+      if (!trace.active) invalidate();
       return out.toDataURL();
     },
   };
