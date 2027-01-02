@@ -158,6 +158,11 @@ export const mails = {
     greeting(to.name), `an administrator reset the second factor of your account on ${at(by)}. Your authenticator app, your passkeys and your recovery codes were removed, and every browser and phone was signed out.`,
     "Sign in with your password and the code we send to this address, then set up again:", security(by), "If you did not ask for this, tell whoever runs this installation.",
   ]),
+  /** Somebody typed too many wrong codes, or passwords, and the account waits: once per wait, whoever it was. */
+  tooManyWrong: (by: Post, to: Person, what: "codes" | "passwords", wait: string, where: string, when = new Date()) => compose(to.email, `Too many wrong ${what} at your OpenClapper account`, [
+    greeting(to.name), `too many wrong ${what} were typed for your account on ${at(by)}, the last one on ${moment(when)} from ${where}. ${what === "codes" ? "Whoever did this has your password, or is signed in as you." : "Whoever did this is signed in as you."}`,
+    `It can be tried again ${wait}. A passkey signs in all the same.`, "If this was you, there is nothing to do. If not, set a new password now: it signs out every browser and phone, and ends the wait.", { link: `${by.app}/#/forgot`, label: "Set a new password" },
+  ]),
   /** To the operator: who waits. `admin`: where the admin board is. */
   waiting: (by: Post, to: string, list: (Person & { confirmed_at: string })[], admin: string) => {
     const shown = list.slice(0, 50), more = list.length - shown.length;

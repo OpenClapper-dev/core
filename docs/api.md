@@ -50,9 +50,9 @@ Every JSON answer carries `cache-control: no-store`, `x-content-type-options: no
 | PATCH, DELETE | `passkeys/:id` | Session. `{ name }`; removes it and ends the other sessions that go with it |
 | POST | `open` | The phone's session. → `{ token }` for `#/open/<token>`, once, for a minute. Public: `open/check` `{ token }` → `{ email }`, `open/use` → a session of the browser |
 
-Everything that weakens the account or lets somebody else in (all of `security` and `passkeys` but reading, renaming and turning the mail on) is `403 again` unless it was proved within ten minutes. Further reasons: `code` (403, with `left` tries for a mail's), `tries` and `expired` (403: send a new one; 410 for a setup that took too long), `limit` and `spent` (429, `retry_after`), `unsent` (502), `key` (503: the installation cannot read the app's key), `required` (409), `full` (409), `off` (403, 409: not here).
+Everything that weakens the account or lets somebody else in (all of `security` and `passkeys` but reading and renaming) is `403 again` unless it was proved within ten minutes. Further reasons: `code` (403, with `left` tries for a mail's), `tries` and `expired` (403: send a new one; 410 for a setup that took too long), `limit` (after ten wrong codes, `retry_after` up to a day) and `spent` (429, `retry_after`), `unsent` (502), `key` (503: the installation cannot read the app's key), `required` (409), `full` (409), `off` (403, 409: not here).
 
-A `401` of any route carries `reason` `reset` or `factor` where the session was ended by the administrator's reset or by a factor turned on elsewhere.
+A `401` of any route carries `reason` `reset` or `factor` where the session was ended by the administrator's reset, or by a factor turned on elsewhere or required by the installation.
 
 `GET /.well-known/assetlinks.json`: public, for Google: the phone app's packages and certificates, from `ANDROID_PACKAGE` and `ANDROID_CERT_SHA256`; `404` without them.
 

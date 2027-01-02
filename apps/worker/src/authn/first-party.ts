@@ -3,7 +3,7 @@ import { burnVerification, hashPassword, HttpError, json, passwordProblem, readO
 import type { AuthProvider, PublicCtx } from "./provider.ts";
 import { networkOf, over, tooMany, uncount } from "./limits.ts";
 import { registerRegistration } from "./registration.ts";
-import { afterPassword, loadAccount, notProved, oneTry, proofsOf, refuse, sessionOf } from "./factors.ts";
+import { afterPassword, forgetCounters, loadAccount, notProved, oneTry, proofsOf, refuse, sessionOf } from "./factors.ts";
 import { registerSecondFactor } from "./second-factor.ts";
 import { CLEAR_COOKIE, deleteSession, endSessions, requestToken, resolveSession, whyEnded, type SessionClient } from "./sessions.ts";
 
@@ -96,7 +96,7 @@ export const provider: AuthProvider = {
       const user = await env.DB.prepare("SELECT password_hash FROM users WHERE id = ?1")
         .bind(me.userId).first<Pick<UserRow, "password_hash">>();
       if (!user) throw new HttpError(401, "unauthorized");
-      const no = await oneTry(env, me.userId, async () => (current.length > 200 || !(await verifyPassword(current, user.password_hash, target)).ok ? refuse(403, "password", "the current password is wrong") : null));
+      const no = await oneTry(ctx, account, me.client, "passwords", async () => (current.length > 200 || !(await verifyPassword(current, user.password_hash, target)).ok ? refuse(403, "password", "the current password is wrong") : null));
       if (no) return no;
       await env.DB.batch([
         env.DB.prepare("UPDATE users SET password_hash = ?2, updated_at = ?3 WHERE id = ?1")
@@ -104,6 +104,7 @@ export const provider: AuthProvider = {
         // A link of a mail that would set another one is over too.
         env.DB.prepare("DELETE FROM auth_tokens WHERE user_id = ?1 AND purpose = 'reset'").bind(me.userId),
         ...endSessions(env, me.userId, { keep: me.id }),
+        await forgetCounters(env, me.userId),
       ]);
       return new Response(null, { status: 204 });
     });

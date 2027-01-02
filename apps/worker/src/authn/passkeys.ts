@@ -6,7 +6,7 @@
 import { clientName, passkeyNameProblem, REGISTRATION, SECOND_FACTOR } from "@openclapper/model";
 import { HttpError, json, mails, readSmallObject, type Router } from "@openclapper/service-kit";
 import type { Env } from "../index.ts";
-import { claimStep, isEnough, loadAccount, notProved, owned, refuse, sessionOf, signedIn, STEP_GONE, stepFor, tell, tellChange, userHandle, type Account, type Owner, type Session, type Step } from "./factors.ts";
+import { claimStep, isEnough, loadAccount, notProved, oneHasToStay, owned, refuse, sessionOf, signedIn, startAnew, STEP_GONE, stepFor, tell, tellChange, userHandle, type Account, type Owner, type Session, type Step } from "./factors.ts";
 import { networkOf, over, tooMany, uncount } from "./limits.ts";
 import { placeOf, type Place } from "./place.ts";
 import type { PublicCtx } from "./provider.ts";
@@ -26,7 +26,11 @@ const expected = (p: Place, client: SessionClient, signingIn: boolean): Expected
 
 async function newChallenge(env: Env, purpose: Purpose, client: SessionClient, o: Owner | null): Promise<string> {
   const challenge = randomToken();
-  await env.DB.prepare("INSERT INTO passkey_challenges (id, purpose, client, step_id, session_id, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)").bind(await sha256Hex(challenge), purpose, client, ...(o ? owned(o) : [null, null]), until(SECOND_FACTOR.challengeFor)).run();
+  // Anybody can ask for one, so each new one clears some that ran out: the table holds no more than five minutes' worth.
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM passkey_challenges WHERE id IN (SELECT id FROM passkey_challenges WHERE expires_at <= ?1 ORDER BY expires_at LIMIT 50)").bind(until(0)),
+    env.DB.prepare("INSERT INTO passkey_challenges (id, purpose, client, step_id, session_id, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)").bind(await sha256Hex(challenge), purpose, client, ...(o ? owned(o) : [null, null]), until(SECOND_FACTOR.challengeFor)),
+  ]);
   return challenge;
 }
 /** The challenge a credential answers, used up by asking; null: not ours, too old, used, or for something else. */
@@ -39,8 +43,9 @@ async function takeChallenge(env: Env, credential: unknown, purpose: Purpose, cl
 }
 /** One answer for everything that is wrong with a passkey; why is for the log, without what would name the person. */
 const refused = (why: string) => { console.warn(`passkey: refused (${why})`); return refuse(403, "passkey", "this passkey was not accepted"); };
+/** The checks touch nothing but what came, so whatever they throw is its fault. */
 async function checked<T>(check: () => Promise<T>): Promise<T | Response> {
-  try { return await check(); } catch (e) { if (e instanceof PasskeyError) return refused(e.message); throw e; }
+  try { return await check(); } catch (e) { return refused(e instanceof PasskeyError ? e.message : `unreadable: ${(e as Error).name}`); }
 }
 
 interface Row { id: string; user_id: string; public_key: string; sign_count: number; backup_eligible: number }
@@ -158,6 +163,7 @@ export function registerPasskeys(r: Router<PublicCtx>) {
     const u = (await env.DB.prepare("SELECT id, email, name, status FROM users WHERE id = ?1").bind(row.user_id).first<{ id: string; email: string; name: string | null; status: string }>())!;
     if (u.status !== "active") return json({ error: `this account is ${u.status}`, status: u.status }, 403);
     await uncount(env, network);
+    await startAnew(env, u.id);
     return (await signedIn(env, u, client, { passkey: row.id })) ?? refused("the account is not active");
   });
 
@@ -182,10 +188,13 @@ export function registerPasskeys(r: Router<PublicCtx>) {
     if (!row) throw new HttpError(404, "no such passkey");
     const here = row.rp_id === placeOf(env, url.hostname)?.rpId;
     if (here && !isEnough(a, { ...a.has, passkeys: a.has.passkeys - 1 })) return refuse(409, "required", "this installation requires a second factor: set up another one first");
-    await env.DB.batch([
-      env.DB.prepare("DELETE FROM sessions WHERE passkey_id = ?1 AND id != ?2").bind(id, s.id),
-      env.DB.prepare("DELETE FROM passkeys WHERE id = ?1 AND user_id = ?2").bind(id, s.userId),
+    // Asked again in the statements: two removed at the same moment would leave none.
+    const stays = "(?3 = 0 OR EXISTS (SELECT 1 FROM authenticators WHERE user_id = ?2) OR EXISTS (SELECT 1 FROM passkeys o WHERE o.user_id = ?2 AND o.rp_id = ?4 AND o.id != ?1))", by = [id, s.userId, here ? oneHasToStay(a) : 0, row.rp_id];
+    const [, gone] = await env.DB.batch([
+      env.DB.prepare(`DELETE FROM sessions WHERE passkey_id = ?1 AND id != ?5 AND ${stays}`).bind(...by, s.id),
+      env.DB.prepare(`DELETE FROM passkeys WHERE id = ?1 AND user_id = ?2 AND ${stays}`).bind(...by),
     ]);
+    if (!gone.meta.changes) return refuse(409, "required", "this installation requires a second factor: set up another one first");
     tellChange(ctx, a, "passkey-off");
     return new Response(null, { status: 204 });
   });

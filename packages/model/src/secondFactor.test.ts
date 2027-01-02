@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { askAfterPassword, clientName, enough, isCode, isRecoveryCode, maskedEmail, passkeyNameProblem, passkeyProvider, readSignIn, RECOVERY_ALPHABET, signInProblem, spacedCode, spacedRecovery, typedCode, type Factors, type Requires } from "./secondFactor.ts";
+import { askAfterPassword, clientName, enough, isCode, isRecoveryCode, isStricter, maskedEmail, passkeyNameProblem, passkeyProvider, readSignIn, RECOVERY_ALPHABET, signInProblem, spacedCode, spacedRecovery, typedCode, type Factors, type Requires } from "./secondFactor.ts";
 
 const has = (x: Partial<Factors> = {}): Factors => ({ mail: true, app: false, passkeys: 0, ...x });
 
@@ -26,6 +26,11 @@ test("whether it is enough", () => {
   assert.ok(!enough(has(), "any", false));
   assert.ok(!enough(has(), "strong", true));
   for (const r of ["any", "strong"] as const) { assert.ok(enough(has({ app: true }), r, false)); assert.ok(enough(has({ passkeys: 1 }), r, false)); }
+});
+
+test("a stricter setting", () => {
+  for (const [next, was] of [["any", "off"], ["strong", "off"], ["strong", "any"]] as const) { assert.ok(isStricter(next, was)); assert.ok(!isStricter(was, next)); }
+  assert.ok(!isStricter("any", "any"));
 });
 
 test("the settings: off unless said, strict to change, a broken value is the strictest", () => {

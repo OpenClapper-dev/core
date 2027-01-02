@@ -6,7 +6,7 @@ import { maskedEmail, passkeyProvider, SECOND_FACTOR, type PasskeyEntry, type Se
 import { json, NO_PASSWORD, readSmallObject, targetIterations, verifyPassword, type Router } from "@openclapper/service-kit";
 import type { Env } from "../index.ts";
 import {
-  afterFactor, appStatements, askOf, checkTyped, claimStep, isEnough, loadAccount, newRecovery, notProved, oneTry, proofsOf, proved, provedFor, proveApp, refuse, sendCode, sentAnswer, sessionOf, signedIn, startApp, STEP_GONE, stepFor, tellChange, userHandle,
+  afterFactor, appStatements, askOf, checkTyped, claimStep, isEnough, loadAccount, newRecovery, notProved, oneHasToStay, oneTry, proofsOf, proved, provedFor, proveApp, refuse, sendCode, sentAnswer, sessionOf, signedIn, startApp, STEP_GONE, stepFor, tellChange, userHandle,
   type Account, type Step,
 } from "./factors.ts";
 import { againOptions, againWith, registerPasskeys } from "./passkeys.ts";
@@ -109,23 +109,21 @@ export function registerSecondFactor(r: Router<PublicCtx>) {
     const { env, url } = ctx, b = await readSmallObject(ctx.request), s = await sessionOf(ctx), a = await loadAccount(env, url.hostname, s.userId);
     let no: Response | null = null;
     if (b.credential !== undefined) { const ok = await againWith(ctx, s, b.credential); if (ok !== true) no = ok; }
-    else if (b.password !== undefined) no = proofsOf(a, s).includes("password") ? await oneTry(env, a.id, () => checkPassword(env, a.id, b.password)) : refuse(403, "password", "the password is not enough here");
+    else if (b.password !== undefined) no = proofsOf(a, s).includes("password") ? await oneTry(ctx, a, s.client, "passwords", () => checkPassword(env, a.id, b.password)) : refuse(403, "password", "the password is not enough here");
     else { const typed = await checkTyped(ctx, a, s, b); if (typed instanceof Response) no = typed; }
     if (no) return no;
     await proved(env, s);
     return json({ proved: SECOND_FACTOR.againFor });
   });
 
-  /** JSON { on }: the code by e-mail. On ends every other session; off asks first, and is refused where the installation requires a factor. */
+  /** JSON { on }: the code by e-mail. Both ask first: on ends every other session, which a stolen one is not to do to the person; off is refused where the installation requires a factor. */
   r.on("PUT", "/api/auth/security/mail", async (ctx) => {
     const { env, url } = ctx, { on } = await readSmallObject(ctx.request), s = await sessionOf(ctx), a = await loadAccount(env, url.hostname, s.userId);
     if (typeof on !== "boolean") return refuse(400, "field", "on is true or false", { field: "on" });
     if (!a.canMail) return refuse(409, "off", "this installation sends no mail");
-    if (!on) {
-      const no = notProved(s);
-      if (no) return no;
-      if (a.requires !== "off") return refuse(409, "required", "this installation requires a second factor");
-    }
+    const no = notProved(s);
+    if (no) return no;
+    if (!on && a.requires !== "off") return refuse(409, "required", "this installation requires a second factor");
     if (on === a.has.mail) return done();
     await env.DB.batch([env.DB.prepare("UPDATE users SET mail_code = ?2 WHERE id = ?1").bind(a.id, on ? 1 : 0), ...(on ? endSessions(env, a.id, { keep: s.id, why: "factor" }) : [])]);
     tellChange(ctx, a, on ? "mail-on" : "mail-off");
@@ -152,7 +150,12 @@ export function registerSecondFactor(r: Router<PublicCtx>) {
     if (no) return no;
     if (!a.has.app) return done();
     if (!isEnough(a, without)) return refuse(409, "required", "this installation requires a second factor: set up another one first");
-    await env.DB.batch([env.DB.prepare("DELETE FROM authenticators WHERE user_id = ?1").bind(a.id), env.DB.prepare("DELETE FROM signin_steps WHERE user_id = ?1").bind(a.id)]);
+    // Asked again in the statement: a passkey may be removed at the same moment, and one of the two has to stay.
+    const [gone] = await env.DB.batch([
+      env.DB.prepare("DELETE FROM authenticators WHERE user_id = ?1 AND (?2 = 0 OR EXISTS (SELECT 1 FROM passkeys WHERE user_id = ?1 AND rp_id = ?3))").bind(a.id, oneHasToStay(a), placeOf(env, url.hostname)?.rpId ?? ""),
+      env.DB.prepare("DELETE FROM signin_steps WHERE user_id = ?1").bind(a.id),
+    ]);
+    if (!gone.meta.changes) return refuse(409, "required", "this installation requires a second factor: set up another one first");
     tellChange(ctx, a, askOf({ ...a, has: without }) === "mail" ? "app-off" : "app-off-none");
     return done();
   });

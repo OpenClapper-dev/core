@@ -175,7 +175,7 @@ export function SecurityPage() {
   };
   const password = () => { const open = () => openDialog((close) => <PasswordDialog email={s.email} close={close} />); return s.again.ways.includes("password") ? open() : void change("Before your password is changed.", async () => open()); };
   const off = () => change("Before the second factor is turned off.", async () => { if (await confirm({ title: "Turn off the second factor?", message: "Your password alone then signs in on any device. Passkeys keep working.", confirmLabel: "Turn off", danger: true })) await setMailCode(false); });
-  const on = () => { setBusy(true); void setMailCode(true).then(() => toast("The second factor is on. Other sessions are signed out."), toastError).finally(() => { setBusy(false); void load(); }); };
+  const on = () => change("Before the second factor is turned on.", async () => { await setMailCode(true); toast("The second factor is on. Other sessions are signed out."); });
   const setup = () => change("Before an authenticator app is set up.", async () => { const codes = await new Promise<string[] | null>((done) => openDialog((close) => <AppSetup done={(c) => { close(); done(c); }} />)); if (codes) showCodes(codes); });
   const appOff = () => change("Before the authenticator app is removed.", async () => {
     const stays = can.mail ? "Signing in on a device without a passkey asks for a code by e-mail again." : "Your password alone then signs in on a device without a passkey.";
@@ -204,7 +204,7 @@ export function SecurityPage() {
         <p className="st-note">Asked after your password on a device without a passkey.</p>
         <Row title="Code by e-mail" badge={s.factor === "mail" && <InUse />} note={!can.mail ? "This installation sends no mail." : s.factor === "app" ? "Not used while an authenticator app is set up." : s.factor === "mail" ? `Sent to ${s.email}.` : required ? "Not enough here." : "Off: your password alone signs in."}>
           {s.factor === "mail" && <Button disabled={busy || !may.mail_off} onClick={() => void off()}>Turn off</Button>}
-          {can.mail && s.factor === "none" && !required && <Button disabled={busy} onClick={on}>Turn on</Button>}
+          {can.mail && s.factor === "none" && !required && <Button disabled={busy} onClick={() => void on()}>Turn on</Button>}
         </Row>
         <Row title="Authenticator app" badge={s.factor === "app" && <InUse />} note={s.app_since ? `Set up ${day(s.app_since)}.` : !can.app ? "This installation has no key to keep yours with. Ask an administrator." : can.mail ? "A code from an app on your phone, in place of the mail." : "A code from an app on your phone."}>
           {s.app_since ? (may.app_off ? <Button disabled={busy} onClick={() => void appOff()}>Remove</Button> : <Button disabled={busy || !can.app} onClick={() => void setup()}>Set up again</Button>) : can.app && <Button icon="mobile" disabled={busy} onClick={() => void setup()}>Set up</Button>}

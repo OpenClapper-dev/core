@@ -5,9 +5,9 @@
  * installation has registration on it decides on those people made themselves (#749). Same D1 as the app, whose migrations it never runs.
  */
 import {
-  AccessError, appUrl, assertEnum, assertNumber, assertString, assertUuid, BUILD, hashPassword, HttpError, json, mailMissing, mails, phoneApp, post, postOf, readObject, Router, targetIterations, verifyAccessJwt, type Mail, type MailEnv, type PhoneEnv,
+  AccessError, appUrl, assertEnum, assertNumber, assertString, assertUuid, BUILD, countersOf, hashPassword, HttpError, json, mailMissing, mails, phoneApp, post, postOf, readObject, Router, targetIterations, verifyAccessJwt, type Mail, type MailEnv, type PhoneEnv,
 } from "@openclapper/service-kit";
-import { isFeature, readFeatures, readRegistration, readSignIn, REGISTRATION_KEY, registrationProblem, SIGN_IN_KEY, signInProblem, type AccountStatus, type RegistrationSettings, type SignInSettings } from "@openclapper/model";
+import { isFeature, isStricter, readFeatures, readRegistration, readSignIn, REGISTRATION_KEY, registrationProblem, SIGN_IN_KEY, signInProblem, type AccountStatus, type RegistrationSettings, type SignInSettings } from "@openclapper/model";
 import { auditEntry, listAudit, mailFailed, type AuditAction } from "./audit.ts";
 import { configured, MAX_DAYS, overlay, snapshotCloudflare } from "./cloudflare.ts";
 import { marksStatement, parseMarks, readMarks, settingStatement, storageReport } from "./storage.ts";
@@ -78,6 +78,9 @@ const endSessions = (env: Env, id: string, why?: "reset") => [
   ...(why ? [env.DB.prepare("INSERT OR REPLACE INTO ended_sessions (id, reason, ended_at) SELECT id, ?2, ?3 FROM sessions WHERE user_id = ?1").bind(id, why, new Date().toISOString())] : []),
   env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(id), env.DB.prepare("DELETE FROM signin_steps WHERE user_id = ?1").bind(id),
 ];
+
+/** SQL: what was counted against an account (wrong codes, mails with a code), so that it waits for nothing after a reset. */
+const forgetCounters = async (env: Env, id: string) => env.DB.prepare("DELETE FROM rate_limits WHERE key IN (SELECT value FROM json_each(?1))").bind(await countersOf(id));
 
 /** Readable once, typed once: 4 groups of 4 from letters and digits that are hard to confuse. */
 function tempPassword(): string {
@@ -248,6 +251,7 @@ router.on("POST", "/api/users/:id/password", async (ctx, { id }) => {
       .bind(uid, await hashPassword(password, targetIterations(env)), new Date().toISOString()),
     ...endSessions(env, uid),
     endLinks(env, uid),
+    await forgetCounters(env, uid),
     audit(ctx, "user.password", { userId: uid, email: u.email }),
   ]);
   return json({ password });
@@ -268,6 +272,7 @@ router.on("POST", "/api/users/:id/second-factor", async (ctx, { id }) => {
   ).bind(uid, new Date().toISOString()).first<{ app: number; passkeys: number; recovery: number; sessions: number }>())!;
   await env.DB.batch([
     ...endSessions(env, uid, "reset"),
+    await forgetCounters(env, uid),
     ...["authenticators", "passkeys", "recovery_codes"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?1`).bind(uid)),
     env.DB.prepare("UPDATE users SET mail_code = 1, updated_at = ?2 WHERE id = ?1").bind(uid, new Date().toISOString()),
     audit(ctx, "user.second-factor", { userId: uid, email: u.email }, { ...had, app: had.app > 0, mail: by ? "sent" : "none" }, { id: entry }),
@@ -349,19 +354,34 @@ router.on("PUT", "/api/settings", async (ctx) => {
   const { env, request } = ctx;
   const b = await readObject(request);
   if (b.registration !== undefined) return json({ registration: await saveRegistration(ctx, b.registration) });
-  if (b.sign_in !== undefined) return json({ sign_in: await saveSignIn(ctx, b.sign_in) });
+  if (b.sign_in !== undefined) { const { signed_out, ...sign_in } = await saveSignIn(ctx, b.sign_in); return json({ sign_in, signed_out }); }
   if (b.storage_marks === undefined) throw new HttpError(400, "nothing to update");
   const marks = parseMarks(b.storage_marks);
   await env.DB.batch([marksStatement(env.DB, marks, ctx.admin), audit(ctx, "settings.update", {}, { storage_marks: marks })]);
   return json({ storage_marks: marks });
 });
 
-async function saveSignIn(ctx: Ctx, v: unknown): Promise<SignInSettings> {
+/** `signed_out`: how many accounts a stricter setting signed out. */
+async function saveSignIn(ctx: Ctx, v: unknown): Promise<SignInSettings & { signed_out: number }> {
   const { env } = ctx, problem = signInProblem(v);
   if (problem) throw new HttpError(400, problem);
   const next = v as SignInSettings;
-  if (next.require !== (await signInOf(env)).require) await env.DB.batch([settingStatement(env.DB, SIGN_IN_KEY, JSON.stringify(next), ctx.admin), audit(ctx, "settings.update", {}, { sign_in: next })]);
-  return next;
+  const was = (await signInOf(env)).require;
+  if (next.require === was) return { ...next, signed_out: 0 };
+  const save = settingStatement(env.DB, SIGN_IN_KEY, JSON.stringify(next), ctx.admin);
+  if (!isStricter(next.require, was)) { await env.DB.batch([save, audit(ctx, "settings.update", {}, { sign_in: next })]); return { ...next, signed_out: 0 }; }
+  // Sessions renew themselves, so who has nothing that counts is signed out now, and sets it up at the next sign-in. With mail
+  // and "any", that is who turned the code off; else whoever has no app and no passkey of this address.
+  const host = appUrl(env, ctx.url.hostname)?.hostname ?? "", mailCounts = next.require === "any" && postOf(env, ctx.url.hostname) !== null ? 1 : 0;
+  const without = `SELECT u.id FROM users u WHERE NOT EXISTS (SELECT 1 FROM authenticators a WHERE a.user_id = u.id) AND NOT EXISTS (SELECT 1 FROM passkeys p WHERE p.user_id = u.id AND p.rp_id = ?1) AND (?2 = 0 OR u.mail_code = 0)`;
+  const now = new Date().toISOString(), n = (await env.DB.prepare(`SELECT count(DISTINCT user_id) AS n FROM sessions WHERE expires_at > ?3 AND user_id IN (${without})`).bind(host, mailCounts, now).first<{ n: number }>())!.n;
+  await env.DB.batch([
+    save, audit(ctx, "settings.update", {}, { sign_in: next, signed_out: n }),
+    env.DB.prepare(`INSERT OR REPLACE INTO ended_sessions (id, reason, ended_at) SELECT id, 'factor', ?3 FROM sessions WHERE user_id IN (${without})`).bind(host, mailCounts, now),
+    env.DB.prepare(`DELETE FROM sessions WHERE user_id IN (${without})`).bind(host, mailCounts),
+    env.DB.prepare(`DELETE FROM signin_steps WHERE user_id IN (${without})`).bind(host, mailCounts),
+  ]);
+  return { ...next, signed_out: n };
 }
 async function saveRegistration(ctx: Ctx, v: unknown): Promise<RegistrationSettings> {
   const { env } = ctx, problem = registrationProblem(v);

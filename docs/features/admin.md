@@ -54,8 +54,8 @@ Issue #749; what the person sees is in [accounts](accounts.md#registering).
 
 Issue #544; what the person sees is in [accounts](accounts.md#the-second-factor).
 
-- **The column "Second factor"** says what each account has: the code by e-mail, an authenticator app or none, and its passkeys. **Reset** stands where there is something to reset. It asks, then removes the authenticator app, the passkeys and the recovery codes, ends every session and sign-in under way, and switches the code by e-mail on: what accounts start with. A mail tells the person; the audit trail has what was removed.
-- **The settings**, a section under Registration (`admin_settings`, `sign_in`): **Require a second factor**: Off (the default), Any second factor, or Authenticator app or passkey (a code by e-mail does not count). Who has none that counts sets one up at the next sign-in; who is signed in stays so until then.
+- **The column "Second factor"** says what each account has: the code by e-mail, an authenticator app or none, and its passkeys. **Reset** stands where there is something to reset. It asks, then removes the authenticator app, the passkeys and the recovery codes, ends every session and sign-in under way, switches the code by e-mail on, and ends a wait after wrong codes: what accounts start with. A mail tells the person; the audit trail has what was removed.
+- **The settings**, a section under Registration (`admin_settings`, `sign_in`): **Require a second factor**: Off (the default), Any second factor, or Authenticator app or passkey (a code by e-mail does not count). A stricter value asks first, then signs out every account that has nothing that counts (with mail and "Any", who turned the code off); they set one up at the next sign-in. The board and the audit trail say how many. A looser one signs out nobody.
 - Shown only, since the environment sets them: whether mail is sent, the address passkeys are made for, and whether the phone app has passkeys ([self-hosting](../self-hosting.md#the-second-factor)).
 
 ## Audit trail (#224)
@@ -82,7 +82,7 @@ Every change an operator makes (account created, changed, blocked or unblocked, 
 | GET | `/api/cloudflare?days=` | The account-wide numbers from Cloudflare analytics, or `{ configured: false }` ([monitoring](monitoring.md)) |
 | GET | `/api/audit?limit=&before=&before_id=` | The audit trail, newest first: `{ entries: [{ id, at, operator_email, action, target_user_id, target_email, detail }], next: { before, before_id } \| null }`. `limit` 1..200 (default 50); pass `next` back for the following page |
 | GET | `/api/settings` | `{ storage_marks, registration: { mode, notify, notify_to, cap }, sign_in: { require: off \| any \| strong }, passkeys: { host, packages, certificates }, mail: { from, missing }, turnstile }` |
-| PUT | `/api/settings` | `{ storage_marks: [{ bytes, label }] }`, at most 10, or `{ registration }` with what changes, or `{ sign_in: { require } }`; strict. `409` for switching registration on without mail |
+| PUT | `/api/settings` | `{ storage_marks: [{ bytes, label }] }`, at most 10, or `{ registration }` with what changes, or `{ sign_in: { require } }` → `{ sign_in, signed_out }`, how many accounts a stricter value signed out; strict. `409` for switching registration on without mail |
 
 Without a valid Access JWT of the admin application every request is `401`. Until its AUD is set (`ADMIN_ACCESS_AUD`, [self-hosting](../self-hosting.md#4-the-admin-planes-sign-in)) that includes every request.
 

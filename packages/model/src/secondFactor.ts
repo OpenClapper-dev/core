@@ -2,7 +2,7 @@
  * The second factor of an account (#544): its limits, what the installation asks for, which step follows the right
  * password, and how a passkey is named. The Worker, the admin plane, the Studio and the phone go by the same rules.
  */
-const MINUTE = 60;
+const MINUTE = 60, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 /** In seconds, or how many. */
 export const SECOND_FACTOR = {
   /** How long the step between the right password and the second factor is open. */
@@ -11,8 +11,11 @@ export const SECOND_FACTOR = {
   codeFor: 10 * MINUTE, codeTries: 5, mailWait: MINUTE, mailsPerHour: 5, mailsPerDay: 20,
   /** An authenticator's code: how long one is shown, and how many before the current one still count. */
   period: 30, periodsBack: 1,
-  /** Wrong codes of any kind of an account, after the right password, before it has to wait. */
-  wrongCodes: 10, wrongWindow: 15 * MINUTE,
+  /**
+   * Wrong codes of any kind of an account, after the right password, before it has to wait; a day long, so that few at a time
+   * do not go on for ever. The wait grows with each time in a row; signing in starts all of it anew.
+   */
+  wrongCodes: 10, wrongWindow: DAY, lockWaits: [15 * MINUTE, HOUR, 4 * HOUR, DAY], locksKept: 30 * DAY,
   /** Recovery codes made at a time. */
   recoveryCodes: 10,
   /** How long what was proved holds for changes that weaken the account. */
@@ -66,6 +69,8 @@ export function askAfterPassword(has: Factors, requires: Requires, canMail: bool
   if (requires === "off") return "none";
   return has.passkeys > 0 ? "passkey" : "setup";
 }
+/** Whether a change of the setting asks for more than before. */
+export const isStricter = (next: Requires, was: Requires): boolean => REQUIRES.indexOf(next) > REQUIRES.indexOf(was);
 /** Whether what an account has is as much as the installation asks for; else its sign-in ends with setting something up. */
 export function enough(has: Factors, requires: Requires, canMail: boolean): boolean {
   return requires === "off" || has.app || has.passkeys > 0 || (requires === "any" && canMail);

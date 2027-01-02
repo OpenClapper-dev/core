@@ -41,7 +41,7 @@ export const rejectUser = (id: string, mail: boolean) => send<{ mail: MailResult
 export interface Settings { registration: RegistrationSettings; sign_in: SignInSettings; /** The address passkeys are made for (null: none), and the phone app's packages with how many certificates are named. */ passkeys: { host: string | null; packages: string[]; certificates: number }; mail: { from: string | null; missing: string[] }; turnstile: boolean }
 export const fetchSettings = () => request<Settings>("/api/settings");
 export const putRegistration = (patch: Partial<RegistrationSettings>) => send<unknown>("PUT", "/api/settings", { registration: patch });
-export const putSignIn = (sign_in: SignInSettings) => send<unknown>("PUT", "/api/settings", { sign_in });
+export const putSignIn = (sign_in: SignInSettings) => send<{ signed_out: number }>("PUT", "/api/settings", { sign_in }).then((r) => r.signed_out);
 /** Removes everything but the password, and ends every session. */
 export const resetSecondFactor = (id: string) => send<{ mail: MailResult }>("POST", `/api/users/${id}/second-factor`, {}).then((r) => r.mail);
 export const sendTestMail = () => send<unknown>("POST", "/api/mail/test", {});

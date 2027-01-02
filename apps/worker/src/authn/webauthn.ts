@@ -16,7 +16,7 @@ const no = (why: string): never => { throw new PasskeyError(why); };
 
 type Cbor = number | string | boolean | null | Bytes | Cbor[] | Map<number | string, Cbor>;
 const DEEPEST = 8;
-const text = (b: Uint8Array): string => new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(b);
+const text = (b: Uint8Array): string => { try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(b); } catch { return no("not UTF-8"); } };
 /** One value at `at`, and where the next begins. */
 export function readCbor(b: Uint8Array, at = 0, depth = 0): { value: Cbor; end: number } {
   if (depth > DEEPEST) no("cbor: too deep");

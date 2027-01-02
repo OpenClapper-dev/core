@@ -1,9 +1,9 @@
 /** The second factor in the admin board (#544): what each account has, its reset, and what the installation asks for. */
 import { Badge, Banner, Button, Dialog, FormField, Segmented } from "@openclapper/design";
-import type { Requires } from "@openclapper/model";
+import { isStricter, type Requires } from "@openclapper/model";
 import type { Act } from "./Accounts";
 import { putSignIn, resetSecondFactor, type AdminUser, type SecondFactor, type Settings } from "./api";
-import { toast } from "./hosts";
+import { confirm, toast } from "./hosts";
 import { plural, Section } from "./shared";
 
 type Has = Omit<SecondFactor, "mail">;
@@ -44,18 +44,23 @@ export function Reset({ user, mail, act, onClose }: { user: AdminUser; mail: boo
 export const REQUIRE: Record<Requires, string> = { off: "Off", any: "Any second factor", strong: "Authenticator app or passkey" };
 const SAYS: Record<Requires, string> = {
   off: "Each account can turn its own off.",
-  any: "Nobody turns theirs off. An account that has none sets one up at its next sign-in; who is signed in stays so until then.",
-  strong: "A code by e-mail is not enough. An account without an authenticator app or a passkey sets one up at its next sign-in; who is signed in stays so until then.",
+  any: "Nobody turns theirs off. Who had none when this was switched on was signed out; they set one up at their next sign-in.",
+  strong: "A code by e-mail is not enough. Who had neither an authenticator app nor a passkey when this was switched on was signed out; they set one up at their next sign-in.",
 };
 /** The installation's settings for signing in. What depends on the environment is shown only. */
 export function SignInSection({ settings: { sign_in: { require }, mail, passkeys }, act }: { settings: Settings; act: Act }) {
   const sends = mail.from !== null, phone = passkeys.packages.length > 0 && passkeys.certificates > 0;
+  const save = async (next: Requires) => {
+    if (next === require) return;
+    if (isStricter(next, require) && !(await confirm({ title: `Require ${next === "any" ? "a second factor" : "an authenticator app or a passkey"}?`, message: "Accounts that have none are signed out now, in the Studio and on phones. They set one up at their next sign-in.", confirmLabel: "Require it" }))) return;
+    await act(async () => { const n = await putSignIn({ require: next }); if (n) toast(`${plural(n, "account")} signed out`); });
+  };
   return (
     <Section icon="lock" title="Sign-in">
       <div className="adm-settings">
         {!sends && require !== "off" && <Banner tone="warning" title="Without mail, the second factor is an authenticator app or a passkey">Nobody gets a code by e-mail here. An account that has neither sets one up before it gets in.</Banner>}
         <FormField label="Require a second factor" hint={SAYS[require]}>
-          <div className="adm-line"><Segmented label="Require a second factor" value={require} onChange={(v) => void act(() => putSignIn({ require: v as Requires }))} options={(Object.keys(REQUIRE) as Requires[]).map((value) => ({ value, label: REQUIRE[value] }))} /></div>
+          <div className="adm-line"><Segmented label="Require a second factor" value={require} onChange={(v) => void save(v as Requires)} options={(Object.keys(REQUIRE) as Requires[]).map((value) => ({ value, label: REQUIRE[value] }))} /></div>
         </FormField>
         <FormField label="Code by e-mail" hint={sends ? "Every account starts with it, until it sets up an authenticator app." : "Accounts start without a second factor. Each can set up an authenticator app and passkeys. How to send mail: docs/self-hosting.md, “Mail”."}>
           <div className="adm-line">{sends ? <><Badge tone="success" icon="check">On</Badge><span className="adm-meta">Resend, from {mail.from}</span></> : <Badge tone="warning" icon="warning">Off: this installation sends no mail</Badge>}</div>

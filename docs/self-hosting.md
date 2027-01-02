@@ -120,7 +120,7 @@ Optional: Cloudflare's check that a person fills in the sign-up form and "Forgot
 
 ## The second factor
 
-What it is for the people is in [accounts](features/accounts.md#the-second-factor). With [mail](#mail) every account is asked for a code by e-mail after its password, from the deploy that brings it on; without mail accounts start with the password alone, and each can set up an authenticator app and passkeys. Admin plane › Sign-in says what is there, and there you can require a factor.
+What it is for the people is in [accounts](features/accounts.md#the-second-factor). With [mail](#mail) every account is asked for a code by e-mail after its password, from the deploy that brings it on; without mail accounts start with the password alone, and each can set up an authenticator app and passkeys. Admin plane › Sign-in says what is there, and there you can require a factor; that signs out who has none.
 
 - **`SECOND_FACTOR_KEY`** encrypts the keys of people's authenticator apps, so that the database alone gives no codes away. Deploy server makes a random one the first time, as a secret of the app Worker, and never replaces it; nobody can read it back. To be able to move the installation or make the Worker anew, set your own before the first deploy, as a secret: `openssl rand -base64 32`. With another key than before, codes of the apps that were set up cannot be checked: their people use a recovery code, or you reset them. Deploying from your own machine: run `node scripts/second-factor-key.mjs` after the app Worker.
 - **Passkeys in the Studio** need nothing but `APP_URL` (or `APP_DOMAIN`): they are made for its hostname and work at that address only. People who open the workers.dev address beside a custom domain sign in with password and code there.

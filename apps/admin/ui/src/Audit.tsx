@@ -32,7 +32,7 @@ function detail(e: AuditEntry): string {
     const has = { app: d.app === true, passkeys: Number(d.passkeys), recovery: Number(d.recovery) };
     return [removes(has), `${plural(Number(d.sessions), "session")} ended`, d.mail === "sent" ? "mail sent" : d.mail === "failed" ? "the mail was not sent" : "no mail"].filter(Boolean).join(" · ");
   }
-  if (e.action === "settings.update" && d.sign_in) return `Require a second factor: ${REQUIRE[(d.sign_in as SignInSettings).require]}`;
+  if (e.action === "settings.update" && d.sign_in) return `Require a second factor: ${REQUIRE[(d.sign_in as SignInSettings).require]}${Number(d.signed_out) ? ` · ${plural(Number(d.signed_out), "account")} signed out` : ""}`;
   if (e.action === "settings.update" && d.registration) {
     const r = d.registration as Partial<RegistrationSettings>;
     if (r.mode) parts.push(`Registration: ${r.mode === "off" ? "Off" : "With approval"}`);

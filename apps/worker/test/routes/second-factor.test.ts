@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import worker, { type Env } from "../../src/index.ts";
 import { sha256Hex } from "../../src/authn/sessions.ts";
 import { codeOf, stepAt } from "../../src/authn/totp.ts";
+import { b64url, concat, utf8 } from "../../src/authn/bytes.ts";
 import { softPasskey, type SoftPasskey } from "../authenticator.ts";
 import { newUser, ok, runCron, uuid, type User } from "./helpers.ts";
 
@@ -405,7 +406,7 @@ describe("passkeys", () => {
 
 describe("asked again", () => {
   const CHANGES: [string, (c: Client) => Promise<Response>][] = [
-    ["a new password", (c) => c.ask("POST", "password", { current: "x", password: "a long new password" })], ["the mail off", (c) => c.ask("PUT", "security/mail", { on: false })],
+    ["a new password", (c) => c.ask("POST", "password", { current: "x", password: "a long new password" })], ["the mail off", (c) => c.ask("PUT", "security/mail", { on: false })], ["the mail on", (c) => c.ask("PUT", "security/mail", { on: true })],
     ["an app set up", (c) => c.ask("POST", "security/app", {})], ["its first code", (c) => c.ask("POST", "security/app/confirm", { code: "000000" })], ["the app removed", (c) => c.ask("DELETE", "security/app")],
     ["recovery codes", (c) => c.ask("POST", "security/recovery", {})], ["a passkey asked for", (c) => c.ask("POST", "passkeys/options", {})], ["a passkey made", (c) => c.ask("POST", "passkeys", { credential: {} })], ["a passkey removed", (c) => c.ask("DELETE", `passkeys/${uuid()}`)],
   ];
@@ -601,4 +602,102 @@ test("the cron clears what ran out, and why sessions ended after a month", async
   for (const t of ["signin_steps", "passkey_challenges"]) expect(await env.DB.prepare(`SELECT count(*) AS n FROM ${t} WHERE expires_at = '2020'`).first()).toEqual({ n: 0 });
   expect(await count("mail_codes m JOIN signin_steps s ON s.id = m.step_id WHERE s.user_id = ?1", u.id)).toBe(0);
   expect((await env.DB.prepare("SELECT id FROM ended_sessions WHERE id IN ('a', 'b')").all()).results).toEqual([{ id: "b" }]);
+});
+
+describe("what the security review found (#801)", () => {
+  const WAITS = SECOND_FACTOR.lockWaits, HOUR = 3600;
+  /** Wrong codes of the app, each from a step of its own like a guesser's, until the account waits: the seconds it waits. */
+  async function guess(u: User): Promise<number> {
+    const c = new Client(); await c.login(u);
+    for (let i = 0; i < 20; i++) { const r = await c.ask("POST", "step", { code: "000000" }); if (r.status === 429) return ((await r.json()) as { retry_after: number }).retry_after; }
+    throw new Error("never");
+  }
+  /** As long later as the wait was. */
+  const waited = async (u: User) => env.DB.prepare("UPDATE rate_limits SET resets_at = '2020' WHERE key = ?1").bind(await sha256Hex(`wrong-code:${u.id}`)).run();
+  const warnings = () => mail.filter((m) => m.subject.startsWith("Too many wrong"));
+
+  test("L1: each lock-out mails the person once and is longer than the one before; signing in starts anew", async () => {
+    const u = await user(), { recovery } = await withApp(await signedIn(u));
+    for (const wait of [...WAITS, WAITS.at(-1)!]) {
+      mail = [];
+      const got = await guess(u);
+      expect(got).toBeGreaterThan(wait - 10); expect(got).toBeLessThanOrEqual(wait);
+      const c = new Client(); await c.login(u); await c.post("step", { code: "000000" }, 429); await c.post("step", { recovery: recovery[0] }, 429);
+      expect(warnings()).toMatchObject([{ to: u.email, subject: "Too many wrong codes at your OpenClapper account" }]);
+      await waited(u);
+    }
+    const c = new Client(); await c.login(u); await c.post("step", { recovery: recovery[1] });
+    expect(await guess(u)).toBeLessThanOrEqual(WAITS[0]);
+  });
+  test("L1: few at a time do not go on for ever: nine in a quarter of an hour still count in the next", async () => {
+    const u = await user(); await withApp(await signedIn(u));
+    const c = new Client(); await c.login(u);
+    for (let i = 0; i < 9; i++) await c.post("step", { code: "000000" }, 403);
+    const { resets_at } = (await env.DB.prepare("SELECT resets_at FROM rate_limits WHERE key = ?1").bind(await sha256Hex(`wrong-code:${u.id}`)).first<{ resets_at: string }>())!;
+    expect(Date.parse(resets_at) - Date.now()).toBeGreaterThan(23 * HOUR * 1000);
+  });
+  test("L1: many at once make one lock-out and one mail; a passkey signs in, and does not end the wait", async () => {
+    const u = await user(), first = await signedIn(u), { p, userHandle } = await withPasskey(first); await withApp(first);
+    const c = new Client(); await c.login(u); mail = [];
+    await Promise.all(Array.from({ length: 25 }, () => c.ask("POST", "step", { code: "000000" })));
+    expect(warnings()).toHaveLength(1);
+    expect((await usePasskey(new Client(), p, userHandle)).status).toBe(200);
+    await c.post("step", { code: "000000" }, 429);
+  });
+
+  test("L2: a new password by mail gives codes and mails back", async () => {
+    const u = await user(), c = new Client(); await c.login(u);
+    for (let i = 0; i < 10; i++) await c.ask("POST", "step", { code: "000000" });
+    for (let i = 0; i < 4; i++) await new Client().login(u);
+    expect((await new Client().login(u)).step!.spent).toBeGreaterThan(0);
+    mail = [];
+    await new Client().post("forgot", { email: u.email });
+    await new Client().post("reset", { token: /#\/reset\/([\w-]{43})/.exec(mail[0].text)![1], password: "a long new password" }, 204);
+    const d = new Client();
+    expect((await d.login(u, 200, "a long new password")).step).toMatchObject({ ask: "mail", wait: 60 });
+    await d.post("step", { code: code() });
+  });
+  test("L2: proving it again has mails of its own, so a session does not use up those of signing in", async () => {
+    const u = await user(), c = await signedIn(u); await later(u);
+    for (let i = 0; i < 5; i++) { await env.DB.prepare("UPDATE mail_codes SET sent_at = '2020'").run(); await c.post("prove/send"); }
+    await env.DB.prepare("UPDATE mail_codes SET sent_at = '2020'").run();
+    expect(await c.post("prove/send", {}, 429)).toMatchObject({ reason: "spent" });
+    await signedIn(u);
+  });
+
+  test("L3: a session that proved nothing does not turn the code on, and signs nobody out", async () => {
+    const u = await user(); await env.DB.prepare("UPDATE users SET mail_code = 0 WHERE id = ?1").bind(u.id).run();
+    const thief = await signedIn(u), owner = await signedIn(u); await later(u);
+    expect(await ok(thief.ask("PUT", "security/mail", { on: true }), 403)).toMatchObject({ reason: "again" });
+    expect(await owner.inside()).toBe(true);
+    // An account without a factor proves it with its password, as before any other change.
+    await owner.post("prove", { password: u.password });
+    await ok(owner.ask("PUT", "security/mail", { on: true }), 204);
+    expect([await owner.inside(), await thief.inside()]).toEqual([true, false]);
+  });
+
+  test("L4: text that is no UTF-8 in an attestation is refused, not an error of the server", async () => {
+    const c = await signedIn(await user()), { options } = await c.post<{ options: { challenge: string } }>("passkeys/options");
+    const client = utf8(JSON.stringify({ type: "webauthn.create", challenge: options.challenge, origin: ORIGIN })), bad = concat(new Uint8Array([0xa1, 0x62, 0xff, 0xfe, 0]));
+    expect(await c.post("passkeys", { credential: { id: "AAAA", type: "public-key", response: { clientDataJSON: b64url(client), attestationObject: b64url(bad) } } }, 403)).toMatchObject({ reason: "passkey" });
+  });
+
+  test("L6: a new challenge clears those that ran out, and no other", async () => {
+    const rows = () => env.DB.prepare("SELECT count(*) AS n FROM passkey_challenges").first<{ n: number }>().then((r) => r!.n), c = new Client();
+    await env.DB.prepare("DELETE FROM passkey_challenges").run();
+    for (let i = 0; i < 5; i++) await c.post("passkey/options");
+    await env.DB.prepare("UPDATE passkey_challenges SET expires_at = '2020' WHERE id IN (SELECT id FROM passkey_challenges LIMIT 3)").run();
+    await c.post("passkey/options");
+    expect(await rows()).toBe(3);
+  });
+
+  test("two passkeys removed at once, or the last one with the app, where one is required: one stays", async () => {
+    const u = await user(), c = await signedIn(u), a = await withPasskey(c), b = await withPasskey(c);
+    await require("strong");
+    const both = await Promise.all([a, b].map((k) => c.ask("DELETE", `passkeys/${k.passkey.id}`).then((r) => r.status)));
+    expect(both.sort()).toEqual([204, 409]);
+    await withApp(c);
+    const left = (await c.security()).passkeys[0].id, mixed = await Promise.all([c.ask("DELETE", `passkeys/${left}`), c.ask("DELETE", "security/app")]);
+    expect(mixed.map((r) => r.status).sort()).toEqual([204, 409]);
+  });
 });

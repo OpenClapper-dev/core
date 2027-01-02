@@ -100,6 +100,10 @@ test("CBOR: cut off, endless, too deep or twice the same key is refused", () => 
   expect(readCbor(cbor(new Map<number | string, number>([[1, -7], ["a", 300]]))).value).toEqual(new Map<number | string, number>([[1, -7], ["a", 300]]));
   for (const b of [[], [0x58], [0x58, 5, 1], [0x5f, 0xff], [0xa2, 1, 1, 1, 2], Array.from({ length: 12 }, () => 0x81), [0xfb, 0, 0, 0, 0, 0, 0, 0, 0], [0xc0, 1], [0x9a, 0xff, 0xff, 0xff, 0xff], [0xa1, 0x80, 1]]) expect(() => readCbor(new Uint8Array(b)), String(b)).toThrow(PasskeyError);
 });
+test("CBOR: whatever comes, it is read or refused, never anything else", () => {
+  for (const b of [[0x62, 0xff, 0xfe], [0xa1, 0x62, 0xff, 0xfe, 0]]) expect(() => readCbor(new Uint8Array(b))).toThrow(/not UTF-8/);
+  for (let i = 0; i < 20_000; i++) { try { readCbor(crypto.getRandomValues(new Uint8Array(1 + (i % 40)))); } catch (e) { if (!(e instanceof PasskeyError)) throw e; } }
+});
 test("base64url is written one way only", () => {
   expect(unb64url("AA")).toEqual(new Uint8Array([0]));
   for (const bad of ["", "A", "AB", "AA==", "A+", "A/", 7, null]) expect(unb64url(bad), String(bad)).toBeNull();

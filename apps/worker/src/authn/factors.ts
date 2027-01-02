@@ -7,13 +7,13 @@
  * memory of the phone app. Whatever changes the account's password or factors ends its steps.
  */
 import {
-  askAfterPassword, enough, isCode, isRecoveryCode, readSignIn, RECOVERY_ALPHABET, SECOND_FACTOR, SIGN_IN_KEY, spacedCode, spacedRecovery, typedCode, clientName, maskedEmail,
+  askAfterPassword, enough, inWords, isCode, isRecoveryCode, readSignIn, RECOVERY_ALPHABET, SECOND_FACTOR, SIGN_IN_KEY, spacedCode, spacedRecovery, typedCode, clientName, maskedEmail,
   type Ask, type Factors, type Proof, type Requires,
 } from "@openclapper/model";
-import { HttpError, json, mails, post, postOf, type FactorChange, type Mail, type Post } from "@openclapper/service-kit";
+import { counterKey, counterOf, countersOf, HttpError, json, mails, post, postOf, type FactorChange, type Mail, type Post } from "@openclapper/service-kit";
 import type { Env } from "../index.ts";
 import { b64url, hex, sameText, utf8 } from "./bytes.ts";
-import { full, over, tooMany, uncount } from "./limits.ts";
+import { full, over, tooMany } from "./limits.ts";
 import type { PublicCtx } from "./provider.ts";
 import { placeOf } from "./place.ts";
 import { seal, unseal } from "./secrets.ts";
@@ -47,6 +47,9 @@ export async function loadAccount(env: Env, asked: string, id: string): Promise<
 }
 export const askOf = (a: Account): Ask => askAfterPassword(a.has, a.requires, a.canMail);
 export const isEnough = (a: Account, has: Factors = a.has): boolean => enough(has, a.requires, a.canMail);
+
+/** 1 where the account must keep an app or a passkey, since nothing else is enough here; for the statements that remove one. */
+export const oneHasToStay = (a: Account): 0 | 1 => (isEnough(a, { ...a.has, app: false, passkeys: 0 }) ? 0 : 1);
 
 // ---------- A step, or a session: what a code or a challenge belongs to ----------
 
@@ -107,6 +110,7 @@ export async function afterPassword(ctx: PublicCtx, userId: string, client: Sess
 }
 /** After the factor of a step: a session, or the setting up that the installation asks for. */
 export async function afterFactor(env: Env, a: Account, step: Step, more: object = {}): Promise<Response> {
+  await startAnew(env, a.id);
   if (isEnough(a)) return (await signedIn(env, a, step.client, { step: step.id }, more)) ?? STEP_GONE();
   const on = await env.DB.prepare("UPDATE signin_steps SET state = 'setup' WHERE id = ?1 AND expires_at > ?2").bind(step.id, until(0)).run();
   return on.meta.changes ? json({ ...stepBody(a, step, "setup"), ...more }) : STEP_GONE();
@@ -127,12 +131,13 @@ async function codeHash(token: string, code: string): Promise<string> {
 }
 /** What became of it: the seconds until another can be sent; or that the account's mails are used up, for so long; or that it could not be sent. */
 export type Sent = { wait: number } | { spent: number } | { unsent: true };
-const hourOf = (user: string) => `code-mail-hour:${user}`, dayOf = (user: string) => `code-mail-day:${user}`;
 /** A new code for a step or a session; the one before ends with it. Only after the right password, so nobody fills a mailbox by knowing its address. */
 export async function sendCode({ env, url, request }: PublicCtx, a: Account, to: Owner): Promise<Sent> {
   const by = postOf(env, url.hostname);
   if (!by) return { unsent: true };
-  const spent = (await full(env, dayOf(a.id), SECOND_FACTOR.mailsPerDay)) ?? (await full(env, hourOf(a.id), SECOND_FACTOR.mailsPerHour));
+  // Signing in and proving it again count apart, so that a stolen session does not use up the mails of signing in.
+  const hour = counterOf(to.kind === "step" ? "code-mail-hour" : "proof-mail-hour", a.id), day = counterOf(to.kind === "step" ? "code-mail-day" : "proof-mail-day", a.id);
+  const spent = (await full(env, day, SECOND_FACTOR.mailsPerDay)) ?? (await full(env, hour, SECOND_FACTOR.mailsPerHour));
   if (spent !== null) return { spent };
   const code = sixDigits(), now = until(0);
   const made = await env.DB.prepare(
@@ -144,7 +149,7 @@ export async function sendCode({ env, url, request }: PublicCtx, a: Account, to:
     return { wait: last ? Math.max(1, Math.ceil(SECOND_FACTOR.mailWait - (Date.now() - Date.parse(last.sent_at)) / 1000)) : 1 };
   }
   const forget = () => env.DB.prepare("DELETE FROM mail_codes WHERE owner = ?1").bind(to.id).run();
-  const late = (await over(env, hourOf(a.id), SECOND_FACTOR.mailsPerHour, 3600)) ?? (await over(env, dayOf(a.id), SECOND_FACTOR.mailsPerDay, 86_400));
+  const late = (await over(env, hour, SECOND_FACTOR.mailsPerHour, 3600)) ?? (await over(env, day, SECOND_FACTOR.mailsPerDay, 86_400));
   if (late !== null) { await forget(); return { spent: late }; }
   if (await post(by, mails.code(by, a, spacedCode(code), to.kind === "step" ? "signin" : "change", clientName(request.headers.get("user-agent"), to.client === "mobile" ? "phone" : "studio")))) return { wait: SECOND_FACTOR.mailWait };
   await forget();
@@ -155,18 +160,44 @@ export const sentAnswer = (s: Sent) => ("wait" in s ? json(s) : "spent" in s ? t
 
 // ---------- Checking what was typed ----------
 
-const wrongOf = (user: string) => `wrong-code:${user}`;
+/** What a counter of wrong codes stands at while the account waits: marks it as told, and nothing takes it back but the time. */
+const LOCKED = 1_000_000;
+/** The account waits from here on, longer with each time in a row, and the person is told. Of many at once one does this; the seconds left. */
+async function lock(ctx: PublicCtx, a: Account, client: SessionClient, what: "codes" | "passwords"): Promise<number> {
+  const { env } = ctx, key = await counterKey(counterOf("wrong-code", a.id)), now = Date.now();
+  const claimed = await env.DB.prepare("UPDATE rate_limits SET count = ?2, resets_at = ?3 WHERE key = ?1 AND count >= ?4 AND count < ?2").bind(key, LOCKED, until(SECOND_FACTOR.lockWaits[0]), SECOND_FACTOR.wrongCodes).run();
+  if (claimed.meta.changes) {
+    const row = (await env.DB.prepare(
+      `INSERT INTO rate_limits (key, count, resets_at) VALUES (?1, 1, ?2) ON CONFLICT (key) DO UPDATE SET count = CASE WHEN resets_at <= ?3 THEN 1 ELSE count + 1 END, resets_at = excluded.resets_at RETURNING count`,
+    ).bind(await counterKey(counterOf("wrong-code-locks", a.id)), until(SECOND_FACTOR.locksKept), until(0)).first<{ count: number }>())!;
+    const wait = SECOND_FACTOR.lockWaits[Math.min(row.count, SECOND_FACTOR.lockWaits.length) - 1];
+    await env.DB.prepare("UPDATE rate_limits SET resets_at = ?2 WHERE key = ?1 AND count >= ?3").bind(key, until(wait), LOCKED).run();
+    tell(ctx, (by) => mails.tooManyWrong(by, a, what, inWords(wait), madeIn(ctx, client)));
+    return wait;
+  }
+  const row = await env.DB.prepare("SELECT resets_at FROM rate_limits WHERE key = ?1").bind(key).first<{ resets_at: string }>();
+  return row ? Math.max(1, Math.ceil((Date.parse(row.resets_at) - now) / 1000)) : 1;
+}
+/** Signed in with the factor: the wrong codes from before count no more, and the next wait is a short one. One that is on goes on. */
+export const startAnew = async (env: Env, user: string) => env.DB.batch([
+  env.DB.prepare("DELETE FROM rate_limits WHERE key = ?1 AND count < ?2").bind(await counterKey(counterOf("wrong-code", user)), LOCKED),
+  env.DB.prepare("DELETE FROM rate_limits WHERE key = ?1").bind(await counterKey(counterOf("wrong-code-locks", user))),
+]);
+/** SQL: all of the account's counters go. For a new password: whoever used them up is out by it. */
+export const forgetCounters = async (env: Env, user: string) => env.DB.prepare("DELETE FROM rate_limits WHERE key IN (SELECT value FROM json_each(?1))").bind(await countersOf(user));
 /**
  * One try of an account's code, recovery code or, in a session, password: counted before it is looked at, so that many at once
  * all count, and taken back when it was right. Only after the right password or in a session, so nobody locks an account by
  * knowing its address. `check`: null, or the answer that refuses it.
  */
-export async function oneTry(env: Env, user: string, check: () => Promise<Response | null>): Promise<Response | null> {
-  const wait = await over(env, wrongOf(user), SECOND_FACTOR.wrongCodes, SECOND_FACTOR.wrongWindow);
-  if (wait !== null) return tooMany("limit", wait);
+export async function oneTry(ctx: PublicCtx, a: Account, client: SessionClient, what: "codes" | "passwords", check: () => Promise<Response | null>): Promise<Response | null> {
+  const { env } = ctx, counter = counterOf("wrong-code", a.id);
+  if ((await over(env, counter, SECOND_FACTOR.wrongCodes, SECOND_FACTOR.wrongWindow)) !== null) return tooMany("limit", await lock(ctx, a, client, what));
   const no = await check();
   // A key of the installation that is missing is not the person's mistake.
-  if (!no || no.status === 503) await uncount(env, wrongOf(user));
+  if (!no || no.status === 503) await env.DB.prepare("UPDATE rate_limits SET count = count - 1 WHERE key = ?1 AND count > 0 AND count < ?2").bind(await counterKey(counter), LOCKED).run();
+  // The last one that was free: the wait begins, and the person hears of it, with this one, not with the next.
+  else if ((await full(env, counter, SECOND_FACTOR.wrongCodes)) !== null) await lock(ctx, a, client, what);
   return no;
 }
 
@@ -211,7 +242,7 @@ async function checkRecovery(env: Env, user: string, code: string): Promise<numb
 export async function checkTyped(ctx: PublicCtx, a: Account, o: Owner, body: Record<string, unknown>): Promise<Response | { left: number | null }> {
   const recovery = body.recovery !== undefined, code = typedCode(recovery ? body.recovery : body.code), ask = askOf(a);
   let left: number | null = null;
-  const no = await oneTry(ctx.env, a.id, async () => {
+  const no = await oneTry(ctx, a, o.client, "codes", async () => {
     if (recovery) { const r = await checkRecovery(ctx.env, a.id, code); if (r instanceof Response) return r; left = r; return null; }
     if (!isCode(code)) return refuse(403, "code", "a code has six digits");
     return ask === "app" ? checkAppCode(ctx, a.id, code) : ask === "mail" ? checkMailCode(ctx.env, o, code) : refuse(403, "code", "a code is not enough here");

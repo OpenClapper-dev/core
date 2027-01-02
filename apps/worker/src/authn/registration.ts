@@ -7,7 +7,7 @@
  * done behind the link, by who reads the address's mail, so nobody can leave one on an address of somebody else.
  */
 import { emailProblem, mailbox, nameProblem, REGISTRATION, type AccountStatus } from "@openclapper/model";
-import { hashPassword, json, mails, NO_PASSWORD, passwordProblem, post, postOf, readSmallObject, targetIterations, type Post, type Router } from "@openclapper/service-kit";
+import { countersOf, hashPassword, json, mails, NO_PASSWORD, passwordProblem, post, postOf, readSmallObject, targetIterations, type Post, type Router } from "@openclapper/service-kit";
 import type { Env } from "../index.ts";
 import { full, networkOf, over, tooMany } from "./limits.ts";
 import { placeOf } from "./place.ts";
@@ -188,12 +188,15 @@ export function registerRegistration(r: Router<PublicCtx>) {
     const b = await readSmallObject(request), id = await tokenId(b.token), problem = passwordProblem(b.password);
     if (problem) return wrongField("password", problem);
     // Asked first, so that a made-up token costs no hashing; decided in the batch, where one of two at once wins.
-    if (!id || !(await env.DB.prepare(RESETS).bind(id, until(0)).first())) return GONE();
+    const user = id && (await env.DB.prepare(RESETS).bind(id, until(0)).first<{ id: string }>());
+    if (!user) return GONE();
     const hash = await hashPassword(b.password as string, targetIterations(env)), now = until(0);
     const done = await env.DB.batch([
       env.DB.prepare(`UPDATE users SET password_hash = ?3, updated_at = ?2 WHERE id = (${RESETS})`).bind(id, now, hash),
       env.DB.prepare(`DELETE FROM sessions WHERE user_id = (${RESETS})`).bind(id, now),
       env.DB.prepare(`DELETE FROM signin_steps WHERE user_id = (${RESETS})`).bind(id, now),
+      // Who tried codes with the old password, or used up its mails, is out: the person is not to wait for that.
+      env.DB.prepare(`DELETE FROM rate_limits WHERE key IN (SELECT value FROM json_each(?3)) AND EXISTS (${RESETS})`).bind(id, now, await countersOf(user.id)),
       env.DB.prepare(`DELETE FROM auth_tokens WHERE purpose = 'reset' AND user_id = (${RESETS})`).bind(id, now),
     ]);
     return done[0].meta.changes ? new Response(null, { status: 204 }) : GONE();

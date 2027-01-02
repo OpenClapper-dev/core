@@ -75,5 +75,6 @@ test("the mails of the second factor: the code alone on its line and not in the 
   expect(mails.passkeyAdded(by, to, "win www.evil.example", "x", when).text).not.toContain("evil");
   for (const what of ["app-on", "app-off", "app-off-none", "mail-on", "mail-off", "codes", "passkey-off"] as const) expect(mails.factorChanged(by, to, what, when).text).toMatch(/^Hello Mira,\n\non 2 Jan 2027 at 14:09 UTC [\s\S]*OpenClapper at studio\.example\.org\.[\s\S]*#\/forgot$/);
   expect(mails.recoveryUsed(by, to, 1, "signin", "Firefox on Linux", when).text).toContain("a recovery code signed in to your account on OpenClapper at studio.example.org, from Firefox on Linux. That code is used up; 1 is left.");
+  expect(mails.tooManyWrong(by, to, "codes", "in 15 minutes", "Chrome on Windows", when)).toMatchObject({ subject: "Too many wrong codes at your OpenClapper account", text: expect.stringMatching(/2 Jan 2027 at 14:09 UTC from Chrome on Windows\. Whoever did this has your password, or is signed in as you\.\n\nIt can be tried again in 15 minutes\.[\s\S]*#\/forgot$/) });
   expect(mails.factorReset(by, to).text).toContain("https://studio.example.org/#/settings/security");
 });

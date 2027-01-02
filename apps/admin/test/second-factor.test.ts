@@ -57,8 +57,46 @@ test("blocking and a new password end the sign-ins under way too", async () => {
 test("what the installation requires: off unless set, strict, in the trail once per change; what the environment gives is shown", async () => {
   expect(await call("GET", "/api/settings", undefined, 200)).toMatchObject({ sign_in: { require: "off" }, passkeys: { host: "studio.example.org", packages: [], certificates: 0 } });
   for (const bad of [{}, { require: true }, { require: "on" }, { require: "any", x: 1 }, null]) await call("PUT", "/api/settings", { sign_in: bad }, 400);
-  for (let i = 0; i < 2; i++) expect(await call("PUT", "/api/settings", { sign_in: { require: "strong" } }, 200)).toEqual({ sign_in: { require: "strong" } });
+  for (let i = 0; i < 2; i++) expect(await call("PUT", "/api/settings", { sign_in: { require: "strong" } }, 200)).toMatchObject({ sign_in: { require: "strong" } });
   expect(await call("GET", "/api/settings", undefined, 200, { ...e, APP_URL: "", ANDROID_PACKAGE: "org.openclapper, org.openclapper.dev", ANDROID_CERT_SHA256: "AA".repeat(32) })).toMatchObject({ sign_in: { require: "strong" }, passkeys: { host: null, packages: ["org.openclapper", "org.openclapper.dev"], certificates: 1 } });
   const { results } = await env.DB.prepare("SELECT detail FROM admin_audit WHERE action = 'settings.update'").all<{ detail: string }>();
-  expect(results.map((r) => JSON.parse(r.detail))).toEqual([{ sign_in: { require: "strong" } }]);
+  expect(results.map((r) => JSON.parse(r.detail))).toMatchObject([{ sign_in: { require: "strong" } }]);
+});
+
+// What the security review of #801 found.
+const counted = async (id: string) => { const key = async (what: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${what}:${id}`))), (b) => b.toString(16).padStart(2, "0")).join(""); return Promise.all(["wrong-code", "wrong-code-locks", "code-mail-hour", "code-mail-day", "proof-mail-hour", "proof-mail-day"].map(key)); };
+test("L2: the reset and a new password take back what was counted against the account, and nobody else's", async () => {
+  for (const path of ["second-factor", "password"]) {
+    const u = await made(), other = await made(), mine = await counted(u.id), theirs = await counted(other.id);
+    await env.DB.batch([...mine, ...theirs].map((k) => sql("INSERT INTO rate_limits (key, count, resets_at) VALUES (?1, 1000000, '2999')", k)));
+    await call("POST", `/api/users/${u.id}/${path}`, {}, 200);
+    const left = (await env.DB.prepare("SELECT key FROM rate_limits").all<{ key: string }>()).results.map((r) => r.key);
+    expect(mine.filter((k) => left.includes(k)), path).toEqual([]);
+    expect(theirs.every((k) => left.includes(k))).toBe(true);
+  }
+});
+test("L5: a stricter setting signs out who has nothing that counts, says why and how many; a looser one nobody", async () => {
+  await env.DB.batch(["DELETE FROM sessions", "DELETE FROM admin_audit"].map((q) => env.DB.prepare(q)));
+  const app = await made(), off = await made(false), mailed = await made(false), key = await made(false), moved = await made(false);
+  await env.DB.batch([
+    sql("UPDATE users SET mail_code = 1 WHERE id = ?1", mailed.id), sql("DELETE FROM passkeys WHERE user_id = ?1", app.id),
+    ...[[key.id, "studio.example.org"], [moved.id, "studio.old.example"]].map(([id, host]) => sql("INSERT INTO passkeys (id, user_id, credential_id, public_key, rp_id, name, made_in) VALUES (?1, ?1, ?1, '{}', ?2, 'x', 'x')", id, host)),
+  ]);
+  const inside = async () => (await env.DB.prepare("SELECT user_id FROM sessions").all<{ user_id: string }>()).results.map((r) => r.user_id).sort(), put = (require: string, n: number) => call("PUT", "/api/settings", { sign_in: { require } }, 200).then((r) => expect(r).toEqual({ sign_in: { require }, signed_out: n }));
+  // With mail the code counts: only who turned it off, and has no passkey of this address, had nothing.
+  await put("any", 2);
+  expect(await inside()).toEqual([app.id, mailed.id, key.id].sort());
+  expect(await sql("SELECT reason FROM ended_sessions WHERE id = ?1", `s-${off.id}`).first()).toEqual({ reason: "factor" });
+  expect(await sql("SELECT 1 FROM signin_steps WHERE user_id = ?1", off.id).first()).toBeNull();
+  await put("strong", 1);
+  expect(await inside()).toEqual([app.id, key.id].sort());
+  await put("any", 0); await put("off", 0);
+  expect(await inside()).toEqual([app.id, key.id].sort());
+  const { results } = await env.DB.prepare("SELECT detail FROM admin_audit ORDER BY at, rowid").all<{ detail: string }>();
+  expect(results.map((r) => JSON.parse(r.detail).signed_out)).toEqual([2, 1, undefined, undefined]);
+});
+test("L5: without mail the code does not count either", async () => {
+  await env.DB.prepare("DELETE FROM sessions").run();
+  const u = await made(false); await sql("UPDATE users SET mail_code = 1 WHERE id = ?1", u.id).run();
+  expect(await call("PUT", "/api/settings", { sign_in: { require: "any" } }, 200, { ...e, MAILER: undefined })).toMatchObject({ signed_out: 1 });
 });

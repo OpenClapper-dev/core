@@ -9,3 +9,4 @@ export * from "./access.ts";
 export * from "./password.ts";
 export * from "./mail.ts";
 export * from "./phone.ts";
+export * from "./counters.ts";
