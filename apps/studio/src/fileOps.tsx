@@ -72,6 +72,8 @@ export function openFile(f: FileRec, files: ReadonlyMap<string, FileRec>) {
   // A folder of a content opens with the file it belongs to, which shows it.
   if (isContentFolder(f)) {
     const owner = contentOwner(f, (id) => files.get(id)), app = owner && appFor(owner.type);
+    // In the phone's web view the app around it opens the file's page.
+    if (owner && getOutside()) { openFile(owner, files); return; }
     if (app) launch({ app: app.id, resource: { type: owner.type, id: owner.id }, title: owner.name, state: { show: f.id } }); else toast(`“${f.name}” lies in a file that is gone`, { tone: "warning" });
     return;
   }

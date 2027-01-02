@@ -232,10 +232,10 @@ export function applyContent<F extends ContentFile>(ops: readonly ContentOp[], g
       if (!of) return fail("the content that was changed is gone");
       const theirs = listOf(of.id), merged = mergeOrder(o.was, o.list, theirs).list;
       // Folders come and go by changes of their own.
-      const mine = (x: string) => { const f = now(x); return !isContentFolder(f) || (!f!.deleted_at && f!.internal_of === of.id); };
+      const mine = (x: string) => { const f = now(x); return !isContentFolder(f) || f!.internal_of === of.id; };
       const out = [...new Set(merged)].filter(mine);
       for (const id of out) if (!theirs.includes(id)) { const no = wrong(of, id); if (no && !isContentFolder(now(id))) return fail(no); }
-      lists.set(of.id, keepFolders(theirs, out, (x) => isContentFolder(liveOf(now, x))));
+      lists.set(of.id, keepFolders(theirs, out, (x) => isContentFolder(now(x))));
     }
   }
   const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);

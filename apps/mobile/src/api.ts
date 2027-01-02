@@ -7,7 +7,7 @@ import { log } from "./log";
 import { checkServer, isBlocked, isOfflineMode, isOnline, isCut, markOnline, onCut, onOnlineChange, wire } from "./net";
 import { pictureVersion, type Drawn } from "./media/renders";
 import { isWebPage as isPage } from "./reach";
-import type { CaptureFrame, EntryChange, PhotoFrame } from "@openclapper/model";
+import type { ContentOp, CaptureFrame, EntryChange, PhotoFrame } from "@openclapper/model";
 
 /**
  * The phone's client of the Worker (docs/api.md): sign-in, projects, files, photos, devices. Every
@@ -175,6 +175,9 @@ export const lockFile = (id: string, holder: string) => call<{ lock: { by: strin
 export const unlockFile = (id: string, holder: string) => call<unknown>(`/api/files/${id}/lock?holder=${encodeURIComponent(holder)}`, { method: "DELETE" });
 /** What entries of a list carry in it (minutes, a state): changes these values of these entries and nothing else. `missing`: entries that are not in the list any more. */
 export const setEntries = (id: string, changes: EntryChange[]) => call<{ file: FileRec; missing: string[] }>(`/api/files/${id}/entries`, { method: "POST", body: { changes } });
+/** Changes the content of a file (docs/api.md, "The content of a file"): what was done, in order; answers every file that is different now. */
+export const changeContent = (id: string, ops: readonly ContentOp[], holder?: string) => call<{ files: FileRec[] }>(`/api/files/${id}/content`, { method: "POST", body: { ops }, ...(holder ? { headers: { "x-lock-holder": holder } } : {}) }).then((r) => r.files);
+export const restoreFiles = (ids: string[]) => call<unknown>("/api/files/restore", { method: "POST", body: { ids } });
 export const moveFiles = (ids: string[], container: string | null) => call<unknown>("/api/files/move", { method: "POST", body: { ids, container } });
 /** Property values of one file (null removes one) → the file's values after, and when that was. */
 export const putValues = (id: string, values: Record<string, unknown>) => call<{ values: Record<string, unknown>; updated_at: string }>(`/api/files/${id}/properties`, { method: "PUT", body: { values } });

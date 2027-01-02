@@ -21,6 +21,9 @@ export const toggles = persisted<{ fit: boolean; blackout: boolean | null; uprig
 export const collecting = persisted<{ project: string; id: string; name: string; count: number } | null>("collectionMode.v1", null);
 export const nextFolder = persisted<Record<string, string | null>>("nextFolder.v1", {});
 
+/** The content, or folder of one, that photos taken now are linked into besides (#774); null: none. They lie where new photos do. */
+export const shootInto = persisted<{ project: string; id: string; name: string } | null>("shootInto.v1", null);
+
 /** The live picture's angle of view, from what the camera reports for the lens in use (its 35 mm equivalent); null without a report. */
 export function liveView(focal35: number | null | undefined, upright: boolean): { horizontal: number; vertical: number } | null {
   if (!focal35) return null;

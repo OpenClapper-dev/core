@@ -6,6 +6,7 @@ import { CONTROLS, focalsOf, REFERENCE_STEPS, type Bar, type ControlId, type Dis
 import { measureCamera, useLensSet } from "../device";
 import type { Lens } from "../lenses";
 import { leavePreview, previewLayout } from "../link";
+import { changeContent } from "../content/edit";
 import { log } from "../log";
 import { defaultPlaceOf, libraryFile, useLibrary } from "../media/library";
 import { make } from "../outbox/outbox";
@@ -25,7 +26,7 @@ import { holdScreen } from "../shell/hold";
 import { openApp } from "../shell/nav";
 import { persisted } from "../store";
 import { allLayouts, chooseLayout, useLayout } from "../camera/layouts";
-import { captureFact, collecting, endCollection, frameBox, frames, liveView, nextFolder, placeForNew, startCollection, toggles, type FrameChoice } from "../camera/state";
+import { captureFact, collecting, endCollection, frameBox, frames, liveView, nextFolder, placeForNew, shootInto, startCollection, toggles, type FrameChoice } from "../camera/state";
 import { Button, Empty, FIXED, FolderIcon, Hint, Icon, ListRow, makeStyles, num, RADIUS, SectionLabel, Seg, Sheet, SheetList, SIZE, Slider, toast, type, useTheme, Block, type IconName } from "../ui";
 import { registerApp } from "./registry";
 import { settings, useCameraButtons } from "../settings";
@@ -90,6 +91,7 @@ function Camera({ active }: { active: boolean }) {
   const frame = frameOf[key] ?? null;
   const folder = folders[key] ?? null;
   const mode = coll && coll.project === key ? coll : null;
+  const asked = shootInto.use(), into = asked && asked.project === project?.id ? asked : null;
 
   useEffect(() => { const sub = AppState.addEventListener("change", (st) => setForeground(st === "active")); return () => sub.remove(); }, []);
   useEffect(() => { if (active && !perm.hasPermission && perm.canRequestPermission) void perm.requestPermission(); }, [active, perm.hasPermission, perm.canRequestPermission]);
@@ -127,7 +129,9 @@ function Camera({ active }: { active: boolean }) {
       log("info", "photo taken", { ms: Date.now() - t0, size, bytes: bytes.length, lens: lens?.name });
       setBusy(false);
       const fact = box && frame ? captureFact(frame, presets, offeredPresets.names, tg.upright, picAspect) : null;
-      await addCapture(projectId, bytes, size, lens, { container: mode?.id ?? placeForNew(projectId, folder), frame: fact as Record<string, unknown> | null });
+      const taken = await addCapture(projectId, bytes, size, lens, { container: mode?.id ?? placeForNew(projectId, folder), frame: fact as Record<string, unknown> | null });
+      // The photo is kept, whatever comes of the link.
+      if (into) try { const no = changeContent([{ op: "add", to: into.id, files: [taken] }]); if (no) { toast(`The photo is taken, but not in “${into.name}”: ${no}`, "danger"); shootInto.set(null); } } catch (e) { log("error", "linking a capture failed", e); }
       if (mode) collecting.set({ ...mode, count: mode.count + 1 });
     } catch (e) {
       log("error", "capture failed", e);
@@ -256,6 +260,11 @@ function Camera({ active }: { active: boolean }) {
       {ref && <View pointerEvents="none" style={[rect(ref.w * pw * scale, ref.h * ph * scale), { borderWidth: 2, borderColor: FIXED.human, borderStyle: "dashed" }]} />}
       {flash && <View style={[StyleSheet.absoluteFill, { backgroundColor: FIXED.black }]} />}
       {(["top", "bottom", "left", "right"] as Edge[]).map(overAt)}
+      {into && !preview && (
+        <Pressable onPress={() => shootInto.set(null)} style={s.intoChip} accessibilityRole="button" accessibilityLabel={`Photos go into ${into.name}. Tap to stop`}>
+          <Icon name="folder" size={14} color={FIXED.black} /><Text style={s.previewText} numberOfLines={1}>{`Into ${into.name}`}</Text><Icon name="close" size={14} color={FIXED.black} />
+        </Pressable>
+      )}
       {preview && (
         <Pressable onPress={leavePreview} style={s.previewChip} accessibilityRole="button" accessibilityLabel="Leave the Studio's preview">
           <Icon name="eye" size={14} color={FIXED.black} /><Text style={s.previewText}>Studio preview · buttons off · tap to leave</Text>
@@ -499,6 +508,7 @@ const useStyles = makeStyles(() => ({
   cam: { minWidth: SIZE.touchMin, height: SIZE.touchMin, borderRadius: SIZE.touchMin / 2, borderWidth: 2, borderColor: FIXED.white, backgroundColor: FIXED.black, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 4 },
   camPill: { paddingHorizontal: 14 },
   camText: { ...type("label", "bold"), ...num },
+  intoChip: { position: "absolute", top: 12, alignSelf: "center", maxWidth: "80%", flexDirection: "row", gap: 8, alignItems: "center", backgroundColor: FIXED.white, borderRadius: 22, minHeight: 44, paddingHorizontal: 16 },
   previewChip: { position: "absolute", left: 12, right: 12, top: "45%", flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", backgroundColor: FIXED.white, borderRadius: 20, paddingVertical: 8 },
   previewText: { ...type("label", "bold"), color: FIXED.black },
   input: { ...type("body"), minHeight: 48, borderWidth: 2, borderRadius: RADIUS.sm, paddingHorizontal: 14, marginVertical: 8 },

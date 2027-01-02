@@ -19,13 +19,14 @@ export function fieldName(field: string, l: Look): string {
   if (field.startsWith("block:")) return "Name of a block";
   const e = entryOf(field);
   if (e) return `${e.value === "state" ? "State" : "Duration"} of ${rowName(e.row, l)}`;
-  return ({ name: "Name", container: "Folder", content: "Content", doc: "Contents", date: "Date", notes: "Notes", call: "Crew call", location: "Location", rows: "Order of the shots" } as Record<string, string>)[field] ?? field;
+  return ({ name: "Name", container: "Folder", content: "Content", inside: "Lies in", doc: "Contents", date: "Date", notes: "Notes", call: "Crew call", location: "Location", rows: "Order of the shots" } as Record<string, string>)[field] ?? field;
 }
 
 /** A field's contents in a few words; null where words do not say it (a list, a whole document). */
 export function fieldText(field: string, v: unknown, l: Look): string | null {
   if (field.startsWith("value:")) { const d = l.defs.find((x) => x.id === field.slice(6)); return d ? valueText(d.def, v, l.nameOf) || "No value" : null; }
   if (field === "container") return typeof v === "string" ? l.nameOf(v) ?? "Missing file" : "Top level";
+  if (field === "inside") return typeof v === "string" ? l.nameOf(v) ?? "Missing file" : null;
   if (field === "location") return typeof v === "string" ? l.nameOf(v) ?? "Missing file" : "No location";
   if (field === "date") return typeof v === "string" ? showDate(v) : null;
   if (field === "call") return typeof v === "string" ? v : "No crew call";

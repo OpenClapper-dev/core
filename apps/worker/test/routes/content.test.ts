@@ -91,16 +91,18 @@ describe("folders in a content", () => {
     const w = await lantern();
     await post("/api/files/bin", { ids: [w.ideas] });
     expect([(await get(w.shapes)).deleted_at, (await get(w.a)).deleted_at].map((x) => !!x)).toEqual([true, false]);
+    expect(await listed(w.prop), "in the bin it is no file to miss").toEqual([w.a]);
     await post("/api/files/restore", { ids: [w.ideas] });
     expect([await listed(w.prop), !!(await get(w.shapes)).deleted_at]).toEqual([[w.ideas, w.a], false]);
     await post("/api/files/bin", { ids: [w.ideas] });
-    // A client that never saw it in the bin saves the list without it; restored it is listed again.
+    // A client that never saw it in the bin saves the list without it; restored it is where it was, behind what it stood behind.
     await put(w.prop, { refs: [{ kind: "content", to: w.a }] });
+    await change(w.prop, [{ op: "order", of: w.prop, was: [w.a], list: [w.c, w.a] }]);
     await post("/api/files/restore", { ids: [w.ideas] });
-    expect(await listed(w.prop)).toEqual([w.a, w.ideas]);
+    expect(await listed(w.prop)).toEqual([w.ideas, w.c, w.a]);
     await post("/api/files/bin", { ids: [w.ideas] });
     await post("/api/files/purge", { ids: [w.ideas] });
-    expect(await listed(w.prop)).toEqual([w.a]);
+    expect(await listed(w.prop)).toEqual([w.c, w.a]);
     await ok(api(u.token, "GET", `/api/files/${w.shapes}`), 404);
   });
 

@@ -1,5 +1,5 @@
 import type { Root } from "../place.ts";
-import { fieldOf, sameContent, withFields, type Changes, type ChangedField, type Doc, type FieldsFile } from "@openclapper/model";
+import { CONTENT_FOLDER, fieldOf, sameContent, withFields, type Changes, type ChangedField, type Doc, type FieldsFile } from "@openclapper/model";
 
 /**
  * The outbox's rules, apart from the phone so they can be tested (docs/features/offline.md, "The outbox"): what waits to
@@ -158,11 +158,15 @@ export function overlaid<T extends Listed>(files: readonly T[], ops: readonly Op
     return out;
   };
   const have = new Set(files.map((f) => f.id));
-  return [
+  // A content folder that was deleted here is no file to miss in the content it lay in (#774).
+  const gone = new Set(mine.filter((o) => o.kind === "remove" && o.type === CONTENT_FOLDER).map((o) => o.id));
+  return without([
     ...files.flatMap((f) => { const own = by.get(f.id), x = own ? lay(f, own) : f; return x ? [x] : []; }),
     ...[...by].flatMap(([id, own]) => { const x = have.has(id) || own[0].kind !== "make" ? null : lay(null, own); return x ? [x] : []; }),
-  ];
+  ], gone);
 }
+/** The files without the entries of a content that name these. */
+export const without = <T extends Listed>(files: readonly T[], ids: ReadonlySet<string>): readonly T[] => (!ids.size ? files : files.map((f) => (f.refs?.some((r) => r.kind === "content" && ids.has(r.to)) ? { ...f, refs: f.refs.filter((r) => r.kind !== "content" || !ids.has(r.to)) } : f)));
 
 /** The fields of a file that wait, with what they hold here. */
 export function waitingOf(ops: readonly Op[], id: string): Changes {
