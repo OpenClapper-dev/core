@@ -197,10 +197,12 @@ export function plan(env) {
 
 /**
  * What of the source never becomes valid here: its sessions (everyone signs in again), the links of its mails, and
- * registration with the mails to its operator (#749), which the target switches on by itself. `dump`: a source from
- * before migration 0014 has no links.
+ * registration with the mails to its operator (#749), which the target switches on by itself; sign-ins under way (#544).
+ * What the accounts sign in with stays as it is, so that a copy of real data is no easier to get into: authenticator apps
+ * work there with the same SECOND_FACTOR_KEY only, passkeys not at all (docs/self-hosting.md). `dump`: a source from before
+ * migration 0014 has no links, from before 0015 no steps.
  */
-export const afterClone = (dump) => `DELETE FROM sessions; ${/CREATE TABLE (IF NOT EXISTS )?["`]?auth_tokens\b/i.test(dump) ? "DELETE FROM auth_tokens; " : ""}DELETE FROM admin_settings WHERE key IN ('registration', 'registration_noticed', 'admin_url');`;
+export const afterClone = (dump) => `DELETE FROM sessions; ${/CREATE TABLE (IF NOT EXISTS )?["`]?auth_tokens\b/i.test(dump) ? "DELETE FROM auth_tokens; " : ""}${/CREATE TABLE (IF NOT EXISTS )?["`]?signin_steps\b/i.test(dump) ? "DELETE FROM signin_steps; DELETE FROM passkey_challenges; " : ""}DELETE FROM admin_settings WHERE key IN ('registration', 'registration_noticed', 'admin_url');`;
 
 function main() {
   // GitHub passes an unset variable as "", so empty means unset (as in deploy-config.mjs).

@@ -31,6 +31,10 @@
 //   RESEND_API_KEY          optional secret: without both the installation sends no mail, so no registration and no
 //                           "Forgot password?" (docs/self-hosting.md, "Mail")
 //   TURNSTILE_SITE_KEY      optional, with the secret TURNSTILE_SECRET: Cloudflare Turnstile on the public forms
+//   SECOND_FACTOR_KEY       optional secret: what the keys of authenticator apps are encrypted with; the workflow makes one when the
+//                           Worker has none (scripts/second-factor-key.mjs)
+//   ANDROID_PACKAGE         optional, with ANDROID_CERT_SHA256: the phone app's package and the SHA-256 fingerprints of the
+//                           certificates that sign it, several separated by commas, for passkeys in the phone app
 //   PRIVACY_URL             optional: where the sign-up form's link "Privacy" leads
 //                           These secrets are only looked at here (set or not); the workflow puts them, like the next one.
 //   CF_ANALYTICS_TOKEN      optional secret, set with `wrangler secret put` after the deploy (the workflow does); the
@@ -86,6 +90,9 @@ function write(app, edit) {
   // Only with its secret, so that what is missing is off and the admin board says so.
   cfg.vars.MAIL_FROM = env.RESEND_API_KEY ? setting("MAIL_FROM", "") : "";
   cfg.vars.TURNSTILE_SITE_KEY = env.TURNSTILE_SECRET ? setting("TURNSTILE_SITE_KEY", "") : "";
+  // The app Worker serves the association file from them, the admin board shows whether they are set.
+  cfg.vars.ANDROID_PACKAGE = setting("ANDROID_PACKAGE", "");
+  cfg.vars.ANDROID_CERT_SHA256 = setting("ANDROID_CERT_SHA256", "");
   // The commit this deploy runs (BUILD in packages/service-kit), so a running Worker can say which one.
   cfg.define = { ...cfg.define, __OPENCLAPPER_COMMIT__: JSON.stringify(commit) };
   edit(cfg, dir);
@@ -103,6 +110,7 @@ write("worker", (cfg, dir) => {
   domain(cfg, "APP_DOMAIN");
   cfg.vars.PRIVACY_URL = setting("PRIVACY_URL", "");
   if (!cfg.vars.MAIL_FROM || !cfg.vars.APP_URL) console.log("deploy-config: RESEND_API_KEY, MAIL_FROM or APP_URL missing: no mail, so no registration and no new password by mail (docs/self-hosting.md)");
+  if (!env.ANDROID_PACKAGE || !env.ANDROID_CERT_SHA256) console.log("deploy-config: ANDROID_PACKAGE or ANDROID_CERT_SHA256 missing: no passkeys in the phone app (docs/self-hosting.md)");
   if (!env.TURNSTILE_SITE_KEY !== !env.TURNSTILE_SECRET) console.log("deploy-config: TURNSTILE_SITE_KEY and TURNSTILE_SECRET go together: Turnstile stays off");
   if (env.AUTH_PROVIDER) {
     const abs = isAbsolute(env.AUTH_PROVIDER) ? env.AUTH_PROVIDER : join(root, env.AUTH_PROVIDER);
