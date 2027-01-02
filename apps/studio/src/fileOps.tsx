@@ -1,16 +1,18 @@
 import { useState } from "preact/hooks";
 import { sketchOn } from "./sketch/base";
 import { AppIcon, Button, Dialog, Icon, Tree, dragKind, dragThing, type DropMode, type TreeNodeData } from "@openclapper/design";
-import { MAX_FILE_NAME, defaultFolderOf, fileType, fixedRank, isCompositionType, isDefaultFolder, placeBeside, placementError, systemDef } from "@openclapper/model";
+import { MAX_FILE_NAME, contentList, contentOwner, contentPath, defaultFolderOf, fileType, holdsContent, isContentFolder, fixedRank, isCompositionType, isDefaultFolder, placeBeside, placementError, systemDef, type ContentOp } from "@openclapper/model";
 import { drawFollowers } from "./composition/pictures";
 import { instancesOf } from "./composition/read";
+import { changeContents, notChanged, undoOf, withLocks } from "./content/change";
+import { contentDrop } from "./content/drop";
 import * as api from "./api";
 import type { FileRec, Root } from "./api";
 import { appDef, appFor, launch, settingsFor } from "./apps/registry";
 import { HOME, isHome } from "./place";
 import { getProjectId, switchProject } from "./project";
 import { getOutside } from "./elsewhere";
-import { fileSlate, hasWindow, kindOf, lookOf, startOf, targetOf } from "./fileKinds";
+import { fileSlate, kindOf, lookOf, startOf, targetOf } from "./fileKinds";
 import * as store from "./files";
 import { confirm, openDialog, prompt, toast, toastError } from "./hosts";
 import { getPrefs } from "./prefs";
@@ -25,13 +27,21 @@ import { offerCues } from "./script/cues";
 
 /** Files dragged inside the Studio: their ids. Folders, the desktop, the bin, the taskbar, lanes and a progression's track take them. */
 export const FILES = dragKind<string[]>("files");
-/** Starts dragging files, from the `onPointerDown` of what shows one of them; `list` is asked once the drag begins. */
-export const dragFiles = (e: PointerEvent, map: ReadonlyMap<string, FileRec>, list: () => FileRec[], onEnd?: () => void) => dragThing(e, () => {
+/** For what is being dragged out of a content (#774): what held each of them there, the file or a folder of its content. */
+let heldBy: ReadonlyMap<string, string> = new Map();
+/**
+ * Starts dragging files, from the `onPointerDown` of what shows one of them; `list` is asked once the drag begins. `holder`:
+ * they are links of this content (a file's, or a folder's of it), so a drop is about the link, never about where the file lies.
+ */
+export const dragFiles = (e: PointerEvent, map: ReadonlyMap<string, FileRec>, list: () => FileRec[], onEnd?: () => void, holder?: string) => dragThing(e, () => {
   const files = list(), [f] = files;
   if (!f) return null;
+  heldBy = new Map(holder ? files.map((x) => [x.id, holder]) : files.filter(isContentFolder).map((x) => [x.id, x.internal_of!]));
   const l = lookOf(f, map), many = files.length > 1;
   return FILES.of(files.map((x) => x.id), { icon: many ? <Icon name="files" /> : <AppIcon {...l.slate} size={20} />, name: many ? count(files.length) : labelOf(f), count: files.length });
-}, onEnd);
+}, () => { heldBy = new Map(); onEnd?.(); });
+/** Whether what is dragged are links of a content: no place of files as such takes them (the recycle bin, the taskbar, a lane). */
+export const dragsLinks = (list: readonly { id: string }[]) => list.some((f) => heldBy.has(f.id));
 
 /** What is wrong with a file's name, or null. */
 export const nameCheck = (v: string) => (!v ? "Type a name" : v.length > MAX_FILE_NAME ? `At most ${MAX_FILE_NAME} characters` : null);
@@ -46,7 +56,7 @@ export function openFolder(id: string | null, home = false, type = "folder", sho
 }
 /** "Show in Files": the folder or collection a file lies in, with the file selected; one made inside another file is shown by that one. */
 export function showInFiles(f: FileRec, files: ReadonlyMap<string, FileRec>) {
-  const at = f.internal_of ? files.get(f.internal_of) ?? f : f;
+  const at = isContentFolder(f) ? contentOwner(f, (id) => files.get(id)) ?? f : f.internal_of ? files.get(f.internal_of) ?? f : f;
   openFolder(at.container, at.home, at.container ? files.get(at.container)?.type : undefined, at.id);
 }
 
@@ -59,6 +69,12 @@ export function openFile(f: FileRec, files: ReadonlyMap<string, FileRec>) {
     openFile(t.file, files);
     return;
   }
+  // A folder of a content opens with the file it belongs to, which shows it.
+  if (isContentFolder(f)) {
+    const owner = contentOwner(f, (id) => files.get(id)), app = owner && appFor(owner.type);
+    if (app) launch({ app: app.id, resource: { type: owner.type, id: owner.id }, title: owner.name, state: { show: f.id } }); else toast(`“${f.name}” lies in a file that is gone`, { tone: "warning" });
+    return;
+  }
   // A file made only inside another (a shot's progression) opens with the file it lives in.
   if (f.internal_of && fileType(f.type)?.insideOf) { const parent = files.get(f.internal_of); if (parent) { openFile(parent, files); return; } }
   const outside = getOutside();
@@ -66,7 +82,6 @@ export function openFile(f: FileRec, files: ReadonlyMap<string, FileRec>) {
   if (kindOf(f.type).holds) { openFolder(f.id, f.home, f.type); return; }
   // A filter opens in the file browser, which lists what matches it now.
   if (f.type === "filter") { launch({ app: "files", state: { filter: f.id } }); return; }
-  if (!hasWindow(f.type)) { showInFiles(f, files); return; }
   const app = appFor(f.type);
   // Seen from a project (its Files can show the home's folders), a file of one's own opens at home, unless its app comes along (#748).
   if (f.home && !isHome(getProjectId()) && app && app.lives !== "home" && app.id !== "settings") {
@@ -209,8 +224,30 @@ function droppable(root: Root, files: ReadonlyMap<string, FileRec>, list: readon
   const to = mode === "move" ? mine.filter((f) => f.container !== container) : mine;
   return moveError([...files.values()], to, container, root) ? [] : to;
 }
-/** What dropping files on a container does, for the drag's label; null: it takes none of them, or not this way. One rule for Files, its tree and path, and the desktop. */
-export function dropSays(root: Root, files: ReadonlyMap<string, FileRec>, list: readonly FileRec[], container: string | null, asked: DropMode, rootLabel: string): string | null {
+/** Of links and folders dragged out of a content, those the project takes in this place: a folder becomes one of the project, a link a shortcut. */
+function outOfContent(root: Root, files: ReadonlyMap<string, FileRec>, list: readonly FileRec[], container: string | null, mode: DropMode): FileRec[] {
+  const into = container ? files.get(container) : null, at = into ? { type: into.type, fixed: into.fixed } : null, fits = (type: string) => !placementError(fileType(type)!, at, root === "home" ? "home" : "project");
+  if (root === "home" || (container && !into)) return [];
+  /** A progression, a sketch made in the shot: it has no other place than that content. A picture of a board has the board. */
+  const madeInside = (f: FileRec) => !!f.internal_of && !isContentFolder(f) && files.get(f.internal_of)?.type !== "board";
+  return list.filter((f) => (isContentFolder(f) && mode !== "link" ? fits("folder") : !madeInside(f) && fits("shortcut")));
+}
+/**
+ * What dropping files on a container does, for the drag's label; null: it takes none of them, or not this way. One rule for
+ * Files, its tree and path, the desktop, and the content of a file with its folders (`container`: the file, or the folder;
+ * `before`: where in its order), in a window and on a board.
+ */
+export function dropSays(root: Root, files: ReadonlyMap<string, FileRec>, list: readonly FileRec[], container: string | null, asked: DropMode, rootLabel: string, before?: string | null): string | null {
+  const holder = container ? files.get(container) : undefined;
+  if (holder && holdsContent(holder.type)) {
+    const d = contentDrop((id) => files.get(id), holder, list, heldBy, asked, before);
+    return d && (d.verb === "Move here" || d.verb === "Stays here" ? d.verb : `${d.verb} ${labelOf(holder)}`);
+  }
+  if (dragsLinks(list)) {
+    if (!outOfContent(root, files, list, container, asked).length) return null;
+    const where = holder ? labelOf(holder) : rootLabel;
+    return asked === "link" ? `Link ${holder?.fixed === "desktop" ? "on" : "in"} ${where}` : `${asked === "copy" ? "Copy" : "Move"} to ${where}`;
+  }
   const mode = wayOf(list, asked);
   if (!droppable(root, files, list, container, mode).length) return null;
   const into = container ? files.get(container) : null, where = into ? labelOf(into) : rootLabel;
@@ -218,7 +255,10 @@ export function dropSays(root: Root, files: ReadonlyMap<string, FileRec>, list: 
   return mode === "copy" ? `Copy to ${where}` : `${into?.type === "collection" ? "Add" : "Move"} to ${where}`;
 }
 /** Drops files on a container, as `dropSays` said. Returns the ids of what stands there now for it, in the files' order; none when nothing did. */
-export async function dropFiles(root: Root, files: ReadonlyMap<string, FileRec>, list: readonly FileRec[], container: string | null, asked: DropMode): Promise<string[]> {
+export async function dropFiles(root: Root, files: ReadonlyMap<string, FileRec>, list: readonly FileRec[], container: string | null, asked: DropMode, before?: string | null): Promise<string[]> {
+  const holder = container ? files.get(container) : undefined, from = heldBy;
+  if (holder && holdsContent(holder.type)) { const d = contentDrop((id) => files.get(id), holder, list, from, asked, before); return d ? intoContent(root, files, holder, d, before) : []; }
+  if (dragsLinks(list)) return intoProject(root, files, outOfContent(root, files, list, container, asked), from, container, asked);
   const mode = wayOf(list, asked), all = [...files.values()], taken = droppable(root, files, list, container, mode), made: FileRec[] = [];
   if (!taken.length) return [];
   if (mode === "move") return (await moveFiles(root, all, taken, container)) ? taken.map((f) => f.id) : [];
@@ -237,6 +277,70 @@ export async function dropFiles(root: Root, files: ReadonlyMap<string, FileRec>,
     });
   }
   return made.map((f) => f.id);
+}
+
+/** One by its name, several by their number. */
+const those = (list: readonly FileRec[]) => (list.length === 1 ? `“${labelOf(list[0])}”` : count(list.length));
+/** What a content or a folder of it is called in a message: a folder with its file. */
+export const contentName = (f: FileRec, files: ReadonlyMap<string, FileRec>): string => { const owner = contentOwner(f, (id) => files.get(id)); return [...(owner && owner.id !== f.id ? [labelOf(owner)] : []), ...(isContentFolder(f) ? contentPath(f, (id) => files.get(id)).map(labelOf) : [labelOf(f)])].join(" › "); };
+/** Carries out a drop on a content, and says what it did where that is not seen at a glance: not for another place in the same content. */
+async function intoContent(root: Root, files: ReadonlyMap<string, FileRec>, holder: FileRec, d: NonNullable<ReturnType<typeof contentDrop>>, before?: string | null): Promise<string[]> {
+  if (!d.ops.length && !d.copies.length) return [];
+  const get = (id: string) => files.get(id), owner = contentOwner(holder, get), back = undoOf(root, d.ops), made: string[] = [];
+  try {
+    if (d.ops.length) await changeContents(root, d.ops);
+    for (const f of d.copies) {
+      const copy = await withLocks(owner ? [owner] : [], (h) => store.duplicate(f, { into: holder.id }, h));
+      made.push(copy.id);
+      if (before !== undefined) await changeContents(root, [{ op: "move", from: holder.id, to: holder.id, files: [copy.id], before }]);
+    }
+  } catch (e) { notChanged(e); return []; }
+  const within = d.verb === "Move here" || (d.verb === "Move to" && d.taken.every((f) => contentOwner(get(heldOf(d.ops, f.id) ?? f.internal_of ?? ""), get)?.id === owner?.id));
+  if (!within) toast(`${those(d.taken)} ${d.verb === "Move to" ? "moved to" : d.verb === "Copy to" ? "copied to" : "added to"} “${contentName(holder, files)}”`, {
+    action: { label: "Undo", onClick: () => void (async () => { if (made.length) await store.bin(root, made); if (back.length) await changeContents(root, back); })().catch(notChanged) },
+  });
+  return [...d.taken.filter((f) => !d.copies.includes(f)).map((f) => f.id), ...made];
+}
+/** What a move takes a file out of. */
+const heldOf = (ops: readonly ContentOp[], id: string): string | undefined => { const o = ops.find((x) => x.op === "move" && x.files.includes(id)); return o?.op === "move" ? o.from : undefined; };
+/**
+ * Links and folders dragged out of a content onto the project: a folder becomes one of the project with a shortcut to each
+ * file, a link a shortcut. Moved they leave the content; the files themselves stay where they lie. With Alt a folder is linked too.
+ */
+async function intoProject(root: Root, files: ReadonlyMap<string, FileRec>, list: readonly FileRec[], from: ReadonlyMap<string, string>, container: string | null, mode: DropMode): Promise<string[]> {
+  const get = (id: string) => files.get(id), all = [...files.values()], had = new Set(files.keys()), made: string[] = [], went: FileRec[] = [], back: ContentOp[] = [];
+  if (!list.length) return [];
+  let shortcuts = 0;
+  try {
+    for (const f of list) {
+      const owner = contentOwner(get(from.get(f.id) ?? f.internal_of ?? ""), get), locks = owner && mode === "move" ? [owner] : [];
+      if (isContentFolder(f) && mode !== "link") {
+        const r = await withLocks(locks, (h) => store.contentToFolder(root, f.id, { id: crypto.randomUUID(), container, keep: mode === "copy" }, h));
+        made.push(r.file.id); shortcuts += r.shortcuts;
+        if (mode === "move") went.push(f);
+        continue;
+      }
+      const s = await makeShortcut(root, all, { file: f }, container);
+      if (!s) continue;
+      if (!had.has(s.id)) made.push(s.id);
+      if (mode !== "move" || !from.has(f.id)) continue;
+      const ops: ContentOp[] = [{ op: "remove", from: from.get(f.id)!, files: [f.id] }], undo = undoOf(root, ops);
+      await changeContents(root, ops);
+      back.unshift(...undo);
+    }
+  } catch (e) { notChanged(e); }
+  if (!made.length) return [];
+  const into = container ? files.get(container) : null, where = into ? `“${labelOf(into)}”` : "the top level", folders = list.filter(isContentFolder);
+  const text = mode === "link" ? `${list.length === 1 ? "Shortcut" : "Shortcuts"} to ${those(list)} made ${into?.fixed === "desktop" ? "on" : "in"} ${where}`
+    : folders.length ? `${those(list)} ${mode === "copy" ? "copied" : "moved"} to ${where}, with ${count(shortcuts + list.length - folders.length, "shortcut")}. The files stay where they are`
+    : `${those(list)} ${mode === "copy" ? "linked" : "moved"} to ${where}, as ${list.length === 1 ? "a shortcut" : "shortcuts"}. The ${list.length === 1 ? "file stays where it is" : "files stay where they are"}`;
+  toast(text, { action: { label: "Undo", onClick: () => void (async () => { await store.bin(root, made); if (went.length) await store.restore(root, went.map((f) => f.id)); for (const op of back) await changeContents(root, [op]); })().catch(notChanged) } });
+  return made;
+}
+/** Deletes folders of a content: with the folders in them, never with a file. Not asked first, since nothing is lost: Undo in the toast. */
+export async function deleteContentFolders(root: Root, list: readonly FileRec[]): Promise<void> {
+  try { await store.bin(root, list.map((f) => f.id)); } catch (e) { toastError(e); return; }
+  toast(`${list.length === 1 ? `“${list[0].name}” is deleted. Its files stay` : `${count(list.length, "folder")} are deleted. Their files stay`} in Files`, { action: { label: "Undo", onClick: () => void store.restore(root, list.map((f) => f.id)).catch(toastError) } });
 }
 
 /** Makes an internal file a file of the project, after asking. Returns whether it is one now. */
@@ -264,12 +368,17 @@ export async function makeShortcut(root: Root, files: readonly FileRec[], target
 /**
  * The folders of a root as tree nodes: the fixed ones first in their own order, a line, then one's own by name; or all by
  * name (`defaultsFirst` false). `skip` leaves out folders that cannot be a target (what is being moved).
+ * `content`: files whose content has folders stand there too, after the folders, with those below them.
  */
-export function folderNodes(files: readonly FileRec[], parent: string | null, o: { skip?: ReadonlySet<string>; defaultsFirst?: boolean } = {}): TreeNodeData[] {
+export function folderNodes(files: readonly FileRec[], parent: string | null, o: { skip?: ReadonlySet<string>; defaultsFirst?: boolean; content?: boolean } = {}): TreeNodeData[] {
   const { skip, defaultsFirst = getPrefs().views.files?.defaultsFirst !== false } = o, rank = (f: FileRec) => (defaultsFirst && f.fixed ? fixedRank(f.fixed) : Infinity);
   const here = files.filter((f) => kindOf(f.type).holds && f.container === parent && !f.internal_of && !skip?.has(f.id))
     .sort((a, b) => (rank(a) === rank(b) ? a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }) : rank(a) - rank(b)));
-  return here.map((f, i) => ({ id: f.id, label: labelOf(f), icon: <AppIcon {...fileSlate(f)} size={16} />, apart: defaultsFirst && i > 0 && !f.fixed && !!here[i - 1].fixed, children: folderNodes(files, f.id, o) }));
+  const nodes: TreeNodeData[] = here.map((f, i) => ({ id: f.id, label: labelOf(f), icon: <AppIcon {...fileSlate(f)} size={16} />, apart: defaultsFirst && i > 0 && !f.fixed && !!here[i - 1].fixed, children: folderNodes(files, f.id, o) }));
+  if (!o.content) return nodes;
+  const own = new Set(files.filter(isContentFolder).map((f) => f.internal_of)), with_ = files.filter((f) => f.container === parent && !f.internal_of && !isContentFolder(f) && own.has(f.id)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+  const inside = (f: FileRec): TreeNodeData => ({ id: f.id, label: labelOf(f), icon: <AppIcon {...fileSlate(f)} size={16} />, children: contentList(f).flatMap((id) => files.filter((x) => x.id === id && isContentFolder(x) && x.internal_of === f.id)).map(inside) });
+  return [...nodes, ...with_.map(inside)];
 }
 
 /** The folders of a root to choose one from; "root" is the top level. */

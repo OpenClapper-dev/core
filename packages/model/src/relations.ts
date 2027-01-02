@@ -4,6 +4,7 @@
  * play there and everything those shots hold.
  */
 import { isElementType, systemDef } from "./breakdown.ts";
+import { holdsContent } from "./content.ts";
 import { attachedTo, filesNamed, type Named } from "./properties.ts";
 
 /** The types a file can belong to: those of the story from the nearest up, a timeline, which holds what its clips show, and a board, which holds what is placed on it or has an area there. */
@@ -18,7 +19,8 @@ export interface RelatedFile {
 }
 
 /** The kinds of reference that make what they point at part of the file that keeps them. */
-const HOLDS: Record<string, readonly string[]> = { shot: ["content"], set: ["content"], location: ["content"], "content-folder": ["content"], progression: ["clip"], timeline: ["clip"], board: ["placed", "target"] };
+const HOLDS: Record<string, readonly string[]> = { progression: ["clip"], timeline: ["clip"], board: ["placed", "target"] };
+const holdsBy = (type: string): readonly string[] | undefined => HOLDS[type] ?? (holdsContent(type) ? ["content"] : undefined);
 /** How far up the story a type stands. A timeline and a board are no part of it: a property that names one makes nothing belong to it. */
 const rank = (type: string) => ["shot", "scene", "set", "location"].indexOf(type);
 const owns = (type: string) => OWNER_TYPES.includes(type as OwnerType);
@@ -36,7 +38,7 @@ export function belongings(defs: readonly Named[], files: Iterable<RelatedFile>)
   const link = (from: string, to: string) => { if (!live.has(to)) return; const s = up.get(from); if (s) s.add(to); else up.set(from, new Set([to])); };
   for (const f of live.values()) {
     if (f.internal_of) link(f.id, f.internal_of);
-    const holds = HOLDS[f.type];
+    const holds = holdsBy(f.type);
     if (holds) for (const r of f.refs ?? []) if (holds.includes(r.kind)) link(r.to, f.id);
     // Only upward: a shot that names another shot ("follows") is not part of it.
     for (const d of references) for (const to of filesNamed(d.def, f.values?.[d.id])) {

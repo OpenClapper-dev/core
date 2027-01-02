@@ -4,13 +4,13 @@
 import "./shots/shots.css";
 import { useMemo, useState } from "preact/hooks";
 import { Badge, Button, Chip, cx, EmptyState, FileBrowser, Icon, Places, PropertyList, Tree, TYPE_GLYPHS } from "@openclapper/design";
-import { belongings, defaultFolderOf, editTargets, isCompositionType, stateInList, tracksOf, type OwnerType } from "@openclapper/model";
+import { belongings, contentFiles, contentFolders, contentList, defaultFolderOf, holdsContent, isBreakdownType, editTargets, isCompositionType, stateInList, tracksOf, type OwnerType } from "@openclapper/model";
 import type { FileRec } from "./api";
-import { useBrowser, useRemembered, type Browser, type BrowserScope, type BrowserSession, type ReadyFilter } from "./browser";
+import { asksFor, useBrowser, useRemembered, type Browser, type BrowserScope, type BrowserSession, type ReadyFilter } from "./browser";
 import { targetsLine } from "./bulk";
 import { count } from "./count";
 import { kindOf } from "./fileKinds";
-import { dragFiles, openFile } from "./fileOps";
+import { contentName, dragFiles, openFile } from "./fileOps";
 import * as store from "./files";
 import { contextMenu, toast } from "./hosts";
 import { bind, keysIn } from "./keys";
@@ -86,13 +86,23 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
   /** Where a double click, Enter and the plus put a file: the first place that takes it. */
   const mainOf = (f: FileRec) => targets.find((t) => fresh(t, [f]).length) ?? targets.find((t) => t.takes.includes(f.type)) ?? main;
   const here1 = `this ${kindOf(about.type).label.toLowerCase()}`;
+  // What the content holds, by its folders. For a shot, a set and a location the filter "In this shot" says more than that (what its progressions show).
+  const ofContent = holdsContent(about.type) && (isBreakdownType(about.type) || !isOwner(about.type)), [own, setOwn] = useRemembered(`${keep}.own`, false), only = ofContent && own;
+  const get = (id: string) => map.get(id), me = map.get(about.id) ?? about, content = useMemo(() => (only ? contentFiles(me, get).flatMap((id) => get(id) ?? []) : []), [map, only]);
+  const byFolder = (list: FileRec[]) => {
+    const folders = contentFolders(me, get), there = new Map(list.map((f) => [f.id, f])), inside = (f: FileRec) => contentList(f).flatMap((id) => there.get(id) ?? []), sorted = new Set(folders.flatMap((f) => contentList(f)));
+    return !folders.length ? null : [
+      ...folders.map((f) => ({ id: f.id, label: contentName(f, map).split(" › ").slice(1).join(" › "), icon: "folder" as const, files: inside(f) })),
+      { id: "top", label: "In no folder", icon: "files" as const, files: list.filter((f) => !sorted.has(f.id) || contentList(me).includes(f.id)) },
+    ];
+  };
   const offer = useMemo(() => { const all = new Set(targets.flatMap((t) => t.takes)); if (all.has("photo")) all.add("collection"); return [...all]; }, [targets.map((t) => t.takes.join()).join(";")]);
 
   const ready = useMemo((): ReadyFilter[] => {
     const up = [...belongings(readerOf(files).defs, files)(about.id)].map((id) => map.get(id)!);
     const by = (type: string, ids: string[]) => ({ match: "all" as const, rules: [{ field: `belongs:${type}`, op: "in" as const, value: ids }] });
     return [
-      ...(isOwner(about.type) ? [{ id: "here", label: `In ${here1}`, icon: ICON[about.type], group: by(about.type, [about.id]) }] : []),
+      ...(isOwner(about.type) && !ofContent ? [{ id: "here", label: `In ${here1}`, icon: ICON[about.type], group: by(about.type, [about.id]) }] : []),
       // What the window's file belongs to; a timeline belongs to nothing.
       ...OWN_WINDOW.filter((t) => t !== about.type).flatMap((type) => { const own = up.filter((f) => f.type === type); return own.length ? [{ id: type, label: `In this ${type}`, sub: own.map(labelOf).join(", "), icon: ICON[type], group: by(type, own.map((f) => f.id)) }] : []; }),
       // For the next shooting day: what an earlier one left over and none has done since.
@@ -101,7 +111,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
     ];
   }, [files, about.id]);
 
-  const go = (id: string | null) => { setFolder(id); b.clear(); };
+  const go = (id: string | null) => { setFolder(id); if (only) setOwn(false); b.clear(); };
   /** What adding these files to a target would put in: collections as their photos, without what it cannot take again. */
   const fresh = (t: FilesTarget, list: readonly FileRec[]) => { const into = withPhotos(list, b.photosIn).filter((f) => t.takes.includes(f.type) && (t.again || !t.used(f.id)) && !t.refuse?.(f)); return t.one && into.length > 1 ? [] : into; };
   const add = (t: FilesTarget, list: readonly FileRec[]) => {
@@ -122,6 +132,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
   };
   const b = useBrowser({
     root: placeRoot(projectId), keep, columns: keep, offer, folder: here, about: about.id, ready, visible: columns ?? [], tag, session, onOpen: enter,
+    ...(only ? { own: () => content } : {}), parts: (list, rules) => (only || asksFor(rules, about.id) ? byFolder(list) : null),
     mark: (f) => (f.type === "folder" ? null : <>
       {targets.map((t) => usedMark(t, f))}
       {fresh(mainOf(f), [f]).length > 0 && <Button size="sm" variant="quiet" icon="plus" label={mainOf(f).act ? `${mainOf(f).act}: ${labelOf(f)}` : `Add ${labelOf(f)} to ${mainOf(f).where}`} disabled={disabled} data-nodrag onDblClick={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); add(mainOf(f), [f]); }} />}
@@ -161,7 +172,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
   return (
     // Focusable by a press, so its keys are its own and not the window's.
     <div className="st-filespanel" tabIndex={-1} onKeyDown={keys}>
-      <FileBrowser {...b.listing} item={item} empty={empty} tools={b.tools} views={<>{b.groupMenu}{b.collectionSwitch}{b.viewSwitch()}</>}
+      <FileBrowser {...b.listing} item={item} empty={empty} tools={<>{b.tools}{ofContent && <Chip icon="filter" selected={only} onToggle={setOwn}>In {here1}</Chip>}</>} views={<>{b.groupMenu}{b.collectionSwitch}{b.viewSwitch()}</>}
         frame={{ kind: "panel", places: tree, onPlaces: setTree, previewSize: size, onPreviewSize: setSize, scroll: session.current!.scroll }}
         places={<Places><Tree nodes={[{ id: "root", label: project, icon: isHome(projectId) ? "home" : "reel", children: b.tree }]} defaultExpanded={["root"]} expanded={["root", ...path.map((f) => f.id)]} selected={here ?? "root"} onSelect={(id) => go(id === "root" ? null : id)} /></Places>}
         path={{ items: [{ id: "root", label: project }, ...path.map((f) => ({ id: f.id, label: labelOf(f) }))], onNavigate: (id) => go(id === "root" ? null : id) }}

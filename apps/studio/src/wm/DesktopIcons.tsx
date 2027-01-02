@@ -150,7 +150,7 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
   });
   const dropInto = (target: FileRec | typeof BIN) => {
     return drops.target(target === BIN ? BIN : target.id, {
-      takes: (d, mode) => (target !== BIN ? ops.dropSays(root, map, filesOf(d), target.id, mode, "") : filesOf(d).some((f) => !f.fixed) ? "Move to the recycle bin" : null),
+      takes: (d, mode) => (target !== BIN ? ops.dropSays(root, map, filesOf(d), target.id, mode, "") : !ops.dragsLinks(filesOf(d)) && filesOf(d).some((f) => !f.fixed) ? "Move to the recycle bin" : null),
       onDrop: (d, _e, _el, mode) => { if (target === BIN) remove(filesOf(d)); else void ops.dropFiles(root, map, filesOf(d), target.id, mode).then((ids) => { if (ids.length && mode === "move") setSel([]); }); },
     });
   };

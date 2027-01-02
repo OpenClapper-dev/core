@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { copyName, siblingNames } from "@openclapper/model";
+import { copyName, siblingNames, type ContentOp } from "@openclapper/model";
 import * as api from "./api.ts";
 import type { FileRec, Root } from "./api.ts";
 import { saveInOrder } from "./saving.ts";
@@ -130,9 +130,16 @@ export const bin = (r: Root, ids: string[]) => change(r, () => api.binFiles(ids)
 export const restore = (r: Root, ids: string[]) => change(r, () => api.restoreFiles(ids));
 export const purge = (r: Root, ids: string[]) => change(r, () => api.purgeFiles(ids));
 export const emptyBin = (r: Root) => change(r, () => api.emptyBin(r));
+/** Changes contents (#774): every file the server names is read again. `holder`: the edit lock they are changed under. */
+export async function changeContent(r: Root, id: string, ops: readonly ContentOp[], holder?: string): Promise<FileRec[]> {
+  let changed: FileRec[] = [];
+  try { return changed = await api.changeContent(id, ops, holder); } finally { await loadFiles(r, changed.length ? changed.map((f) => f.id) : [id]); }
+}
+/** A folder of a content becomes one of the project. */
+export const contentToFolder = (r: Root, id: string, body: { id: string; container: string | null; keep: boolean }, holder?: string) => change(r, () => api.contentToFolder(id, body, holder));
 /** The name of a copy that a client makes itself, by the rule the server's Duplicate follows (#707). */
 export const copyNameOf = (f: Pick<FileRec, "type" | "name" | "project_id"> & { container?: string | null }): string => copyName(f.name, siblingNames(getRoot(rootOf(f)).files ?? [], f));
-export const duplicate = (f: FileRec, more: { name?: string; container?: string | null } = {}) => change(rootOf(f), () => api.duplicateFile(f.id, { id: crypto.randomUUID(), ...more }));
+export const duplicate = (f: FileRec, more: { name?: string; container?: string | null; into?: string } = {}, holder?: string) => change(rootOf(f), () => api.duplicateFile(f.id, { id: crypto.randomUUID(), ...more }, holder));
 
 // ---------- Live: a root on screen reads itself again when its files changed elsewhere (#426) ----------
 // One socket per root while some window shows it (`/api/live/root`, the root's room in the Worker): every write that
@@ -210,6 +217,10 @@ export function useRoot(r: Root): RootFiles {
 // ---------- Reading the tree ----------
 
 export const byId = (files: readonly FileRec[]) => new Map(files.map((f) => [f.id, f]));
+const indexes = new WeakMap<readonly FileRec[], ReadonlyMap<string, FileRec>>();
+/** A root's live files by id, one map per state of the list: for what asks outside of a view that has its own. */
+export const filesById = (r: Root): ReadonlyMap<string, FileRec> => { const files = getRoot(r).files ?? NO_FILES; let m = indexes.get(files); if (!m) indexes.set(files, m = byId(files)); return m; };
+const NO_FILES: readonly FileRec[] = [];
 export const fixedFolder = (files: readonly FileRec[], which: string) => files.find((f) => f.fixed === which) ?? null;
 /** The containers from the top level down to a file's own container (empty at the top level). */
 export function pathOf(files: readonly FileRec[], containerId: string | null): FileRec[] {

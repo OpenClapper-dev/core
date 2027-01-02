@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { afterContent, applyContent, contentFiles, contentFolders, contentMisfit, contentOpsError, contentOwner, contentPath, contentPlaces, contentRows, contentTakes, contentText, folderMisfit, holdsContent, keepFolders, type ContentFile, type ContentOp } from "./content.ts";
+import { afterContent, applyContent, contentFiles, contentFolders, contentMisfit, contentOpsError, contentOwner, contentPath, contentPlaces, contentRows, contentTakes, contentText, folderMisfit, holdsContent, keepFolders, undoContent, type ContentFile, type ContentOp } from "./content.ts";
 import "./types.ts";
 
 // A prop with two photos, one in a folder, one in a folder of that; a shot with a progression; a board with a pasted picture.
@@ -62,6 +62,8 @@ test("files are added once, taken out and moved; what is gone is passed over", (
   assert.match(no({ op: "add", to: NEW, files: [P1] }), /gone/);
   assert.match(no({ op: "add", to: SHOT, files: [BOARD] }), /a shot does not take a board/);
   assert.match(no({ op: "add", to: PROP, files: [PROG] }), /progression/);
+  const inShot = get([...FILES.filter((f) => f.id !== SHOT), { id: SHOT, type: "shot", refs: refs(P1) }]), r = applyContent([{ op: "add", to: SHOT, files: [PROG] }], inShot);
+  assert.deepEqual(r.ok && [...r.change.lists], [[SHOT, [P1, PROG]]], "into its own shot it goes");
 });
 
 test("folders are made, moved with what is in them, and never into themselves or too deep", () => {
@@ -93,6 +95,13 @@ test("a client shows the same before the server has answered", () => {
   const after = afterContent([{ op: "folder", to: PROP, id: NEW, name: "New", before: IDEAS }, { op: "move", from: IDEAS, to: NEW, files: [SHAPES, P1] }], G, (x, name, inside) => ({ id: x, type: "content-folder", name, internal_of: inside, refs: [] }));
   const g = (x: string) => after.get(x) ?? G(x);
   assert.deepEqual(contentRows(g(PROP)!, g).map((r) => [r.id, r.depth]), [[NEW, 0], [SHAPES, 1], [P2, 2], [P1, 1], [IDEAS, 0], [P1, 0], [FINAL, 0]]);
+});
+
+test("what was changed is taken back, and what somebody else did meanwhile stays", () => {
+  const ops: ContentOp[] = [{ op: "move", from: PROP, to: FINAL, files: [IDEAS, P1] }, { op: "add", to: PROP, files: [P3] }], make = (x: string, name: string, inside: string) => ({ id: x, type: "content-folder", name, internal_of: inside, refs: [] });
+  const after = afterContent([...ops, { op: "add", to: PROP, files: [BOARD] }], G, make), g = (x: string) => after.get(x) ?? G(x), back = afterContent(undoContent(ops, G), g, make), h = (x: string) => back.get(x) ?? g(x);
+  assert.deepEqual(contentRows(h(PROP)!, h).filter((r) => r.depth === 0).map((r) => r.id).sort(), [IDEAS, P1, FINAL, BOARD].sort());
+  assert.deepEqual([h(FINAL)!.refs!.length, h(IDEAS)!.internal_of], [0, PROP]);
 });
 
 test("changes are checked by their shape", () => {

@@ -1,6 +1,6 @@
 import type { ComponentType } from "preact";
 import { TYPE_GLYPHS, type IconName, type Slate } from "@openclapper/design";
-import { extensionDefs, extensionOpen, showCompositionParts } from "@openclapper/model";
+import { BREAKDOWN_TYPES, extensionDefs, extensionOpen, showCompositionParts } from "@openclapper/model";
 import { isHome } from "../place";
 import { getProjectId } from "../project";
 import { toast } from "../hosts";
@@ -60,6 +60,8 @@ export interface AppDef {
   lives: "home" | "project" | "both";
   /** Offered in a project only, though it is the account's: at home another app does the same. */
   away?: boolean;
+  /** Only opens its files, and is not offered itself: its files are found elsewhere (what a breakdown makes, in Files and in the script). */
+  hidden?: boolean;
   /** One window for the whole app; other apps have one window per file. */
   singleton: boolean;
   /** Its one window comes to the desktop and the OS window one asks for it on (the task manager), where others take one to theirs. */
@@ -90,6 +92,8 @@ const APPS: AppDef[] = [
     fromRoute: (rest) => ({ resource: rest ? { type: "location", id: rest } : null }), about: "A location: the real place, with what was gathered there" },
   { id: "team", lives: "project", name: "Team", glyph: TYPE_GLYPHS.person, color: 10, tier: "core", singleton: false, opens: ["person"], defaultSize: { w: 1180, h: 760 }, minSize: { w: 640, h: 420 }, component: TeamApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "person", id: rest } : null }), about: "The crew and the cast: who does what, and how to reach them" },
+  { id: "breakdown", lives: "project", hidden: true, name: "Breakdown", glyph: "files", color: 14, tier: "core", singleton: false, opens: BREAKDOWN_TYPES, defaultSize: { w: 1100, h: 720 }, minSize: { w: 560, h: 380 }, component: ShotApp,
+    fromRoute: (rest) => { const [type, id] = rest.split("/"); return { resource: id ? { type, id } : null }; }, about: "A scene, a prop, a character: what is known of it, and its content" },
   { id: "timeline", lives: "project", name: "Timeline", glyph: TYPE_GLYPHS.timeline, color: 6, tier: "standard", singleton: false, opens: ["timeline"], defaultSize: { w: 1320, h: 840 }, minSize: { w: 760, h: 500 }, component: TimelineApp,
     fromRoute: timelineFromRoute, about: "Clips with hold times, played back" },
   { id: "layouts", lives: "home", name: "Camera layouts", glyph: TYPE_GLYPHS.layout, color: 10, tier: "core", singleton: true, opens: ["layout"], defaultSize: { w: 1280, h: 820 }, minSize: { w: 760, h: 520 }, component: LayoutsApp,
@@ -140,7 +144,7 @@ export const worksHere = (a: Pick<AppDef, "lives" | "away" | "extension">): bool
 /** Whether it shows what is the account's while one is in a project: its window and its icon say so. */
 export const fromHome = (id: string): boolean => !isHome(getProjectId()) && appDef(id)?.lives === "home";
 /** The apps of the place one is in: the core's and those of the extensions it has on. */
-export const apps = (): readonly AppDef[] => APPS.filter((a) => extensionOn(a.extension) && worksHere(a) && !fromHome(a.id));
+export const apps = (): readonly AppDef[] => APPS.filter((a) => !a.hidden && extensionOn(a.extension) && worksHere(a) && !fromHome(a.id));
 /** What a project offers of the account's own. */
 export const homeApps = (): readonly AppDef[] => APPS.filter((a) => extensionOn(a.extension) && fromHome(a.id));
 /** Both: whatever can be opened here. */

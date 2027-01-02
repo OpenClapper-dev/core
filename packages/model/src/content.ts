@@ -178,7 +178,9 @@ export function applyContent<F extends ContentFile>(ops: readonly ContentOp[], g
   const fail = (error: string) => ({ ok: false as const, error });
   /** Why a link cannot go there. What is not known is taken: the server may hear of it later. */
   const wrong = (to: ContentFile, id: string): string | null => {
-    const f = now(id), why = f && contentMisfit(to, f, now), owner = contentOwner(to, now)!;
+    const f = now(id), owner = contentOwner(to, now)!;
+    if (f?.type === "progression") return f.internal_of === to.id ? null : "a progression stays at the top of its shot's content";
+    const why = f && contentMisfit(to, f, now);
     return !why ? null : why === "self" ? "a file is not in its own content" : why === "internal" ? "a file made inside another one is only in the content of that one" : `the content of ${label(owner.type)} does not take ${label(f!.type)}`;
   };
   for (const raw of ops) {
@@ -197,7 +199,7 @@ export function applyContent<F extends ContentFile>(ops: readonly ContentOp[], g
     } else if (o.op === "add") {
       const to = holder(o.to), list = to ? listOf(to.id) : [], add = [...new Set(o.files)].filter((x) => !list.includes(x) && !isContentFolder(now(x)));
       if (!to) return fail("the content the files were added to is gone");
-      for (const id of add) { if (now(id)?.type === "progression") return fail("a progression stays at the top of its shot's content"); const no = wrong(to, id); if (no) return fail(no); }
+      for (const id of add) { const no = wrong(to, id); if (no) return fail(no); }
       put(to.id, list, add, o.before);
     } else if (o.op === "move") {
       const to = holder(o.to);
@@ -217,7 +219,6 @@ export function applyContent<F extends ContentFile>(ops: readonly ContentOp[], g
         // Taken out elsewhere meanwhile: it stays out.
         if (!listOf(o.from).includes(id)) continue;
         if (o.from !== to.id) {
-          if (f?.type === "progression") return fail("a progression stays at the top of its shot's content");
           const no = wrong(to, id);
           if (no) return fail(no);
           lists.set(o.from, listOf(o.from).filter((x) => x !== id));
@@ -233,7 +234,7 @@ export function applyContent<F extends ContentFile>(ops: readonly ContentOp[], g
       // Folders come and go by changes of their own.
       const mine = (x: string) => { const f = now(x); return !isContentFolder(f) || (!f!.deleted_at && f!.internal_of === of.id); };
       const out = [...new Set(merged)].filter(mine);
-      for (const id of out) if (!theirs.includes(id)) { const no = wrong(of, id); if (no && !isContentFolder(now(id)) && !(now(id)?.type === "progression" && now(id)!.internal_of === of.id)) return fail(no); }
+      for (const id of out) if (!theirs.includes(id)) { const no = wrong(of, id); if (no && !isContentFolder(now(id))) return fail(no); }
       lists.set(of.id, keepFolders(theirs, out, (x) => isContentFolder(liveOf(now, x))));
     }
   }
@@ -254,6 +255,20 @@ export function keepFolders(stored: readonly string[], sent: readonly string[], 
     out.splice(before.length ? before[before.length - 1] + 1 : 0, 0, id);
   });
   return out;
+}
+
+/**
+ * What takes changes back, worked out before they are made: folders go back to where they lay, and each list to what it
+ * was, merged with what somebody else does to it meanwhile. A folder that was made goes by being deleted, a copy too.
+ */
+export function undoContent<F extends ContentFile>(ops: readonly ContentOp[], get: FileOf<F>): ContentOp[] {
+  const r = applyContent(ops, get);
+  if (!r.ok) return [];
+  const { lists, made, moved } = r.change, fresh = new Set(made.map((m) => m.id));
+  return [
+    ...[...moved].map(([id, to]): ContentOp => { const from = get(id)!.internal_of!, had = contentList(get(from)); return { op: "move", from: to, to: from, files: [id], before: had[had.indexOf(id) + 1] ?? null }; }),
+    ...[...lists].filter(([id]) => !fresh.has(id)).map(([id, now]): ContentOp => ({ op: "order", of: id, was: now, list: contentList(get(id)) })),
+  ];
 }
 
 /** The files as they are after these changes, for a client that shows them before the server has answered: the changed ones only. */

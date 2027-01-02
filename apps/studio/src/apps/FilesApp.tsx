@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { BREAKDOWN_FOLDER, defaultFolderAt, defaultFolderOf, definitionsAmong, systemDef } from "@openclapper/model";
-import { AppIcon, BAR_GAP, commandsOf, dockShow, Button, Chip, EmptyState, FileBrowser, Places, type CommandEntry, type CommandMenu, SidebarNav, Tree, moved, useDropTargets, type Dragged, type DropMode, type IconName } from "@openclapper/design";
+import { AppIcon, BAR_GAP, commandsOf, Button, Chip, EmptyState, FileBrowser, Places, type CommandEntry, type CommandMenu, SidebarNav, Tree, moved, useDropTargets, type Dragged, type DropMode, type IconName } from "@openclapper/design";
 import { FileInspector } from "../FileInspector";
 import { useBrowser, useRemembered } from "../browser";
 import { Lanes, LANES_DEFAULT, NoLanes, type LanesLayout } from "../Lanes";
 import { addStarter, labelOf } from "../props";
 import type { FileRec, Root } from "../api";
 import { addToCollection, collectionOf, groupInto, photosOf, setOrder, takeOut, ungroup } from "../collections";
-import { fileSlate, hasWindow, kindOf, makeableIn, newEntries, newSubmenu, targetOf } from "../fileKinds";
+import { fileSlate, kindOf, makeableIn, newEntries, newSubmenu, targetOf } from "../fileKinds";
 import * as ops from "../fileOps";
 import * as store from "../files";
 import { useBar } from "../Frame";
@@ -178,8 +178,6 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
   const open = (f: FileRec) => {
     if (kindOf(f.type).holds) { go({ folder: f.id }); return; }
     if (f.type === "filter") { showFilter(f.id); return; }
-    // Its properties are all there is to open: they are beside the list.
-    if (!hasWindow(f.type)) { b.selectOnly(f.id); setPanels(dockShow(panels, "info")); return; }
     if (f.type === "photo") { launch({ app: "photo", resource: { type: "photo", id: f.id }, title: f.name, state: { list: b.ids.filter((id) => map.get(id)?.type === "photo") } }); return; }
     ops.openFile(f, map);
   };
@@ -313,9 +311,11 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
     const mine = inHome === home, to = (id: string) => (id === top ? null : id);
     return (
       <Tree nodes={[{ id: top, label, icon, children: mine ? b.tree : ops.folderNodes(store.getRoot(inHome ? "home" : placeRoot(projectId)).files ?? [], null) }]} defaultExpanded={mine ? [top] : []} expanded={mine ? [top, ...path.map((f) => f.id)] : []}
-        selected={!inBin && mine ? here ?? top : undefined} onSelect={(id) => go({ home: inHome, folder: to(id) })}
+        selected={!inBin && mine ? here ?? top : undefined} onSelect={(id) => { const f = mine && id !== top ? map.get(id) : undefined; if (f && !kindOf(f.type).holds) ops.openFile(f, map); else go({ home: inHome, folder: to(id) }); }}
         rowProps={(id) => {
           const f = mine ? map.get(id) : inHome ? undefined : projectFiles.find((x) => x.id === id);
+          // A file with content folders, or one of those (Settings › Files): it opens in its window, and takes what its content does.
+          if (mine && f && !kindOf(f.type).holds) return { ...dropTarget(`tree-${id}`, id), className: on(`tree-${id}`) ? "is-drop" : undefined, onPointerDown: (e: PointerEvent) => ops.dragFiles(e, map, () => [f]), onContextMenu: (e: MouseEvent) => { e.preventDefault(); contextMenu(e, [{ id: "open", label: "Open", icon: "external", run: () => ops.openFile(f, map) }]); } };
           return {
             ...sidePlace(() => go({ home: inHome, folder: to(id) }), () => windowOf(to(id), inHome), f && (!inHome || inHome_) ? { id: "side", label: kept.includes(id) ? "Unpin from the side bar" : "Pin to the side bar", icon: kept.includes(id) ? "pinned" : "pin", run: () => toggleSide(f) } : undefined),
             ...(mine ? { ...dropTarget(`tree-${id}`, to(id)), className: on(`tree-${id}`) ? "is-drop" : undefined, ...(f ? { onPointerDown: (e: PointerEvent) => ops.dragFiles(e, map, () => [f]) } : {}) } : {}),
