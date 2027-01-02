@@ -121,8 +121,8 @@ function App() {
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (blocked) return false;
-      if (login === "form") { loginState.set("gate"); return true; }
-      if (login === "formFromApp") { loginState.set(null); return true; }
+      // The form takes it itself: from why the account does not sign in back to the fields, from there to where it was opened.
+      if (login === "form" || login === "formFromApp") return handleBack();
       if (login) return false;
       if (handleBack()) return true;
       if (current.id !== tabs[0].id) { go(tabs[0].id); return true; }
@@ -138,7 +138,7 @@ function App() {
         <StatusBar style={themeName === "dark" ? "light" : "dark"} />
         {blocked ? <VersionGate other={other!} /> : login === "gate"
           ? <SignInGate onSignIn={() => loginState.set("form")} onSkip={() => { skipped.set(true); loginState.set(null); }} />
-          : <LoginForm onDone={() => loginState.set(null)} onCancel={() => loginState.set(login === "form" ? "gate" : null)} />}
+          : <LoginForm onDone={() => loginState.set(null)} onCancel={() => loginState.set(login === "form" ? "gate" : null)} onSkip={() => { skipped.set(true); loginState.set(null); }} />}
         <ToastHost bottom={SIZE.edgePad + 64} />
         <ConfirmHost />
       </View>
