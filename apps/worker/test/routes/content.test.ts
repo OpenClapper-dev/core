@@ -2,9 +2,11 @@
  * The content of a file and its folders (#774): what a breakdown makes has a content too; folders in it are made, filled,
  * moved, copied, binned and turned into folders of the project, and nothing of it moves a file in Files.
  */
+import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, test } from "vitest";
 import type { ContentOp } from "@openclapper/model";
+import worker from "../../src/index.ts";
 import { addPhoto, api, newUser, ok, uuid, type User } from "./helpers.ts";
 
 interface F { id: string; name: string; type: string; container: string | null; internal_of: string | null; deleted_at: string | null; updated_at: string | null; refs: { kind: string; to: string; missing: boolean }[]; error: string }
@@ -85,6 +87,44 @@ describe("folders in a content", () => {
     const now = await listed(w.ideas);
     expect(now.length).toBe(8);
     expect(now.indexOf(w.a)).toBeLessThan(now.indexOf(w.shapes));
+  });
+
+  /** A save of the whole file during which `meanwhile` happens: after the server has read the file, before it writes. */
+  async function saveWhile(id: string, body: unknown, meanwhile: () => Promise<unknown>): Promise<F> {
+    // The write of the file itself is the batch after its UPDATE was prepared; the session may be written before it.
+    let writing = false, writes = 0;
+    const DB = new Proxy(env.DB, {
+      get(db, key) {
+        if (key === "prepare") return (sql: string) => { if (sql.startsWith("UPDATE files SET name = ")) writing = true; return db.prepare(sql); };
+        if (key === "batch") return async (stmts: D1PreparedStatement[]) => { if (writing && !writes++) await meanwhile(); return db.batch(stmts); };
+        const v = Reflect.get(db, key) as unknown;
+        return typeof v === "function" ? v.bind(db) : v;
+      },
+    });
+    const ctx = createExecutionContext();
+    const res = await worker.fetch(new Request(`http://openclapper.test/api/files/${id}`, { method: "PUT", headers: { Authorization: `Bearer ${u.token}`, "content-type": "application/json" }, body: JSON.stringify(body) }), { ...env, DB }, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(writes).toBeGreaterThan(0);
+    return (await ok<{ file: F }>(res, 200)).file;
+  }
+  const refs = (...ids: string[]) => ids.map((to) => ({ kind: "content", to }));
+
+  test("a change of the content while the whole file is saved: both are there", async () => {
+    const w = await lantern(), dark = uuid();
+    await change(w.prop, [{ op: "add", to: w.prop, files: [w.b] }]);
+    // The save takes b out and turns the order; meanwhile a photo and a folder come in and a goes.
+    const saved = await saveWhile(w.prop, { name: "Lamp", refs: refs(w.a, w.ideas) }, () =>
+      change(w.prop, [{ op: "add", to: w.prop, files: [w.c] }, { op: "folder", to: w.prop, id: dark, name: "Dark" }, { op: "remove", from: w.prop, files: [w.a] }]));
+    expect(saved.name).toBe("Lamp");
+    expect(saved.refs.map((r) => r.to).sort()).toEqual([w.ideas, w.c, dark].sort());
+    expect(await listed(w.prop)).toEqual(saved.refs.map((r) => r.to));
+  });
+
+  test("a folder that leaves the content while the whole file is saved is in one content only", async () => {
+    const w = await lantern(), crate = uuid();
+    await put(crate, { type: "prop", project_id: project, name: "Crate" }, 201);
+    await saveWhile(w.prop, { refs: refs(w.a, w.ideas) }, () => change(w.prop, [{ op: "move", from: w.prop, to: crate, files: [w.ideas] }]));
+    expect([await listed(w.prop), await listed(crate), (await get(w.ideas)).internal_of]).toEqual([[w.a], [w.ideas], crate]);
   });
 
   test("twenty at once: every change is there, every copy of a folder too, each with a name of its own", async () => {
