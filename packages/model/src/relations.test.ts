@@ -1,3 +1,4 @@
+import "./types.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { belongings, pointingAt, setsThroughScene, type RelatedFile } from "./relations.ts";

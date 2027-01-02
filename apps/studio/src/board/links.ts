@@ -2,17 +2,16 @@
 // (packages/model, areas.ts) are saved one drop after the other through the same requests as everywhere, a shot's content
 // under its edit lock, and said in a toast with Undo. Undo and redo of the board take the links of a drop along.
 import { useRef, useState } from "preact/hooks";
-import { changesOf, editContent, linkKey, valueText, type ContentEdit, type DropPlan, type Kept, type LinkChanges, type LinkEdit, type LinkWorld, type Misfit } from "@openclapper/model";
-import * as api from "../api";
+import { changesOf, contentList, editContent, linkKey, valueText, type ContentEdit, type ContentOp, type DropPlan, type Kept, type LinkChanges, type LinkEdit, type LinkWorld, type Misfit } from "@openclapper/model";
 import type { FileRec } from "../api";
-import { Held, underLock } from "../briefLock";
+import { Held } from "../briefLock";
+import { changeContents, Said } from "../content/change";
 import { count } from "../count";
 import { kindOf } from "../fileKinds";
 import { releaseFile } from "../fileOps";
 import * as store from "../files";
 import { toast, toastError } from "../hosts";
 import { labelOf, readerOf, setValues } from "../props";
-import { contentEditor } from "../shots/open";
 import { placeRoot } from "../place";
 
 /** The project's files as they are now. */
@@ -66,28 +65,17 @@ function misfitText({ link, file, why }: { link: DropPlan["misfits"][number]["li
 // ---------- Saving ----------
 
 /**
- * Changes a file's content list as the server has it now; a type that is edited under a lock is locked for as long. A
- * window of this page that edits the file makes the change itself. The answer brings the list back; null: not saved, and
- * said already.
+ * Changes a file's content by what is added and taken out; a window of this page that shows the file shows it at once. The
+ * answer brings the list back; null: not saved, and said already.
  */
 async function saveContent(projectId: string, id: string, edit: ContentEdit): Promise<ContentEdit | null> {
-  const window = contentEditor(id);
-  if (window) {
-    let back: ContentEdit = { add: [], remove: [] };
-    const saved = await window((had) => { const r = editContent(had, edit); back = r.back; return r.list; });
-    return saved ? back : null;
-  }
-  let locked = false;
-  try {
-    return await underLock(id, filesOf(projectId).find((f) => f.id === id)?.type, async (holder) => {
-      locked = true;
-      const f = await api.fetchFile(id);
-      if (f.deleted_at) throw new Error(`${quoted(f)} is in the recycle bin`);
-      const had = (f.refs ?? []).filter((r) => r.kind === "content").map((r) => r.to), { list, back } = editContent(had, edit);
-      if (list.join() !== had.join()) await store.saveFile(id, { refs: list.map((to) => ({ kind: "content", to })) }, holder);
-      return back;
-    });
-  } finally { if (locked) await store.loadFiles(placeRoot(projectId), [id]); }
+  const had = contentList(filesOf(projectId).find((f) => f.id === id)), { list, back } = editContent(had, edit), add = edit.add.map((x) => x.id);
+  const ops: ContentOp[] = [
+    ...(edit.remove.length ? [{ op: "remove" as const, from: id, files: edit.remove }] : []),
+    ...[...list].reverse().filter((x) => add.includes(x) && !had.includes(x)).map((x): ContentOp => ({ op: "add", to: id, files: [x], before: list[list.indexOf(x) + 1] ?? null })),
+  ];
+  if (!ops.length) return back;
+  try { await changeContents(placeRoot(projectId), ops); return back; } catch (e) { if (e instanceof Said) return null; throw e; }
 }
 /** Sets values, the files that get the same one together. */
 async function saveValues(projectId: string, values: readonly { file: string; property: string; to: unknown }[]): Promise<void> {

@@ -3,13 +3,14 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { AppIcon, Button, EmptyState, Icon, PropertyList, PropertyRow, PropertySection, TextInput } from "@openclapper/design";
-import { editTargets, isDefaultFolder, pointingAt } from "@openclapper/model";
+import { contentList, contentOwner, contentRefs, editTargets, holdsContent, isBreakdownType, isContentFolder, isDefaultFolder, pointingAt } from "@openclapper/model";
 import { fetchUses, type FileRec, type FileUse, type Root } from "./api";
 import { day, type Browser } from "./browser";
 import { targetsLine } from "./bulk";
 import { addToCollection, groupInto } from "./collections";
+import { ContentLook } from "./content/ContentView";
 import { count } from "./count";
-import { fileSlate, hasWindow, kindOf, typeFacts } from "./fileKinds";
+import { fileSlate, kindOf, typeFacts } from "./fileKinds";
 import * as ops from "./fileOps";
 import * as store from "./files";
 import { toastError } from "./hosts";
@@ -60,7 +61,7 @@ export function FileInspector({ b, root, projectId, rootLabel, title, open }: {
 }
 
 /** The shots of a scene, and a new one. */
-function SceneShots({ scene, map }: { scene: FileRec; map: ReadonlyMap<string, FileRec> }) {
+export function SceneShots({ scene, map }: { scene: FileRec; map: ReadonlyMap<string, FileRec> }) {
   const shots = inNameOrder(pointingAt(scene, "shot", readerOf(store.getRoot(store.rootOf(scene)).files).defs, map));
   return (
     <PropertySection title={`Shots · ${shots.length}`} icon="film-frame">
@@ -68,6 +69,23 @@ function SceneShots({ scene, map }: { scene: FileRec; map: ReadonlyMap<string, F
         {shots.map((x) => <button key={x.id} type="button" className="st-tag" title={`Open ${labelTip(x)}`} onClick={() => ops.openFile(x, map)}><AppIcon {...fileSlate(x)} size={16} />{labelOf(x)}</button>)}
         <Button size="sm" icon="plus" onClick={() => void ops.newShotIn(scene)}>New shot</Button>
       </span>
+    </PropertySection>
+  );
+}
+
+/**
+ * Where a file is used: the files that point at it, each once per way; one whose content has it in a folder with that
+ * folder ("Lantern › Final design"). A click opens it.
+ */
+export function UsedIn({ uses, files, open, defaultOpen = true }: { uses: readonly FileUse[]; files: ReadonlyMap<string, FileRec>; open: (f: FileRec) => void; defaultOpen?: boolean }) {
+  const list = uses.flatMap((u) => {
+    const x = files.get(u.id), owner = x && contentOwner(x, (id) => files.get(id));
+    // A folder whose file is in the recycle bin is not in use.
+    return isContentFolder(u) && !owner ? [] : [{ u, x, as: owner ?? x, name: x ? ops.contentName(x, files) : u.name }];
+  });
+  return !list.length ? null : (
+    <PropertySection title={`Used in · ${list.length}`} icon="link" defaultOpen={defaultOpen}>
+      <ul className="st-used-in">{list.map(({ u, x, as, name }) => <li key={`${u.id}-${u.kind}`}><button type="button" disabled={!x} title={x && `Open ${name}`} onClick={() => x && open(x)}>{as && <AppIcon {...fileSlate(as)} size={20} />}<span>{name}</span></button></li>)}</ul>
     </PropertySection>
   );
 }
@@ -83,10 +101,10 @@ function OneFile({ f, files, map, facts, where, who, onOpen, icon, props }: { f:
       <header className="st-info__head">
         {thumb ? <img className="st-info__pic" src={thumb} alt="" onDblClick={onOpen} /> : <span className="st-info__icon">{icon}</span>}
         <TextInput value={f.name} required disabled={!!f.fixed} aria-label="Name" maxLength={120} onCommit={(to) => ops.rename(f, to).catch(toastError)} />
-        <span className="st-info__type"><AppIcon {...fileSlate(f)} size={20} />{isDefaultFolder(f.fixed) ? "Default folder" : f.fixed ? "Fixed folder" : k.label}<span style={{ flex: 1 }} />{hasWindow(f.type) && <Button size="sm" variant="quiet" onClick={onOpen}>Open</Button>}</span>
+        <span className="st-info__type"><AppIcon {...fileSlate(f)} size={20} />{isDefaultFolder(f.fixed) ? "Default folder" : f.fixed ? "Fixed folder" : k.label}<span style={{ flex: 1 }} /><Button size="sm" variant="quiet" onClick={onOpen}>Open</Button></span>
       </header>
       <PropertyList>
-        {f.type === "photo" ? <PhotoFactsSections f={f} map={map} /> : f.type === "collection" ? <CollectionSections c={f} files={files} /> : hasWindow(f.type) && f.type !== "person" && (
+        {f.type === "photo" ? <PhotoFactsSections f={f} map={map} /> : f.type === "collection" ? <CollectionSections c={f} files={files} /> : !isBreakdownType(f.type) && f.type !== "person" && (
           <PropertySection title={k.label} icon="info">
             {typeFacts(f.type).length ? typeFacts(f.type).map((x) => <PropertyRow key={x.key} label={x.label} value={x.text(f, map) + (x.more?.(f) ?? "")} />)
               : <PropertyRow label={k.holds ? "Holds" : f.type === "shortcut" ? "Opens" : "Kind"} value={facts} />}
@@ -97,17 +115,14 @@ function OneFile({ f, files, map, facts, where, who, onOpen, icon, props }: { f:
         {f.type === "person" && f.project_id && <AccountSection f={f} files={files} projectId={f.project_id} />}
         {f.type === "character" && f.project_id && <PlayedBy f={f} files={files} map={map} projectId={f.project_id} />}
         {f.type === "scene" && <SceneShots scene={f} map={map} />}
+        {holdsContent(f.type) && contentList(f).length > 0 && <PropertySection title={`Content · ${count(contentRefs(f, (id) => map.get(id)).length, "file")}`} icon="files"><ContentLook f={f} files={map} open={(x) => ops.openFile(x, map)} /></PropertySection>}
         <PropertySection title="System" icon="clock" defaultOpen={f.type !== "photo"}>
           <PropertyRow label="In" value={where} overflow="truncate" />
           <PropertyRow label="Created" value={day(f.created_at)} />
           <PropertyRow label="Created by" value={who(f.created_by)} />
           {f.updated_at && <PropertyRow label="Changed" value={day(f.updated_at)} />}
         </PropertySection>
-        {uses && uses.length > 0 && (
-          <PropertySection title={`Used in · ${uses.length}`} icon="link">
-            {uses.map((u) => <PropertyRow key={`${u.id}-${u.kind}`} label={kindOf(u.type).label} value={map.has(u.id) ? labelOf(map.get(u.id)!) : u.name} overflow="truncate" />)}
-          </PropertySection>
-        )}
+        {uses && <UsedIn uses={uses} files={map} open={(x) => ops.openFile(x, map)} />}
       </PropertyList>
     </>
   );

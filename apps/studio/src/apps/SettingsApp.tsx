@@ -128,6 +128,7 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
           </SettingsGroup>
           <SettingsGroup title="In a project">
             <Switch checked={prefs.homeInFiles} onChange={(v) => setPrefs({ homeInFiles: v })}>Show Home under the project's folders</Switch>
+            <Switch checked={prefs.contentInTree} onChange={(v) => setPrefs({ contentInTree: v })}>Content folders in the folder tree</Switch>
           </SettingsGroup>
         </>
       )}

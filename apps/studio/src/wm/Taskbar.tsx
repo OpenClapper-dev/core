@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { AppIcon, EnvMarker, Launcher, Taskbar as Bar, TaskbarButton, TaskbarClock, insertAt, moved, useDropTargets, useView, viewOf, type Dragged } from "@openclapper/design";
+import { isContentFolder } from "@openclapper/model";
 import { appDef, apps, appSlate, homeApps, launch, worksHere } from "../apps/registry";
 import { count } from "../count";
 import { lookOf } from "../fileKinds";
@@ -139,7 +140,7 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
   // Files dragged here from Files or the desktop are pinned at that place.
   const drops = useDropTargets();
   const [pinAt, setPinAt] = useState<number | null>(null);
-  const newPins = (d: Dragged) => (ops.FILES.in(d) ?? []).filter((id) => fileMap.has(id) && !filePins.some((p) => p.file === id));
+  const newPins = (d: Dragged) => (ops.FILES.in(d) ?? []).filter((id) => fileMap.has(id) && !isContentFolder(fileMap.get(id)) && !filePins.some((p) => p.file === id));
   const upright = prefs.taskbarEdge === "left" || prefs.taskbarEdge === "right";
   const indexAt = (bar: HTMLElement, e: PointerEvent) => insertAt(bar, [...bar.querySelectorAll("[data-link-id]")], e, upright ? "y" : "x").index;
   const pinTarget = drops.target("pins", {

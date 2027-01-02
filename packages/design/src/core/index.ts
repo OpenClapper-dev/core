@@ -5,4 +5,4 @@ export * from "./Highlight";
 export * from "./Icon";
 export * from "./view";
 export * from "./Kbd";
-export { folderLook, GLYPHS, glyphPaths, TABLER_VERSION, tabler, TYPE_COLORS, TYPE_GLYPHS, typeColor, typeGlyph, type IconName } from "./glyphs";
+export { contentFolderLook, folderLook, GLYPHS, glyphPaths, TABLER_VERSION, tabler, TYPE_COLORS, TYPE_GLYPHS, typeColor, typeGlyph, type IconName } from "./glyphs";

@@ -260,7 +260,7 @@ export type IconName = keyof typeof GLYPHS;
  * a thing looks the same on each (docs/design.md, "Icons"). A type that is not in it shows as the plain `file`.
  */
 export const TYPE_GLYPHS = {
-  folder: "folder", shortcut: "shortcut", photo: "image", collection: "collection", filter: "filter",
+  folder: "folder", "content-folder": "folder", shortcut: "shortcut", photo: "image", collection: "collection", filter: "filter",
   shot: "film-frame", progression: "slideshow", set: "stage", location: "location", person: "crew-pass", timeline: "tracks", shotlist: "list",
   sketch: "brush", composition: "composition", template: "template", board: "board",
   script: "script", scene: "scene", character: "character", extra: "crowd", prop: "key", vehicle: "car", costume: "shirt", makeup: "perfume", animal: "paw", sound: "volume", effect: "wand", dressing: "armchair",
@@ -276,7 +276,7 @@ const SCRIPT = 14;
  * and templates share Sketch's, and people the camera layouts' cyan, since every app colour is taken; the glyph tells them apart.
  */
 export const TYPE_COLORS: Record<string, number> = {
-  folder: 5, shortcut: 0, preferences: 0, settings: 0, device: 9, layout: 10, photo: 4, collection: 4, shot: 1, filter: 8, property: 0, naming: 0,
+  folder: 5, "content-folder": 5, shortcut: 0, preferences: 0, settings: 0, device: 9, layout: 10, photo: 4, collection: 4, shot: 1, filter: 8, property: 0, naming: 0,
   sketch: 7, composition: 7, template: 7, board: 13, preset: 8, set: 2, location: 3, person: 10, timeline: 6, progression: 10, shotlist: 11, flow: 11, remote: 9,
   script: SCRIPT, scene: SCRIPT, character: SCRIPT, extra: SCRIPT, prop: SCRIPT, vehicle: SCRIPT, costume: SCRIPT, makeup: SCRIPT, animal: SCRIPT, sound: SCRIPT, effect: SCRIPT, dressing: SCRIPT,
 };
@@ -285,13 +285,16 @@ export const typeColor = (type: string): number => TYPE_COLORS[type] ?? 0;
 /**
  * What a folder's icon shows (#746): a fixed one the glyph and the colour of the type whose files start in it, the Desktop
  * and Settings theirs in the system's grey. A folder of one's own (`fixed` null) is plain: the folders' blue and the glyph
- * `folder`, which is not drawn on it. So a glyph on a folder means a fixed one.
+ * `folder`, which is not drawn on it. So a glyph on a folder means a fixed one. A folder in the content of a file is plain too, in the colour of that file's type (#774):
+ * whoever draws one knows whose it is (`contentFolderLook`).
  */
 export function folderLook(fixed: string | null | undefined): { glyph: IconName; color: number } {
   if (!fixed) return { glyph: "folder", color: TYPE_COLORS.folder };
   if (fixed === "breakdown") return { glyph: "files", color: SCRIPT };
   return { glyph: fixed === "desktop" ? "desktop" : typeGlyph(fixed), color: typeColor(fixed) };
 }
+/** A folder in the content of a file of this type (#774): told from one's own folders by the colour, from the fixed ones by having no glyph. */
+export const contentFolderLook = (ownerType: string | undefined): { glyph: IconName; color: number } => ({ glyph: "folder", color: ownerType ? typeColor(ownerType) : TYPE_COLORS.folder });
 /** The folder on a 32 grid, for both clients: a tab and the back behind it, the front over both; the glyph stands in the middle of the front. */
 export const FOLDER_SHAPE = {
   back: "M0 6a4 4 0 0 1 4-4h7.6a3 3 0 0 1 2.3 1.1L16.3 6H28a4 4 0 0 1 4 4v6H0z",

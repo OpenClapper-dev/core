@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc -p . && vite build",
     "typecheck": "tsc -p .",
-    "test": "node --test src/*.test.ts src/board/*.test.ts src/framing/*.test.ts src/wm/*.test.ts src/tracks/*.test.ts src/script/*.test.ts src/composition/*.test.ts src/tasks/*.test.ts src/ext/flows/*.test.ts src/apps/project/graph/*.test.ts"
+    "test": "node --test src/*.test.ts src/board/*.test.ts src/framing/*.test.ts src/wm/*.test.ts src/tracks/*.test.ts src/script/*.test.ts src/content/*.test.ts src/composition/*.test.ts src/tasks/*.test.ts src/ext/flows/*.test.ts src/apps/project/graph/*.test.ts"
   },
   "dependencies": {
     "@openclapper/design": "workspace:*",

@@ -4,7 +4,7 @@ import { AppIcon, Button, cx, EmptyState, Highlight, Icon, SearchInput } from "@
 import { matchesSearch, NAME_LABELS, NAME_TYPES, type Mention, type Name } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { count } from "../count";
-import { fileSlate, hasWindow, kindOf } from "../fileKinds";
+import { fileSlate, kindOf } from "../fileKinds";
 import { openFile, showInFiles } from "../fileOps";
 import { contextMenu } from "../hosts";
 import { labelOf } from "../props";
@@ -37,7 +37,7 @@ export function Elements({ links, onGo, onTag }: { links: Links; onGo: (at: Name
             return (
               <li key={l.key} className={cx("sc-element", on?.key === l.key && "is-current")} tabIndex={0} role="button" title={l.lines ? `${count(l.at.length, "place")}, ${count(l.lines, "cue")}` : count(l.at.length, "place")} onClick={() => go(l)}
                 onKeyDown={(e) => { if (e.target !== e.currentTarget) return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(l, e.shiftKey ? -1 : 1); } }}
-                onContextMenu={(e) => l.file && contextMenu(e, [hasWindow(l.file.type) && { id: "open", label: "Open", icon: "external", run: () => openFile(l.file!, links.map) }, { id: "files", label: "Show in Files", icon: "folder-open", run: () => showInFiles(l.file!, links.map) }])}>
+                onContextMenu={(e) => l.file && contextMenu(e, [{ id: "open", label: "Open", icon: "external", run: () => openFile(l.file!, links.map) }, { id: "files", label: "Show in Files", icon: "folder-open", run: () => showInFiles(l.file!, links.map) }])}>
                 {l.file ? <AppIcon {...fileSlate(l.file)} size={20} /> : <span className="sc-element__none" title="No file yet"><Icon name={kindOf(t).glyph} size={12} /></span>}
                 <span className="sc-element__name"><Highlight text={label} query={q} />{other.length > 0 && <small><Highlight text={other.join(", ")} query={q} /></small>}</span>
                 <small className="oc-num">{on?.key === l.key ? `${on.n + 1} / ${l.at.length}` : l.at.length}</small>

@@ -1,7 +1,8 @@
-import { folderLook, typeColor, typeGlyph, type IconName, type MenuEntry, type Slate } from "@openclapper/design";
-import { fileType, isBreakdownType, placementError, BREAKDOWN_TYPES } from "@openclapper/model";
+import { contentFolderLook, folderLook, typeColor, typeGlyph, type IconName, type MenuEntry, type Slate } from "@openclapper/design";
+import { contentOwner, fileType, isBreakdownType, isContentFolder, placementError, BREAKDOWN_TYPES } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { appDef, appSlate, extensionOn } from "./apps/registry";
+import { filesById, rootOf } from "./files";
 
 /** Something a type's files say of themselves, read from their bodies: a column in lists of that type, a line of its properties. */
 export interface TypeFact {
@@ -57,8 +58,6 @@ export function newEntries(list: readonly Makeable[], make: (type: string) => vo
 /** The same in a context menu: "New ›", or "New shot" where there is one type only. */
 export const newSubmenu = (entries: MenuEntry[]): MenuEntry[] => (entries.length > 1 ? [{ id: "new", label: "New", icon: "plus", items: entries }]
   : entries.map((e) => (e.separator || e.heading != null ? e : { ...e, label: `New ${e.label.toLowerCase()}` })));
-/** Whether a file has a window of its own; one that has none is looked at in Files, by its properties. */
-export const hasWindow = (type: string): boolean => !isBreakdownType(type);
 /** When a new file of a type opens by itself; undefined: not. */
 export const opensWhen = (type: string): Makeable["opens"] => MAKEABLE.find((m) => m.type === type)?.opens;
 
@@ -75,9 +74,10 @@ export function targetOf(f: FileRec, files: ReadonlyMap<string, FileRec>): Targe
 
 const PAGE_GLYPH: Record<string, IconName> = { general: "reel", properties: "tag", naming: "edit", customizations: "sliders", extensions: "extension", appearance: "palette", files: "folder", taskbar: "taskbar", account: "user", shortcuts: "keyboard" };
 
-/** A file's icon: plain, in its type's glyph and colour; a folder is one, with a glyph when it is fixed (`folderLook`); a settings page has a glyph of its own. A collection has its type's colour like any file: its own is a dot beside it (#709). */
+/** A file's icon: plain, in its type's glyph and colour; a folder is one, with a glyph when it is fixed (`folderLook`); a folder in a content is plain in the colour of its file's type; a settings page has a glyph of its own. A collection has its type's colour like any file: its own is a dot beside it (#709). */
 export function fileSlate(f: FileRec): Slate {
   if (f.type === "folder") return { kind: "folder", ...folderLook(f.fixed) };
+  if (isContentFolder(f)) { const at = filesById(rootOf(f)); return { kind: "folder", ...contentFolderLook(contentOwner(f, (id) => at.get(id))?.type) }; }
   const { glyph, color } = kindOf(f.type);
   if (f.type === "settings") return { kind: "file", glyph: PAGE_GLYPH[(f.body as { page?: string } | undefined)?.page ?? ""] ?? glyph, color };
   return { kind: "file", glyph, color };

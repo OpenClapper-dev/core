@@ -63,7 +63,7 @@ export interface ReadyFilter { id: string; label: string; /** What it stands for
 /** What a browser has selected, searched and filtered, for whoever shows it again later (a docked panel is gone while it is folded). */
 export interface BrowserSession { q: string; filterFile: string | null; rules: FilterGroup; types: string[]; sel: string[]; cur: string | null; scroll: BrowserScroll }
 /** Whether a filter asks for what belongs to this file. */
-const asksFor = (g: FilterGroup, id: string): boolean => g.rules.some((r) => (isGroup(r) ? asksFor(r, id) : !!ownerOf(r.field) && Array.isArray(r.value) && r.value.includes(id)));
+export const asksFor = (g: FilterGroup, id: string): boolean => g.rules.some((r) => (isGroup(r) ? asksFor(r, id) : !!ownerOf(r.field) && Array.isArray(r.value) && r.value.includes(id)));
 
 /** Which files a browser is about and where it stands. */
 export interface BrowserScope {
@@ -93,8 +93,8 @@ export interface BrowserScope {
   ready?: readonly ReadyFilter[];
   /** The columns shown until the person picks others, beside the name. */
   visible?: readonly string[];
-  /** The files in groups of the caller's own, in their order, in place of a property's (a start screen's "Coming" and "Past"). They fold. */
-  parts?: (files: FileRec[]) => { id: string; label: string; icon: IconName; files: FileRec[] }[];
+  /** The files in groups of the caller's own, in their order, in place of a property's (a start screen's "Coming" and "Past"); null: none for what is listed now. They fold. */
+  parts?: (files: FileRec[], rules: FilterGroup) => { id: string; label: string; icon: IconName; files: FileRec[] }[] | null;
   /** The line of facts on a card, where the usual one says nothing (a list of one type). */
   meta?: (f: FileRec) => string;
   /** What its files say of themselves, for a list of more than one type (Compositions); a list of one type has its type's. */
@@ -246,8 +246,9 @@ export function useBrowser({ root, keep, columns, offer, folder, mostly = null, 
 
   // ---- Groups: by a property some of what is listed carries, in the list and on cards.
   const groupBy = askedGroup && items.some((f) => f.type !== "folder" && attachedTo(askedGroup.def, standsFor(f, askedGroup).type)) ? askedGroup : undefined;
+  const partsNow = useMemo(() => ownParts?.(items, rules) ?? null, [items, rules, !ownParts]);
   const sections = useMemo((): BrowserSection[] => {
-    if (ownParts) return ownParts(items).filter((p) => p.files.length).map((p) => ({ id: p.id, head: { label: p.label, icon: p.icon }, ids: p.files.map((f) => f.id), folded: folds.includes(`own:${p.id}`) && !p.files.some((f) => f.id === naming.id) }));
+    if (partsNow) return partsNow.filter((p) => p.files.length).map((p) => ({ id: p.id, head: { label: p.label, icon: p.icon }, ids: p.files.map((f) => f.id), folded: folds.includes(`own:${p.id}`) && !p.files.some((f) => f.id === naming.id) }));
     if (!groupBy) {
       // Where default folders are listed they stand apart, under a heading that folds; one's own folders and the files follow.
       const parts = !defaultsFirst || ordered ? [] : [
@@ -268,9 +269,9 @@ export function useBrowser({ root, keep, columns, offer, folder, mostly = null, 
     ];
     // The group of a file being named is open: the name is edited in it.
     return made.map((s) => ({ ...s, folded: folds.includes(`${groupBy.id}:${s.id}`) && !s.ids.includes(naming.id ?? "") }));
-  }, [items, groupBy, folds, naming.id, defaultsFirst]);
+  }, [items, partsNow, groupBy, folds, naming.id, defaultsFirst]);
   const fold = (id: string) => {
-    const key = `${ownParts ? "own" : groupBy?.id ?? "place"}:${id}`, folding = !folds.includes(key);
+    const key = `${partsNow ? "own" : groupBy?.id ?? "place"}:${id}`, folding = !folds.includes(key);
     setFolds(folding ? [...folds, key] : folds.filter((x) => x !== key));
     // What is out of sight is not selected: an action would reach files nobody sees.
     if (folding) { const gone = sections.find((s) => s.id === id)?.ids ?? []; setSel(sel.filter((x) => !gone.includes(x))); if (cur && gone.includes(cur)) setCur(null); }
@@ -433,7 +434,7 @@ export function useBrowser({ root, keep, columns, offer, folder, mostly = null, 
   };
   /** The search of such a window. The filter is beside it while it is open or in force and has no button in the bar. */
   const windowSearch = (bar: { first: readonly string[]; choice: BarChoice }) => <>{searchBox}{!inBar("filter", bar.first, bar.choice) && (filterOpen || filtering || types.length > 0 || !!saved) && filterMenu}</>;
-  const tree: TreeNodeData[] = useMemo(() => folderNodes(offer ? places : all, null, { defaultsFirst }), [files, places, defaultsFirst]);
+  const tree: TreeNodeData[] = useMemo(() => folderNodes(offer ? places : all, null, { defaultsFirst, content: !offer && prefs.contentInTree }), [files, places, defaultsFirst, prefs.contentInTree]);
 
   return {
     files, all, map, art, defs, naming, pane, search,

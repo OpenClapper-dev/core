@@ -410,11 +410,14 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Shift | Held while rotating: steps of 15° |
 | Ctrl + wheel | Zoom the tracks, or the stage |
 
-## Shot, set and location
+## The content of a file (a shot, a set, a location, a person, a scene, a prop …)
 
 | Keys | What |
 | --- | --- |
-| F2 | Rename the focused item of the content in place (a file made inside the shot, set or location) |
+| F2 | Rename the focused item of the content in place (a folder, or a file made inside the file) |
+| Del | Take the focused file out of the content, or delete the focused folder |
+| Alt + ↑ / Alt + ↓ | Move the focused item among its neighbours (cards also with Alt + ← →) |
+| ← / → | Fold or unfold the focused folder |
 
 ## Properties (Settings, as a graph)
 

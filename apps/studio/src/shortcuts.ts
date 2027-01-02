@@ -39,7 +39,7 @@ export const SCOPES: Record<ScopeId, Scope> = {
   script: { label: "Script", with: [] },
   start: { label: "Start screens (an app opened without a file)", with: [] },
   tracks: { label: "Timeline and progression (play and the zoom also in the Master timeline)", with: ["shot"] },
-  shot: { label: "Shot, set and location", with: ["tracks"] },
+  shot: { label: "The content of a file (a shot, a set, a location, a person, a scene, a prop …)", with: ["tracks"] },
   properties: { label: "Properties (Settings, as a graph)", with: [] },
   flows: { label: "Flows (extension)", with: [] },
 };
@@ -414,8 +414,11 @@ export const SHORTCUTS = [
   { scope: "tracks", action: "turnSteps", keys: ["Shift"], info: true, label: "Held while rotating: steps of 15°" },
   { scope: "tracks", action: "zoom", keys: ["Mod+Wheel"], info: true, label: "Zoom the tracks, or the stage" },
 
-  // ---- A shot, a set, a location (docs/features/shots.md)
-  { scope: "shot", action: "rename", keys: ["F2"], label: "Rename the focused item of the content in place (a file made inside the shot, set or location)" },
+  // ---- The content of a file (docs/features/files.md, "Content"); all but Rename on the focused row or card itself
+  { scope: "shot", action: "rename", keys: ["F2"], label: "Rename the focused item of the content in place (a folder, or a file made inside the file)" },
+  { scope: "shot", action: "removeItem", keys: ["Delete"], info: true, label: "Take the focused file out of the content, or delete the focused folder" },
+  { scope: "shot", action: "moveItem", keys: ["Alt+ArrowUp", "Alt+ArrowDown"], info: true, label: "Move the focused item among its neighbours (cards also with Alt + ← →)" },
+  { scope: "shot", action: "fold", keys: ["ArrowLeft", "ArrowRight"], info: true, label: "Fold or unfold the focused folder" },
 
   // ---- Settings › Properties, as a graph
   { scope: "properties", action: "rename", keys: ["F2"], label: "Rename the property in place (or double-click it)" },

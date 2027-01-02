@@ -57,8 +57,22 @@
 .sh-tile__name:has(.oc-nameedit) { padding-right: 6px; }
 .sh-tile__menu { position: absolute; right: 0; bottom: 0; }
 
+/* The content as cards: a folder is a heading that folds, its cards under it. */
+.sh-folder { border-left: 2px solid var(--border-divider); }
+.sh-folder.is-drop { background: var(--marquee); box-shadow: inset 0 0 0 1px var(--accent); }
+.sh-folder__head { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-h); padding: 0 var(--space-2) 0 var(--space-3); border-radius: 4px; cursor: pointer; user-select: none; touch-action: none; }
+@media (hover: hover) { .sh-folder__head:hover { background: var(--surface-hover); } }
+.sh-folder__head:active:not(:has(:is(button, input):active)) { background: var(--surface-pressed); }
+.sh-folder__head.is-selected { background: var(--selection); }
+.sh-folder__head:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: -2px; }
+.sh-folder__head > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-folder__head > strong:has(.oc-nameedit) { overflow: visible; }
+.sh-folder__head .sh-tile__menu { position: static; margin-left: auto; }
+.sh-folder__holds { color: var(--text-secondary); font-size: var(--font-size-2xs); white-space: nowrap; }
+.sh-also { display: inline-flex; align-items: center; gap: 2px; margin-left: var(--space-3); }
+
 /* The content as rows. */
-.sh-lines { list-style: none; margin: 0; padding: var(--space-3) var(--space-4); display: grid; gap: 2px; }
+.sh-lines { list-style: none; margin: 0; padding: var(--space-3) var(--space-4); display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .sh-line { display: flex; align-items: center; gap: var(--space-4); height: 40px; padding: 0 var(--space-2) 0 var(--space-3); border-radius: 4px; background: var(--surface); outline: var(--border-w) solid transparent; cursor: pointer; user-select: none; touch-action: none; }
 .sh-line > .oc-icon:first-child { color: var(--text-disabled); flex: none; }
 @media (hover: hover) { .sh-line:hover { background: var(--surface-hover); } }
@@ -66,11 +80,26 @@
 .sh-line.is-current { background: var(--selection); outline-color: var(--accent); }
 @media (hover: hover) { .sh-line.is-current:hover { background: var(--selection-hover); } }
 .sh-line.is-current:active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--selection-pressed); }
+.sh-line.is-selected:not(.is-current) { background: var(--selection); }
+.sh-line.is-drop { background: var(--marquee); outline-color: var(--accent); }
+.sh-line .oc-tree__twisty { flex: none; }
+.sh-line--folder .sh-line__name { font-weight: var(--weight-bold); }
+.sh-mark { padding: 0 6px; border-radius: 3px; background: var(--accent); color: var(--text-on-accent); font: var(--weight-bold) 10px/16px var(--font-sans); }
 .sh-line.is-missing { color: var(--danger); }
 .sh-line .sh-tile__menu { position: static; flex: none; }
 .sh-line__art { flex: none; width: 52px; height: 32px; border-radius: 2px; }
 .sh-line__name { flex: 1; min-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sh-line__type { flex: none; display: inline-flex; align-items: center; gap: var(--space-3); color: var(--text-secondary); font-size: var(--font-size-2xs); }
+/* Where there is little room the name goes first. */
+@container (max-width: 380px) { .sh-line__type { display: none; } .sh-line__name { min-width: 20px; } }
+
+/* A content in the properties of its file: to look through. */
+.sh-look { margin: 0 var(--space-3) var(--space-3); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); }
+.sh-look .sh-content { min-height: 0; }
+.sh-look .sh-lines { padding: var(--space-2); }
+.sh-look .sh-line { height: 32px; gap: var(--space-3); }
+.sh-look .sh-line__art { width: 32px; height: 24px; }
+.sh-look .sh-line__type { display: none; }
 
 /* Editing a sketch in place: the host's bar above the sketch tool. */
 .sh-edit { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
@@ -109,7 +138,7 @@
 .sh-through summary { cursor: pointer; color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .sh-noprog { display: grid; gap: var(--space-3); justify-items: start; padding: var(--space-4) var(--space-5); min-height: 96px; }
 .sh-noprog .sh-note { padding: 0; }
-.sh-content { min-height: 100%; box-sizing: border-box; }
+.sh-content { container-type: inline-size; min-height: 100%; box-sizing: border-box; }
 .sh-content.is-drop { box-shadow: inset 0 0 0 2px var(--accent); }
 .sh-stage.is-empty .sh-bar { flex-wrap: wrap; justify-content: center; }
 .sh-stage.is-drop::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--accent); pointer-events: none; }

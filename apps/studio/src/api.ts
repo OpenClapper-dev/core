@@ -1,5 +1,5 @@
 /** Same-origin API (docs/api.md); the session cookie is sent automatically. */
-import type { BreakdownPlan, BreakdownState, EntryChange, FrameValues, PhotoFrame } from "@openclapper/model";
+import type { ContentOp, BreakdownPlan, BreakdownState, EntryChange, FrameValues, PhotoFrame } from "@openclapper/model";
 import { LocksLeft, pageShown } from "./lockLeft.ts";
 import { main } from "./pages.ts";
 
@@ -146,7 +146,11 @@ export const binFiles = (ids: string[]) => send<unknown>("POST", "/api/files/bin
 export const restoreFiles = (ids: string[]) => send<{ restored: string[]; to_top: string[] }>("POST", "/api/files/restore", { ids });
 export const purgeFiles = (ids: string[]) => send<unknown>("POST", "/api/files/purge", { ids });
 export const emptyBin = (r: Root) => send<{ purged: number }>("DELETE", `/api/bin?${rootQuery(r)}`);
-export const duplicateFile = (id: string, body: { id: string; name?: string; container?: string | null }) => send<{ file: FileRec }>("POST", `/api/files/${id}/duplicate`, body).then((x) => x.file);
+/** Changes the content of a file (docs/api.md): what was done, in order, all or none; answers every file that is different now. `holder`: the edit lock it is changed under. */
+export const changeContent = (id: string, ops: readonly ContentOp[], holder?: string) => request<{ files: FileRec[] }>(`/api/files/${id}/content`, { method: "POST", headers: { "content-type": "application/json", ...(holder ? { "x-lock-holder": holder } : {}) }, body: JSON.stringify({ ops }) }).then((x) => x.files);
+/** A folder of a content as a folder of the project, with shortcuts; `keep`: the content keeps its own. */
+export const contentToFolder = (id: string, body: { id: string; container: string | null; keep: boolean }, holder?: string) => request<{ file: FileRec; folders: number; shortcuts: number }>(`/api/files/${id}/to-folder`, { method: "POST", headers: { "content-type": "application/json", ...(holder ? { "x-lock-holder": holder } : {}) }, body: JSON.stringify(body) });
+export const duplicateFile = (id: string, body: { id: string; name?: string; container?: string | null; /** For a folder of a content: whose content it is copied into. */ into?: string }, holder?: string) => request<{ file: FileRec }>(`/api/files/${id}/duplicate`, { method: "POST", headers: { "content-type": "application/json", ...(holder ? { "x-lock-holder": holder } : {}) }, body: JSON.stringify(body) }).then((x) => x.file);
 
 /** A file of one's home into a project (#748): what would go along, and the copy itself. */
 export const fetchCopyTo = (id: string, project?: string) => get<{ along: { id: string; type: string; name: string }[]; checkpoints: number; /** Properties whose values that project has no place for. */ left: string[] }>(`/api/files/${id}/copy-to${project ? `?project_id=${project}` : ""}`);
