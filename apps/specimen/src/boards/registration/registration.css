@@ -1,0 +1,78 @@
+/* The registration board (#749). Layouts only, on the design tokens; every class is the board's own (rg-). */
+.rg-themed { position: absolute; inset: 0; overflow: hidden; }
+.rg-quiet { color: var(--text-secondary); }
+
+/* The boot panel's own parts. */
+.oc-boot__panel.rg-wide { width: min(352px, calc(100% - 32px)); }
+.rg-title { display: flex; align-items: center; gap: var(--space-4); margin: 0; font: var(--weight-bold) var(--font-size-lg)/1.3 var(--font-sans); }
+.rg-title > .oc-icon { flex: none; }
+.rg-text { margin: 0; color: var(--text-secondary); line-height: var(--leading-body); text-wrap: pretty; }
+.rg-text strong { color: var(--text); font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+.rg-fine { margin: 0; color: var(--text-secondary); font-size: var(--font-size-2xs); line-height: 1.45; text-wrap: pretty; }
+.rg-foot { font-size: var(--font-size-sm); }
+.rg-foot > :only-child { margin-left: auto; }
+.rg-banner-act { margin-top: var(--space-4); }
+.oc-boot__panel > .oc-banner { padding: var(--space-5); gap: var(--space-4); }
+.rg-turnstile { display: flex; align-items: center; gap: var(--space-5); width: 300px; max-width: 100%; height: 65px; padding: 0 var(--space-5); box-sizing: border-box; border: var(--border-w) dashed var(--border-control); border-radius: var(--radius-control); background: var(--surface-sunken); color: var(--text-secondary); font: var(--weight-medium) var(--font-size-sm)/1.35 var(--font-sans); }
+.rg-turnstile small { font: var(--weight-regular) var(--font-size-2xs)/1.3 var(--font-mono); }
+
+/* A page of text: the mails, the defaults, the questions. */
+.rg-page { position: absolute; inset: 0; box-sizing: border-box; overflow: auto; padding: var(--space-6) var(--space-7); background: var(--surface); color: var(--text); font: var(--weight-regular) var(--font-size-sm)/1.45 var(--font-sans); }
+.rg-page h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin: 0 0 var(--space-3); font: var(--weight-bold) var(--font-size-lg)/1.3 var(--font-sans); }
+.rg-page h4 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-3); font: var(--weight-bold) var(--font-size-md)/1.3 var(--font-sans); }
+.rg-page p { margin: 0 0 var(--space-4); max-width: 100ch; color: var(--text-secondary); }
+.rg-page p strong { color: var(--text); }
+.rg-page table { width: 100%; border-collapse: collapse; margin-bottom: var(--space-5); }
+.rg-page th, .rg-page td { padding: 6px var(--space-5) 6px 0; border-bottom: var(--border-w) solid var(--border-divider); text-align: left; vertical-align: top; }
+.rg-page thead th { color: var(--text-secondary); font: var(--weight-medium) var(--font-size-2xs)/1.3 var(--font-mono); }
+.rg-page tbody th { width: 16%; font-weight: var(--weight-bold); }
+.rg-page tbody td:last-child { width: 30%; color: var(--text-secondary); }
+.rg-questions { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-5); align-items: start; }
+.rg-questions > section { min-width: 0; padding: var(--space-5); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-card); background: var(--surface-sunken); }
+.rg-questions ul { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.rg-questions li { padding: var(--space-4); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); background: var(--surface); line-height: 1.45; }
+.rg-questions li.is-pick { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.rg-questions li > .oc-badge { margin-left: var(--space-3); }
+.rg-questions li > span { color: var(--text-secondary); }
+.rg-states__one { display: inline-flex; align-items: center; gap: var(--space-3); }
+.rg-states { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-5); }
+
+.rg-mail dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-5); margin: 0 0 var(--space-5); padding-bottom: var(--space-5); border-bottom: var(--border-w) solid var(--border-divider); }
+.rg-mail dt { color: var(--text-secondary); }
+.rg-mail dd { margin: 0; overflow-wrap: anywhere; }
+.rg-mail pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--weight-regular) var(--font-size-sm)/1.55 var(--font-mono); }
+
+/* The admin board, after apps/admin/ui/src/admin.css (which styles the page's body, so it is not loaded here). */
+.rg-adm-page { position: absolute; inset: 0; overflow: auto; background: var(--surface-sunken); color: var(--text); font: var(--weight-regular) var(--font-size-md)/1.45 var(--font-sans); }
+.rg-adm { max-width: 1240px; margin: 0 auto; padding: var(--space-7) var(--space-6) var(--space-9); display: flex; flex-direction: column; gap: var(--space-6); }
+.rg-adm-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); flex-wrap: wrap; }
+.rg-adm-brand { display: inline-flex; align-items: center; gap: var(--space-4); font: var(--weight-bold) var(--font-size-xl)/1 var(--font-sans); }
+.rg-adm-meta { color: var(--text-secondary); font-size: var(--font-size-sm); }
+.rg-adm-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.rg-adm-pad { padding: var(--space-5) var(--space-6); }
+.rg-adm-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--space-5); }
+.rg-adm-tile { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-5) var(--space-6); background: var(--surface); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-card); }
+.rg-adm-tile__label { font: var(--weight-semibold) var(--font-size-2xs)/1 var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
+.rg-adm-tile__value { font: var(--weight-bold) var(--font-size-2xl)/1.15 var(--font-sans); font-variant-numeric: tabular-nums; }
+.rg-adm-sec { display: flex; flex-direction: column; background: var(--surface); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-card); overflow: hidden; }
+.rg-adm-sec h2 { display: flex; align-items: center; gap: var(--space-3); margin: 0; padding: var(--space-4) var(--space-6); font: var(--weight-semibold) var(--font-size-2xs)/1 var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); border-bottom: var(--border-w) solid var(--border-divider); min-height: 44px; box-sizing: border-box; }
+.rg-adm-sec__act { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.rg-adm-form { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; padding: var(--space-4) var(--space-6); border-bottom: var(--border-w) solid var(--border-divider); }
+.rg-adm-who { display: inline-flex; white-space: nowrap; align-items: center; gap: var(--space-3); }
+.rg-adm-act { display: flex; gap: var(--space-2); justify-content: flex-end; white-space: nowrap; }
+.rg-adm-dialog { display: grid; gap: var(--space-5); min-width: 0; }
+.rg-adm-settings { display: grid; gap: var(--space-6); padding: var(--space-6); max-width: 720px; }
+.rg-adm-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+
+/* The phone. */
+.rg-m-hint { margin: 0; color: var(--text-secondary); font-size: var(--font-size-m-sm); line-height: 1.45; text-wrap: pretty; }
+.rg-m-or { display: grid; gap: var(--space-4); padding-top: var(--space-5); border-top: var(--border-w) solid var(--border-divider); }
+.rg-m-state { display: grid; justify-items: center; gap: var(--space-4); padding: var(--space-7) 0 var(--space-5); text-align: center; text-wrap: pretty; }
+.rg-m-state > .oc-icon { color: var(--text-secondary); }
+.rg-m-state > strong { font-size: var(--font-size-m-lg); line-height: 1.25; overflow-wrap: anywhere; }
+.rg-m-state > span { color: var(--text-secondary); line-height: 1.45; }
+.oc-m .rg-turnstile { width: 100%; }
+.rg-m-browser { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--surface-sunken); color: var(--text); font: var(--weight-regular) var(--font-size-m-sm)/1 var(--font-sans); }
+.rg-m-url { flex: none; display: flex; align-items: center; gap: var(--space-3); height: 40px; margin: var(--space-4); padding: 0 var(--space-6); border-radius: 20px; background: var(--surface); color: var(--text-secondary); white-space: nowrap; overflow: hidden; }
+.rg-m-url > span { overflow: hidden; text-overflow: ellipsis; }
+.rg-m-web { position: relative; flex: 1; min-height: 0; }
