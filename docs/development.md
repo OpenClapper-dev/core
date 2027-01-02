@@ -96,7 +96,7 @@ pnpm dev:seed                                    # into the Worker on :8787 (mak
 API_URL=http://localhost:9000 pnpm dev:seed      # into another Worker of this machine; anything but localhost is refused
 ```
 
-The project comes from a real one (#709), rebuilt in today's model: its photos, sets, shots, collections, flows, sketches, shot list and preset. The script with its breakdown, the cars as compositions, the fourth flow and the second board are invented, and so is the location's position: it is not where the pictures were taken. Files of people and devices are not in it, no light names a device.
+The project comes from a real one (#709), rebuilt in today's model: its photos, sets, shots, collections, flows, sketches, shot list and preset. The script with its breakdown, the cars as compositions, the fourth flow, the boards "Pictures by set" and "Prop brainstorm" and what the props hold are invented, and so is the location's position: it is not where the pictures were taken. Files of people and devices are not in it, no light names a device.
 
 **Running it again** adds nothing twice, since every id follows from a key in the data. It puts the seed's files back to the data, shot lists to today, and leaves alone what somebody added, what is in the recycle bin or open in an editor (both are named at the end), the images of a photo that is there already, and a script that was broken down. After a larger change start with an empty local database (delete `apps/worker/.wrangler/state`, `make init`).
 
@@ -112,7 +112,7 @@ Without them the seed says so and writes nothing. Nothing else reads them: lint,
 
 | In `seeds/ruinenlust` | What |
 | --- | --- |
-| `project.json` | The project, its picture and master timeline; the script's file and the words tagged in it, by category |
+| `project.json` | The project, its picture and master timeline; the script's file and the words tagged in it, by category; under `content` what the breakdown's files hold (keys, and folders as `{ key: "content-folder:<slug>", name, content }`) |
 | `photos.json` | The photos: name, place, time of day, values, frames. `photo:<name>` is `photos/<name>.jpg` |
 | `script.fountain` | The script. Its first breakdown makes the scenes, characters, props … |
 | `files/*.json` | Everything else, a list per file; which file an entry is in means nothing |
@@ -205,7 +205,7 @@ export default defineBoard({
 - **Real code**: frames import `@openclapper/design`, and Studio parts through the alias `@studio/…` (`apps/studio/src`). Only parts that need neither the Studio's store nor a server run there: most Studio parts reach the store, the API client or `instance.ts` (which asks the server for its build on import) through `fileKinds.ts` or `shots/picture.ts`; what cannot run without them is rebuilt in the prototype. Check with a build (`pnpm -C apps/specimen build`) that `/api/` calls did not come along.
 - **When it is decided**, the board is removed, or what it settled becomes a design-system component with its card.
 
-One board at the moment: `content-folders` (#774, folders in a file's content and as areas on a board), to be decided on. `menus` and `icons` (#709), `property-graph` (#731), `taskbar-overflow` (#735), `folders-tasks` (#742, #746), `home` (#748) and `team` (#743) are built and gone; what they settled is in [design](design.md), [properties](features/properties.md#the-graph), [desktop](features/desktop.md#taskbar-launcher-palette), [files](features/files.md#default-folders), [home](features/home.md), [accounts](features/accounts.md) and [team](features/team.md). To add one, create `apps/specimen/src/boards/<id>.tsx` as above; it appears in the navigation by itself.
+One board at the moment: `content-folders` (#774, folders in a file's content and as areas on a board). It is decided and built, and is to be removed; what it settled is in [contents](features/files.md#content) and [board](features/board.md#areas). `menus` and `icons` (#709), `property-graph` (#731), `taskbar-overflow` (#735), `folders-tasks` (#742, #746), `home` (#748) and `team` (#743) are built and gone; what they settled is in [design](design.md), [properties](features/properties.md#the-graph), [desktop](features/desktop.md#taskbar-launcher-palette), [files](features/files.md#default-folders), [home](features/home.md), [accounts](features/accounts.md) and [team](features/team.md). To add one, create `apps/specimen/src/boards/<id>.tsx` as above; it appears in the navigation by itself.
 
 ### Links
 

@@ -13,6 +13,20 @@
     "fountain": "script.fountain",
     "checkpoint": "First draft",
     "values": { "extra:surveyors": { "property:team-headcount": 2, "property:team-people": ["@person:henrik-dahl"] } },
+    "content": {
+      "prop:torch": [
+        { "key": "content-folder:torch-brainstorming", "name": "Brainstorming", "content": [
+          "photo:yellow-dashboard", "photo:blue-interior-start",
+          { "key": "content-folder:torch-light", "name": "Light", "content": ["photo:yellow-front-flare", "sketch:topview"] }
+        ] },
+        { "key": "content-folder:torch-final", "name": "Final design" },
+        "photo:orange-inside"
+      ],
+      "prop:field-recorder": [
+        { "key": "content-folder:recorder-found", "name": "Where it is found", "content": ["photo:orange-dashboard", "photo:yellow-seat"] },
+        "photo:yellow-dashboard"
+      ]
+    },
     "tags": {
       "extra": ["surveyors"],
       "prop": ["torch", "car key", "field recorder", "logbook"],

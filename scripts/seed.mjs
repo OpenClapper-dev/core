@@ -65,7 +65,8 @@ async function run() {
     await send("PUT", `/api/photos/${p.id}/frames`, { frames: p.frames }, p.key);
   }
   console.log("Photos are there.");
-  for (const f of files.filter((x) => !first.has(x.type))) await make(f);
+  // Boards last of all: their areas may stand for what the breakdown makes.
+  for (const f of files.filter((x) => !first.has(x.type) && x.type !== "board")) await make(f);
   for (const f of files.filter((x) => x.type === "shot")) await put(f, { body: f.body, refs: f.refs });
   for (const f of files.filter((x) => x.entries?.length)) await send("POST", `/api/files/${f.id}/entries`, { changes: f.entries }, f.key);
 
@@ -77,6 +78,8 @@ async function run() {
       await send("POST", `/api/files/${script.id}/checkpoints/${script.checkpointId}/breakdown`, script.plan, script.key);
     }
   }
+  for (const c of seed.contents) await send("POST", `/api/files/${c.at}/content`, { ops: c.ops }, c.key);
+  for (const f of files.filter((x) => x.type === "board")) await make(f);
   // The values last: they name properties of the app that the script brought, and scenes its breakdown made.
   const { files: defs } = await get(`/api/files?project_id=${project_id}&type=property&body=1`), own = new Map(defs.map((f) => [f.body.system, f.id])), ids = new Map(files.map((f) => [f.key, f.id]));
   for (const f of [...photos, ...files, ...(script?.made ?? [])]) if (Object.keys(f.values).length) await send("PUT", `/api/files/${f.id}/properties`, { values: Object.fromEntries(Object.entries(f.values).map(([k, v]) => [ids.get(k) ?? own.get(k), v])) }, f.key);
