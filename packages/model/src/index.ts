@@ -2,6 +2,7 @@
  * The shared model of the rewrite (docs/rewrite/10-conclusion.md): what the Worker and every client
  * must agree on about files. It replaces `@openclapper/vocab` step by step; the two never mix.
  */
+export * from "./registry.ts";
 export * from "./files.ts";
 export * from "./defaultFolders.ts";
 export * from "./copies.ts";

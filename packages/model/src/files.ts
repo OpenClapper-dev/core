@@ -9,6 +9,7 @@
  * extension registers what it brings from its own entry point, so nothing here imports one.
  */
 import type { EntryList } from "./entries.ts";
+import { addOnce } from "./registry.ts";
 
 /** A project, or the account home of one user (files that follow a person into every project). */
 export const ROOT_KINDS = ["project", "home"] as const;
@@ -111,13 +112,11 @@ export interface FileType {
 
 const registry = new Map<string, FileType>();
 
-/** Adds a type. Registering a name twice is a programming error, except with the very same object. */
+/** Adds a type. Registering a name twice is a programming error, except with the very same object (registry.ts). */
 export function registerFileType(t: FileType): void {
-  const have = registry.get(t.type);
-  if (have && have !== t) throw new Error(`file type "${t.type}" is registered twice`);
   if (!/^[a-z][a-z0-9-]{0,39}$/.test(t.type)) throw new Error(`file type "${t.type}": lower-case letters, digits and hyphens`);
   if (t.version > 1 && !t.upgrade) throw new Error(`file type "${t.type}" is at version ${t.version} and has no upgrade`);
-  registry.set(t.type, t);
+  addOnce(registry, t.type, t, "file type");
 }
 
 export const fileType = (type: unknown): FileType | undefined => (typeof type === "string" ? registry.get(type) : undefined);

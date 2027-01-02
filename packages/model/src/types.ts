@@ -22,6 +22,11 @@ import { deviceKind } from "./extensions.ts";
 import { crewListError } from "./crewList.ts";
 import { personError } from "./people.ts";
 import { emptyShotList, SHOT_ENTRIES, shotListError } from "./shotlist.ts";
+import { registersHere, type RunModule } from "./registry.ts";
+
+/** The module itself, where Metro runs it (registry.ts). */
+declare const module: RunModule | undefined;
+registersHere(typeof module === "undefined" ? undefined : module);
 
 const noKeys = (body: Body, what: string): string | null => {
   const extra = Object.keys(body);

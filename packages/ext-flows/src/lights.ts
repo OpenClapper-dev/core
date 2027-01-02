@@ -2,11 +2,15 @@
 // is moved and turned on the drawing and names the device it drives; a template's lights are slots, and each instance
 // sets the devices. Mesh lights can be in named groups (#709), which a flow sends as one message as it does its own
 // (groups.ts). In a flow every light of a placed composition is a track (placed.ts); anywhere else it is a symbol.
-import { BOARD_UNIT, MARK_LETTERS, registerCompositionPart, TEXT_PAD, textHeight, type CompositionHost, type DrawObject, type Mark, type Marking, type PartMark } from "@openclapper/model";
+import { BOARD_UNIT, MARK_LETTERS, registerCompositionPart, registersHere, TEXT_PAD, textHeight, type CompositionHost, type DrawObject, type Mark, type Marking, type PartMark, type RunModule } from "@openclapper/model";
 import { modelOf } from "@openclapper/ext-hardware";
 import { TRACK_COLORS } from "./flow.ts";
 import { FLOW_GROUPS_MAX, GROUP_NAME_MAX, isMeshLight, nextGroupName, parseGroups } from "./groups.ts";
 import { BEAM_MAX, BEAM_MIN, isCeiling, STAGE_INK, STAGE_MOUNTS, widgetShape, ceilingShape, type StageMount, type WidgetPart } from "./stage.ts";
+
+/** The module itself, where Metro runs it (registry.ts of the model). */
+declare const module: RunModule | undefined;
+registersHere(typeof module === "undefined" ? undefined : module);
 
 /** A light on a composition: where it stands on its plane (its units), how it is turned, hung and how wide its beam is drawn, as a stage's light. */
 export interface CompLight { id: string; name: string; model: string; color?: number; x: number; y: number; rot: number; mount?: StageMount; angle?: number; /** What it drives; never in a template. */ device?: string | null }

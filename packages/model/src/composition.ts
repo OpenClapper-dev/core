@@ -10,6 +10,7 @@ import type { Colour } from "./properties.ts";
 import { PENS, STROKE_UNIT, TEXT_SIZE, textHeight, textLines } from "./drawing.ts";
 import { colourError, drawObjectError, keptColoursError, type DrawObject } from "./objects.ts";
 import { BOARD_REACH, BOARD_UNIT, fileLayout } from "./board.ts";
+import { addOnce } from "./registry.ts";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -83,9 +84,7 @@ export interface CompositionPart {
 const parts = new Map<string, CompositionPart>();
 /** Adds an extension's part; the same id twice is a programming error, except with the very same object. */
 export function registerCompositionPart(p: CompositionPart): void {
-  const have = parts.get(p.id);
-  if (have && have !== p) throw new Error(`the composition part "${p.id}" is registered twice`);
-  parts.set(p.id, p);
+  addOnce(parts, p.id, p, "composition part");
 }
 let on: readonly string[] = [];
 /** The extensions whose parts are shown: the ones the current project has on. A client says so before it reads compositions. */
