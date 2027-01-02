@@ -195,6 +195,13 @@ export function plan(env) {
   };
 }
 
+/**
+ * What of the source never becomes valid here: its sessions (everyone signs in again), the links of its mails, and
+ * registration with the mails to its operator (#749), which the target switches on by itself. `dump`: a source from
+ * before migration 0014 has no links.
+ */
+export const afterClone = (dump) => `DELETE FROM sessions; ${/CREATE TABLE (IF NOT EXISTS )?["`]?auth_tokens\b/i.test(dump) ? "DELETE FROM auth_tokens; " : ""}DELETE FROM admin_settings WHERE key IN ('registration', 'registration_noticed', 'admin_url');`;
+
 function main() {
   // GitHub passes an unset variable as "", so empty means unset (as in deploy-config.mjs).
   const env = Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== ""));
@@ -227,8 +234,7 @@ function main() {
     if (databases().includes(p.db.to)) wrangler("d1", "delete", p.db.to, "--skip-confirmation");
     wrangler("d1", "create", p.db.to, ...(p.db.location ? ["--location", p.db.location] : []));
     wrangler("d1", "execute", p.db.to, "--remote", "--file", dump, "--yes");
-    // Production's sessions never become valid here: everyone signs in again.
-    wrangler("d1", "execute", p.db.to, "--remote", "--command", "DELETE FROM sessions", "--yes");
+    wrangler("d1", "execute", p.db.to, "--remote", "--command", afterClone(readFileSync(dump, "utf8")), "--yes");
     console.log(`clone-instance: done. Deploy the target now: its Workers are still bound to the deleted ${p.db.to}.`);
   } finally {
     rmSync(work, { recursive: true, force: true });

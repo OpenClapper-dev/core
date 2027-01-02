@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { Avatar, Badge, Button, Dialog, FormField, PasswordInput, Select, SettingsGroup, Spinner, Switch, TextInput, useView } from "@openclapper/design";
+import { Avatar, Badge, Button, Dialog, FormField, NewPassword, newPasswordReady, PasswordInput, Select, SettingsGroup, Spinner, Switch, TextInput, useView } from "@openclapper/design";
 import { changePassword, deleteMember, fetchMembers, fetchWorkspaces, putMember, putWorkspace, type Member, type Outsider, type Workspace, type WorkspaceRole } from "../api";
 import { Who } from "./project/Members";
 import { confirm, openDialog, prompt, toast, toastError } from "../hosts";
@@ -34,9 +34,7 @@ function PasswordDialog({ email, close }: { email: string; close: () => void }) 
   const [error, setError] = useState<string | null>(null);
   const view = useView();
   useEffect(() => { view.document.getElementById("oc-pw-current")?.focus(); }, []);
-  const mismatch = again !== "" && again !== next;
-  const short = next !== "" && next.length < 10;
-  const ready = !!current && next.length >= 10 && next === again && !busy;
+  const ready = !!current && newPasswordReady(next, again) && !busy;
   const save = async () => {
     if (!ready) return;
     setBusy(true);
@@ -48,8 +46,7 @@ function PasswordDialog({ email, close }: { email: string; close: () => void }) 
       <form className="st-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <input type="text" autoComplete="username" value={email} readOnly hidden />
         <FormField label="Current password" htmlFor="oc-pw-current" error={error ?? undefined}><PasswordInput id="oc-pw-current" autoComplete="current-password" value={current} disabled={busy} invalid={!!error} onInput={(e) => { setCurrent(e.currentTarget.value); setError(null); }} /></FormField>
-        <FormField label="New password" htmlFor="oc-pw-new" hint="At least 10 characters." error={short ? "Too short: at least 10 characters." : undefined}><PasswordInput id="oc-pw-new" autoComplete="new-password" value={next} disabled={busy} invalid={short} onInput={(e) => setNext(e.currentTarget.value)} /></FormField>
-        <FormField label="New password again" htmlFor="oc-pw-again" error={mismatch ? "Not the same as above." : undefined}><PasswordInput id="oc-pw-again" autoComplete="new-password" value={again} disabled={busy} invalid={mismatch} onInput={(e) => setAgain(e.currentTarget.value)} /></FormField>
+        <NewPassword id="oc-pw-new" value={next} again={again} disabled={busy} onValue={setNext} onAgain={setAgain} />
         <button type="submit" hidden />
       </form>
     </Dialog>

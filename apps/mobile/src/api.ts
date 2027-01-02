@@ -101,6 +101,14 @@ export async function signIn(email: string, password: string): Promise<void> {
   setSession({ token: body.token, email: body.user.email, userId: body.user.id });
 }
 
+/** Whether one can register at this installation and get a new password by mail (#749): both are pages of the Studio, in the browser. */
+export async function signInOptions(): Promise<{ registration: boolean; reset: boolean }> {
+  if (!isConfigured) throw new ApiError(0, "this build has no server");
+  const res = await wire((signal) => fetch(`${API_URL}/api/auth/options`, { signal, headers: { accept: "application/json" } }));
+  if (!res.ok || isWebPage(res)) throw new ApiError(res.ok ? 0 : res.status, `no sign-in options (${res.status})`);
+  return (await res.json()) as { registration: boolean; reset: boolean };
+}
+
 /** Changes the password; every other session of the account ends, this one stays. A wrong current password is a 403. */
 export const changePassword = (current: string, password: string) => call<null>("/api/auth/password", { method: "POST", body: { current, password } });
 

@@ -12,11 +12,13 @@ export interface Identity {
   email: string;
 }
 
-/** Context of the routes that run before anyone is signed in (signing in, out). */
+/** Context of the routes that run before anyone is signed in (signing in and out, registering, a new password by mail). */
 export interface PublicCtx {
   request: Request;
   env: Env;
   url: URL;
+  /** Work that goes on after the answer. */
+  waitUntil(work: Promise<unknown>): void;
 }
 
 /** What a request is about to do, for `allow`: any change, or adding photos. */

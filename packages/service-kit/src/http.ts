@@ -38,8 +38,23 @@ export async function readJson<T>(request: Request): Promise<T> {
 }
 
 /** The JSON object of a request; anything else (null, a list, a text) is the client's mistake (400). */
-export async function readObject(request: Request): Promise<Record<string, unknown>> {
-  const b = await readJson<unknown>(request);
+export const readObject = async (request: Request): Promise<Record<string, unknown>> => asObject(await readJson<unknown>(request));
+/** The same for a request anybody may send, without a user: read only as far as such a body can be long (413). */
+export async function readSmallObject(request: Request, max = 16_384): Promise<Record<string, unknown>> {
+  if (!isJsonType(request.headers.get("content-type"))) throw new HttpError(415, "expected application/json");
+  const reader = request.body?.getReader(), decoder = new TextDecoder();
+  let text = "", size = 0;
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if ((size += value.byteLength) > max) { await reader.cancel(); throw new HttpError(413, "request too large"); }
+    text += decoder.decode(value, { stream: true });
+  }
+  let b: unknown;
+  try { b = JSON.parse(text + decoder.decode()); } catch { throw new HttpError(400, "invalid JSON body"); }
+  return asObject(b);
+}
+function asObject(b: unknown): Record<string, unknown> {
   if (typeof b !== "object" || b === null || Array.isArray(b)) throw new HttpError(400, "expected a JSON object");
   return b as Record<string, unknown>;
 }

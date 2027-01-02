@@ -1,6 +1,6 @@
 # Self-hosting
 
-OpenClapper runs entirely on your own Cloudflare account: one Worker serves the API and the Studio, a second one the admin plane, D1 holds the data, R2 the photos. Nothing calls home, and nothing is shared between installations. You pay Cloudflare for what you use: storage for the photos is what costs, compute stays small (one setting matters on the free plan, see [the free plan](#the-free-plan)).
+OpenClapper runs entirely on your own Cloudflare account: one Worker serves the API and the Studio, a second one the admin plane, D1 holds the data, R2 the photos. Nothing calls home, and nothing is shared between installations. Two services are optional: [mail](#mail) through Resend and [Turnstile](#turnstile). You pay Cloudflare for what you use: storage for the photos is what costs, compute stays small (one setting matters on the free plan, see [the free plan](#the-free-plan)).
 
 OpenClapper is open source under the [Apache License 2.0](../LICENSE): you may run installations for yourself, your crew, your company or anyone else, and offer them as a service. Keep the licence and the [NOTICE](../NOTICE) with your copy. If you offer an installation to others, give it a name of your own: the licence does not cover the project's name.
 
@@ -44,12 +44,17 @@ Every setting is a GitHub variable or secret: your copy of the repository → Se
 | `D1_LOCATION` | variable | Optional: a location hint (`weur`, `enam`…) for a database that Bootstrap instance or Clone instance creates. |
 | `APP_WORKER_NAME`, `ADMIN_WORKER_NAME` | variable | Default `openclapper-api`, `openclapper-admin`; they become `<name>.<your-subdomain>.workers.dev`. |
 | `APP_DOMAIN`, `ADMIN_DOMAIN` | variable | Optional custom domains, e.g. `app.example.com` and `admin.example.com`. The zone must be in the same Cloudflare account; the deploy attaches them, and the workers.dev addresses keep working beside them. Universal SSL covers the zone and its first-level subdomains, so `staging-admin.example.com` works and `staging.admin.example.com` does not. |
-| `APP_URL` | variable | The app's address, which the phone builds talk to: `https://<APP_DOMAIN>` or the workers.dev address ([the phone](#the-phone)). |
+| `APP_URL` | variable | The app's address, which the phone builds talk to and the links of [mails](#mail) lead to: `https://<APP_DOMAIN>` or the workers.dev address ([the phone](#the-phone)). For the mails the deploy takes `https://<APP_DOMAIN>` when it is not set. |
 | `ACCESS_TEAM_DOMAIN`, `ADMIN_ACCESS_AUD` | variable | Later, step 4. |
 | `INSTANCE_LABEL` | variable | Optional: a name such as `staging` for an installation that is not production ([a second installation](#a-second-installation-staging)). Empty for production. |
 | `PBKDF2_ITERATIONS` | variable | Optional, [the free plan](#the-free-plan). |
 | `AUTH_PROVIDER` | variable | Optional, [your own sign-in](#your-own-sign-in). |
 | `CF_ANALYTICS_TOKEN` | secret | Optional, step 6. |
+| `RESEND_API_KEY` | secret | Optional, [mail](#mail). |
+| `MAIL_FROM` | variable | With it: the sender, e.g. `OpenClapper <no-reply@example.com>`. |
+| `TURNSTILE_SITE_KEY` | variable | Optional, [Turnstile](#turnstile). |
+| `TURNSTILE_SECRET` | secret | With it. |
+| `PRIVACY_URL` | variable | Optional: the address of your privacy page. The sign-up form then links to it. |
 
 ## 3. Deploy
 
@@ -91,7 +96,25 @@ Open the admin plane, add an account under Accounts → New account, and pass on
 node scripts/user.mjs --email you@example.com --name "You" --remote
 ```
 
-Sign in to the Studio with it. There is no public sign-up; every account is made this way.
+Sign in to the Studio with it. Every account is made this way, unless you switch on registration.
+
+## Mail
+
+Optional. With it, people can set a new password themselves ("Forgot password?"), and you can switch on registration in the admin plane ([accounts](features/accounts.md#registering)): anyone who reaches the installation registers, confirms their address, and waits until you approve them. Without it the installation sends nothing, and both are off.
+
+1. Make an account at [Resend](https://resend.com), add the domain you send from and set the DNS records it names (SPF, DKIM) until it says the domain is verified.
+2. Make an API key that may only send, and set it as the secret `RESEND_API_KEY`; set the variable `MAIL_FROM` to a sender of that domain. `APP_URL` (or `APP_DOMAIN`) must be set too: the links of the mails lead there.
+3. Run Deploy server again. It puts the key on both Workers: the app mails who registers, the admin plane who was approved.
+4. Admin plane › Registration: **Send a test mail**, then switch registration to **With approval** and name the address that is told when someone waits. Set `PRIVACY_URL` if you have a privacy page, which should then say that the installation keeps email, name and a hashed password, and that Resend delivers the mails.
+
+To stop sending, remove the secret or `MAIL_FROM` and deploy again. A [copy](#a-second-installation-staging) of an installation starts with registration off. A deployment repository that calls the Deploy server workflow with a list of secrets adds `RESEND_API_KEY` and `TURNSTILE_SECRET` to it (with `secrets: inherit` they come along).
+
+## Turnstile
+
+Optional: Cloudflare's check that a person fills in the sign-up form and "Forgot password". Without it only the limits per address and per network hold back scripts.
+
+1. Cloudflare dashboard → Turnstile → Add widget, mode Managed, with the hostname of your app (and the workers.dev one if people use it).
+2. Set its site key as the variable `TURNSTILE_SITE_KEY` and its secret key as the secret `TURNSTILE_SECRET`, and run Deploy server again. One without the other leaves it off; the admin plane shows which it is.
 
 ## 6. Monitoring (optional)
 
@@ -151,7 +174,7 @@ The Workers free plan allows 10 ms of CPU per request. Checking a password with 
 
 ## Outside services the clients call
 
-Besides your installation, the clients load from two outside services, straight from the browser or the phone (not through your Worker): the map tiles from OpenStreetMap (`tile.openstreetmap.org`, the Studio's Locations map, a location's form on the phone and the shot list's weather dialog), and the weather forecast from Open-Meteo (`api.open-meteo.com`, the shot list, [shot list](features/shot-list.md)). A forecast request carries the Position of the shot list's location and its date; the weather dialog's map loads the tiles around it. Both are named in the Studio's Content-Security-Policy (`apps/studio/public/_headers`).
+With Turnstile set up, the Studio's sign-up and "Forgot password" pages load its script and frame from `challenges.cloudflare.com`. Besides your installation, the clients load from two outside services, straight from the browser or the phone (not through your Worker): the map tiles from OpenStreetMap (`tile.openstreetmap.org`, the Studio's Locations map, a location's form on the phone and the shot list's weather dialog), and the weather forecast from Open-Meteo (`api.open-meteo.com`, the shot list, [shot list](features/shot-list.md)). A forecast request carries the Position of the shot list's location and its date; the weather dialog's map loads the tiles around it. Both are named in the Studio's Content-Security-Policy (`apps/studio/public/_headers`).
 
 ## Your own sign-in
 

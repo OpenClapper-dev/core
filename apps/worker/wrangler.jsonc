@@ -11,8 +11,11 @@
   "preview_urls": false,
   // The auth seam (src/authn/provider.ts): another build points this at its own provider module.
   "alias": { "@openclapper/auth-provider": "./src/authn/first-party.ts" },
-  // Daily at 03:17 UTC: purge what has been in the recycle bin for 30 days (trash.ts).
-  "triggers": { "crons": ["17 3 * * *"] },
+  // Hourly: who registered since the last mail to the operator; at 03:17 UTC also the daily jobs (src/index.ts, scheduled).
+  "triggers": { "crons": ["17 * * * *"] },
+  // Where the Studio is, for the links of mails. On this machine mail is not sent but logged, with its link
+  // (packages/service-kit, mail.ts). A deployment has its own (scripts/deploy-config.mjs).
+  "vars": { "APP_URL": "http://localhost:5173" },
   // The Studio (apps/studio) served as static assets from the same hostname, so the
   // session cookie covers both UI and API.
   "assets": {

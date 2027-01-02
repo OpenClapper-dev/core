@@ -1,9 +1,11 @@
-/** The Accounts section (issue #116): every account, create, edit, reset the password, block, delete. */
+/** The Accounts section (issue #116): every account that does not wait for approval (Registration.tsx), create, edit, reset the password, block, delete. */
+import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import { Badge, Button, Dialog, FormField, Switch, Table, TextInput } from "@openclapper/design";
-import { FEATURES, type Feature } from "@openclapper/model";
+import { Badge, Button, Dialog, FormField, Select, Switch, Table, TextInput } from "@openclapper/design";
+import { FEATURES, type AccountStatus, type Feature } from "@openclapper/model";
 import { createUser, deleteUser, patchUser, resetPassword, type AdminUser } from "./api";
 import { confirm } from "./hosts";
+import { Approve } from "./Registration";
 import { day, Section } from "./shared";
 
 export type Act = (fn: () => Promise<unknown>, ok?: string) => Promise<void>;
@@ -16,10 +18,21 @@ function showPassword(email: string, password: string) {
   });
 }
 
+const STATUS: Record<AccountStatus, ComponentChildren> = {
+  active: "Active",
+  unconfirmed: <Badge icon="mail" title="Deleted 7 days after registering, unless confirmed">Unconfirmed</Badge>,
+  pending: <Badge icon="hourglass">Waiting</Badge>,
+  rejected: <Badge tone="warning" icon="ban" title="Deleted 30 days after it was rejected">Rejected</Badge>,
+  blocked: <Badge tone="danger" icon="ban">Blocked</Badge>,
+};
+const FILTER = [{ value: "all", label: "Every status" }, { value: "active", label: "Active" }, { value: "unconfirmed", label: "Unconfirmed" }, { value: "rejected", label: "Rejected" }, { value: "blocked", label: "Blocked" }];
+
 export function Users({ users, act }: { users: AdminUser[]; act: Act }) {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
-  const [editing, setEditing] = useState<AdminUser | null>(null);
+  const [editing, setEditing] = useState<AdminUser | null>(null), [approving, setApproving] = useState<AdminUser | null>(null);
+  const [filter, setFilter] = useState("all");
+  const list = users.filter((u) => filter === "all" || u.status === filter);
   const create = () => act(async () => {
     const r = await createUser(email.trim(), name.trim() || null);
     setEmail(""); setName("");
@@ -36,35 +49,42 @@ export function Users({ users, act }: { users: AdminUser[]; act: Act }) {
     await act(() => patchUser(u.id, { status: blocking ? "blocked" : "active" }), blocking ? `${u.email} is blocked` : `${u.email} can sign in again`);
   };
   const remove = async (u: AdminUser) => {
-    if (await confirm({ title: `Delete ${u.email}?`, message: "Only an account whose workspaces hold no projects can go. Its devices, layouts and empty workspaces go with it. This cannot be undone.", confirmLabel: "Delete", danger: true })) {
+    const registered = u.status === "unconfirmed" || u.status === "rejected";
+    if (await confirm({ title: `Delete ${u.email}?`, message: registered ? "The registration goes with its email, name and password. The address can register again." : "Only an account whose workspaces hold no projects can go. Its devices, layouts and empty workspaces go with it. This cannot be undone.", confirmLabel: "Delete", danger: true })) {
       await act(() => deleteUser(u.id), `${u.email} deleted`);
     }
   };
   return (
-    <Section icon="users" title={`Accounts · ${users.length}`}>
+    <Section icon="users" title={`Accounts · ${users.length}`} action={<Select size="sm" aria-label="Status" value={filter} onChange={setFilter} options={FILTER} />}>
       <form className="adm-form" onSubmit={(e) => { e.preventDefault(); if (email.trim()) void create(); }}>
         <TextInput size="sm" type="email" placeholder="Email" aria-label="Email" value={email} onInput={(e) => setEmail(e.currentTarget.value)} style={{ flex: "2 1 220px" }} />
         <TextInput size="sm" placeholder="Name (optional)" aria-label="Name" value={name} onInput={(e) => setName(e.currentTarget.value)} style={{ flex: "1 1 160px" }} />
         <Button type="submit" size="sm" variant="primary" icon="plus" disabled={!email.trim()}>New account</Button>
       </form>
       <div className="adm-scroll">
-        <Table columns={[{ key: "who", label: "Account" }, { key: "status", label: "Status", width: 110 }, { key: "features", label: "Features", width: 180 }, { key: "sessions", label: "Sessions", numeric: true, width: 90 }, { key: "seen", label: "Last seen", width: 130 }, { key: "ws", label: "Workspaces", numeric: true, width: 110 }, { key: "created", label: "Created", width: 130 }, { key: "act", label: "", width: 380 }]}
-          rows={users.map((u) => ({
+        <Table columns={[{ key: "who", label: "Account" }, { key: "status", label: "Status", width: 120 }, { key: "features", label: "Features", width: 160 }, { key: "sessions", label: "Sessions", numeric: true, width: 80 }, { key: "seen", label: "Last seen", width: 110 }, { key: "ws", label: "Workspaces", numeric: true, width: 100 }, { key: "created", label: "Created", width: 110 }, { key: "act", label: "", width: 340 }]}
+          rows={list.map((u) => ({
             id: u.id,
-            who: <span className="adm-who"><strong>{u.name ?? u.email}</strong>{u.name && <span className="adm-meta">{u.email}</span>}{u.no_password && <Badge>No password</Badge>}</span>,
-            status: u.status === "blocked" ? <Badge tone="danger" icon="ban">Blocked</Badge> : "Active",
+            who: <span className="adm-who"><strong>{u.name ?? u.email}</strong>{u.name && <span className="adm-meta">{u.email}</span>}{u.no_password && u.status !== "unconfirmed" && <Badge>No password</Badge>}</span>,
+            status: STATUS[u.status],
             features: u.features.length ? u.features.map((f) => <Badge key={f} icon="extension">{FEATURES[f as Feature] ?? f}</Badge>) : <span className="adm-meta">None</span>,
             sessions: u.sessions, seen: day(u.last_seen), ws: u.workspaces, created: day(u.created_at),
             act: (
               <span className="adm-act">
-                <Button size="sm" variant="quiet" icon="edit" onClick={() => setEditing(u)}>Edit</Button>
-                <Button size="sm" variant="quiet" icon="lock" onClick={() => void reset(u)}>Password</Button>
-                <Button size="sm" variant="quiet" icon={u.status === "active" ? "ban" : "check"} onClick={() => void block(u)}>{u.status === "active" ? "Block" : "Unblock"}</Button>
+                {u.status === "rejected" && <Button size="sm" variant="quiet" icon="check" onClick={() => setApproving(u)}>Approve after all</Button>}
+                {(u.status === "active" || u.status === "blocked") && (
+                  <>
+                    <Button size="sm" variant="quiet" icon="edit" onClick={() => setEditing(u)}>Edit</Button>
+                    <Button size="sm" variant="quiet" icon="lock" onClick={() => void reset(u)}>Password</Button>
+                    <Button size="sm" variant="quiet" icon={u.status === "active" ? "ban" : "check"} onClick={() => void block(u)}>{u.status === "active" ? "Block" : "Unblock"}</Button>
+                  </>
+                )}
                 <Button size="sm" variant="danger" icon="trash" onClick={() => void remove(u)}>Delete</Button>
               </span>
             ),
           }))} />
       </div>
+      {approving && <Approve user={approving} act={act} onClose={() => setApproving(null)} />}
       {editing && <EditUser user={editing} onSaved={(email) => { setEditing(null); void act(async () => {}, `Saved ${email}`); }} onClose={() => setEditing(null)} />}
     </Section>
   );

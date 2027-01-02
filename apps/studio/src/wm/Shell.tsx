@@ -1,8 +1,7 @@
 import type { JSX } from "preact";
 import { createPortal } from "preact/compat";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { BootClapper, Button, Desktop, Dialog, EmptyState, PanelsOutContext, ProjectPicker, SignIn, Spinner, useView, ViewContext } from "@openclapper/design";
-import { ApiError } from "../api";
+import { BootClapper, Button, Desktop, Dialog, EmptyState, PanelsOutContext, ProjectPicker, Spinner, useView, ViewContext } from "@openclapper/design";
 
 import { appDef, launch, extensionOn, homeExtensions, setActiveExtensions, worksHere } from "../apps/registry";
 import { FirstHome } from "./FirstHome";
@@ -21,8 +20,10 @@ import { forgetPrefs, loadPrefs, taskbarOf, usePrefs, usePrefsState } from "../p
 import { HOME, isHome } from "../place";
 import { lastPlace, setProjectId, switchProject, useProjectId } from "../project";
 import { clearProjects, loadProjects, refreshProjects, useProjects } from "../projects";
+import { EntryPage, SignInPage } from "../signin/Pages";
+import { entryOf } from "../signin/route";
 import { THEMES, setTheme, useTheme } from "../theme";
-import { boot, featuresOf, signIn, signOut, useUser } from "../user";
+import { boot, featuresOf, signOut, useUser } from "../user";
 import { requestClose, setCloser } from "./closeGuards";
 import { DesktopIcons } from "./DesktopIcons";
 import * as desktopState from "./desktopState";
@@ -107,23 +108,25 @@ export function Shell() {
   return <><ShellBody /><StartUpCurtain /></>;
 }
 
+/**
+ * The page before one is signed in that the address names (#749), or null. Registering and "Forgot password" are for
+ * somebody who is not signed in; the link of a mail opens its page for anybody, and the page stays when its token has
+ * left the address.
+ */
+function useEntry(signedOut: boolean) {
+  const [entry, setEntry] = useState(() => entryOf(main.location.hash));
+  useEffect(() => { const cb = () => setEntry(entryOf(main.location.hash)); main.addEventListener("hashchange", cb); return () => main.removeEventListener("hashchange", cb); }, []);
+  return entry && (signedOut || entry.page === "confirm" || entry.page === "reset") ? entry : null;
+}
+
 function ShellBody() {
-  const user = useUser();
-  const instance = useInstance();
-  const [busy, setBusy] = useState(false);
-  const [wrong, setWrong] = useState<string | null>(null);
-  useStartUp(user.status === "checking" ? "Signing in" : user.status === "signed-in" ? null : "over");
+  const user = useUser(), entry = useEntry(user.status === "signed-out");
+  useStartUp(entry ? "over" : user.status === "checking" ? "Signing in" : user.status === "signed-in" ? null : "over");
+  if (entry) return <div className="st-root"><EntryPage entry={entry} /><Hosts /></div>;
   if (user.status === "signed-in") return <SignedIn key={user.me.user.id} />;
   if (user.status === "error") return <Boot><EmptyState icon="cloud-off" title="Could not reach OpenClapper" action={<Button onClick={() => void boot()}>Try again</Button>}>{user.message}</EmptyState></Boot>;
   if (user.status === "checking") return <Boot><Spinner /></Boot>;
-  const submit = async ({ email, password }: { email: string; password: string }) => {
-    setBusy(true);
-    setWrong(null);
-    try { await signIn(email.trim(), password); }
-    catch (e) { setWrong(e instanceof ApiError && e.status === 401 ? "Email or password is not right" : (e as Error).message); }
-    finally { setBusy(false); }
-  };
-  return <div className="st-root"><SignIn env={envOf(instance)} error={wrong ?? undefined} loading={busy} onSubmit={(v) => void submit(v)} /><Hosts /></div>;
+  return <div className="st-root"><SignInPage /><Hosts /></div>;
 }
 
 /**

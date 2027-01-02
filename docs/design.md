@@ -284,6 +284,10 @@ A menu is a `DropdownMenu` (a button's), or `contextMenu` of the Studio (`hosts.
 
 The card "Overlays" of the specimen app (`#/card/overlays`) shows one with submenus.
 
+## Before one is signed in
+
+Every page one sees without an account stands on `BootPanel` (`SignIn` is one): a line on what it is for, a notice (`Banner`), its parts (`BootTitle`, `BootText`), and links at the foot. A new password is always typed twice, with `NewPassword`.
+
 ## Dates and times
 
 **A date or a time is entered with `DateInput` or `TimeInput`, on the phone with `DateField`, `TimeField` or their sheets; never with the browser's or the system's own input, and never as plain text** (#620).

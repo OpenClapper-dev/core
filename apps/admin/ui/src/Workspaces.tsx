@@ -11,7 +11,7 @@ export function Workspaces({ list }: { list: AdminWorkspace[] }) {
           rows={list.map((w) => ({
             id: w.id,
             name: <span className="adm-who"><strong>{w.name}</strong>{w.kind === "personal" && <Badge>Personal</Badge>}</span>,
-            owner: w.owner_email ?? "—", members: w.members, projects: w.projects, files: w.files, photos: w.photos,
+            owner: w.owner_email ?? "–", members: w.members, projects: w.projects, files: w.files, photos: w.photos,
             storage: <span title={w.unsized ? `${w.unsized} photos have no recorded size` : undefined}>{bytes(w.bytes)}{w.unsized ? " +" : ""}</span>,
             created: day(w.created_at),
           }))} />

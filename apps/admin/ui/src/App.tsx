@@ -2,9 +2,10 @@ import { useEffect, useState } from "preact/hooks";
 import { Banner, Button, EmptyState, EnvMarker, Segmented, Spinner } from "@openclapper/design";
 import { Users } from "./Accounts";
 import { Audit } from "./Audit";
-import { fetchCloudflare, fetchOverview, fetchStorage, fetchUsers, fetchWorkspaces, whoami, type AdminUser, type AdminWorkspace, type CfOverlay, type Overview, type StorageReport } from "./api";
+import { fetchCloudflare, fetchOverview, fetchSettings, fetchStorage, fetchUsers, fetchWorkspaces, whoami, type AdminUser, type AdminWorkspace, type CfOverlay, type Overview, type Settings, type StorageReport } from "./api";
 import { Hosts, toast } from "./hosts";
 import { Monitoring, type Range } from "./Monitoring";
+import { Registration, Waiting } from "./Registration";
 import { bytes, Tile } from "./shared";
 import { GLYPH, LABEL, NEXT, useTheme } from "./theme";
 import { Workspaces } from "./Workspaces";
@@ -25,8 +26,8 @@ const linked = (document.querySelector('link[rel="icon"]') as HTMLLinkElement | 
 const iconFor = (env: string) => (env === "development" ? linked.replace(/\/icons\/[^/]+\//, "/icons/dev/") : linked);
 
 /**
- * The admin board (issue #116): instance totals, every account (create, block, reset the password,
- * delete) and every workspace with its size; a Monitoring tab (epic #67) with storage over time and
+ * The admin board (issue #116): instance totals, who waits for approval and the settings of registration
+ * (#749), every account (create, block, reset the password, delete) and every workspace with its size; a Monitoring tab (epic #67) with storage over time and
  * the operator's marks; an Audit tab (#224) with every change made here. Operators sign in through Cloudflare Access.
  * On the rebuilt app's design system (#426), like the Studio.
  */
@@ -36,13 +37,14 @@ export function App() {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [users, setUsers] = useState<AdminUser[] | null>(null);
   const [workspaces, setWorkspaces] = useState<AdminWorkspace[] | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
   const [storage, setStorage] = useState<StorageReport | null>(null);
   const [overlay, setOverlay] = useState<CfOverlay | { configured: false } | null>(null);
   const [range, setRange] = useState<Range>(90);
   const [tab, setTab] = useState<Tab>(tabFromHash);
   const [error, setError] = useState<string | null>(null);
   const [theme, setTheme] = useTheme();
-  const load = () => Promise.all([whoami().then((w) => { setMe(w.email); setInstance(w.instance); document.title = w.instance ? `${w.instance} · ${BASE_TITLE}` : BASE_TITLE; }), fetchOverview().then(setOverview), fetchUsers().then(setUsers), fetchWorkspaces().then(setWorkspaces), fetchStorage(range).then(setStorage)])
+  const load = () => Promise.all([whoami().then((w) => { setMe(w.email); setInstance(w.instance); document.title = w.instance ? `${w.instance} · ${BASE_TITLE}` : BASE_TITLE; }), fetchOverview().then(setOverview), fetchUsers().then(setUsers), fetchWorkspaces().then(setWorkspaces), fetchSettings().then(setSettings), fetchStorage(range).then(setStorage)])
     .then(() => setError(null)).catch((e: Error) => setError(e.message));
   useEffect(() => { void load(); }, []);
   useEffect(() => { fetchStorage(range).then(setStorage).catch((e: Error) => toast(e.message, "danger")); }, [range]);
@@ -86,14 +88,16 @@ export function App() {
       {!error && !overview && <div className="adm-center"><Spinner /></div>}
       {tab === "board" && overview && (
         <div className="adm-tiles">
-          <Tile label="Accounts" value={overview.users} sub={`${overview.active_30d} active in 30 days${overview.blocked ? ` · ${overview.blocked} blocked` : ""}`} />
+          <Tile label="Accounts" value={overview.users} sub={`${overview.active_30d} active in 30 days${overview.blocked ? ` · ${overview.blocked} blocked` : ""}${overview.waiting ? ` · ${overview.waiting} waiting` : ""}`} />
           <Tile label="Workspaces" value={overview.workspaces} sub={`${overview.projects} projects`} />
           <Tile label="Files" value={overview.files} sub={`${overview.photos} photos`} />
           <Tile label="Storage" value={bytes(overview.bytes)} sub={overview.unsized ? `+ ${overview.unsized} photos from before sizes were recorded` : "photos in R2"} />
         </div>
       )}
-      {tab === "board" && users && <Users users={users} act={act} />}
+      {tab === "board" && users && settings && <Waiting list={users.filter((u) => u.status === "pending")} settings={settings} act={act} />}
+      {tab === "board" && users && <Users users={users.filter((u) => u.status !== "pending")} act={act} />}
       {tab === "board" && workspaces && <Workspaces list={workspaces} />}
+      {tab === "board" && settings && <Registration settings={settings} me={me ?? ""} act={act} />}
       {tab === "audit" && <Audit />}
       {tab === "monitoring" && storage && <Monitoring report={storage} overlay={overlay} range={range} onRange={setRange} onSaved={() => fetchStorage(range).then(setStorage)} />}
       <Hosts />

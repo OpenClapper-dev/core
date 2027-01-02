@@ -1,7 +1,7 @@
 // The clone's safety checks and dump handling (scripts/clone-instance.mjs); the Cloudflare calls are not run here.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { plan, prepareDump, splitStatements, tableShape } from "./clone-instance.mjs";
+import { afterClone, plan, prepareDump, splitStatements, tableShape } from "./clone-instance.mjs";
 
 const ok = {
   CLOUDFLARE_API_TOKEN: "t", CLOUDFLARE_ACCOUNT_ID: "a",
@@ -94,6 +94,12 @@ INSERT INTO "folders" ("id","parent_id","name") VALUES('parent',NULL,'top');
   assert.deepEqual(updates.sort(), [`UPDATE "folders" SET "parent_id" = 'parent' WHERE "id" = 'child';`, `UPDATE "photos" SET "root_framing_id" = 'f1' WHERE "id" = 'p1';`]);
   const lastInsert = Math.max(...lines.map((l, n) => (l.startsWith("INSERT") ? n : -1)));
   assert.ok(Math.min(...updates.map((u) => lines.indexOf(u))) > lastInsert);
+});
+
+test("a clone takes over no session, no link of a mail and no registration; an older source has no links", () => {
+  assert.match(afterClone("CREATE TABLE auth_tokens (\n  id TEXT"), /DELETE FROM sessions; DELETE FROM auth_tokens; DELETE FROM admin_settings WHERE key IN \('registration'/);
+  assert.match(afterClone('CREATE TABLE IF NOT EXISTS "auth_tokens" ('), /auth_tokens/);
+  assert.doesNotMatch(afterClone("CREATE TABLE sessions ("), /auth_tokens/);
 });
 
 test("required references in a cycle cannot be imported", () => {

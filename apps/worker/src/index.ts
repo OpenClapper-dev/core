@@ -7,16 +7,20 @@ import { shutFor } from "@openclapper/model";
 import { hiddenAmong } from "./gate.ts";
 import { MAX_NAMED, rootChanged } from "./live.ts";
 import { provider } from "@openclapper/auth-provider";
-import { HttpError, json } from "@openclapper/service-kit";
+import { HttpError, json, type MailEnv } from "@openclapper/service-kit";
 import { purgeExpired } from "./files.ts";
 import type { Identity } from "./authn/provider.ts";
+import { purgeLimits } from "./authn/limits.ts";
 import { purgeExpiredSessions } from "./authn/sessions.ts";
+import { purgeTokens } from "./authn/tokens.ts";
+import type { TurnstileEnv } from "./authn/turnstile.ts";
+import { purgeRegistrations, tellOperator } from "./authn/waiting.ts";
 import { isPublic, publicRouter, router } from "./routes.ts";
 import { snapshotStorage } from "./storage-stats.ts";
 import { loadTenant, type Tenant } from "./tenancy.ts";
 
-
-export interface Env {
+/** What mail (packages/service-kit, mail.ts) and Turnstile need is optional: without it, what depends on it is off (#749). */
+export interface Env extends MailEnv, TurnstileEnv {
   DB: D1Database;
   SHOTS_BUCKET: R2Bucket;
   /** Live layout preview rooms, one per user (preview.ts, issue #50). */
@@ -26,6 +30,8 @@ export interface Env {
   PBKDF2_ITERATIONS?: string;
   /** Which instance this is when it is not production ("staging"): shown by the Studio so the two are never mixed up. */
   INSTANCE_LABEL?: string;
+  /** Where the sign-up form's link "Privacy" leads; unset, there is none. */
+  PRIVACY_URL?: string;
 }
 
 export { PreviewRoom } from "./link.ts";
@@ -61,11 +67,11 @@ function crossSiteWithCookie(request: Request): boolean {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     try {
       if (crossSiteWithCookie(request)) throw new HttpError(403, "cross-site request refused");
-      if (isPublic(url.pathname)) return await publicRouter.handle(request.method, url.pathname, { request, env, url });
+      if (isPublic(url.pathname)) return await publicRouter.handle(request.method, url.pathname, { request, env, url, waitUntil: (work) => ctx.waitUntil(work) });
       const identity = await identify(request, env);
       if (!identity) return json({ error: "unauthorized" }, 401);
       if (request.method !== "GET" && request.method !== "HEAD") {
@@ -93,10 +99,15 @@ export default {
     }
   },
   /**
-   * Daily (wrangler.jsonc triggers): empty what has been in the recycle bin for 30 days, drop expired
-   * sessions, snapshot storage for the admin board. Each job on its own: one failing never stops the others.
+   * Hourly (wrangler.jsonc triggers): tell the operator who registered since the last mail. Once a day, at 3 UTC: empty
+   * what has been in the recycle bin for 30 days, drop expired sessions, links and registrations, snapshot storage for
+   * the admin board. One trigger for both, since an account has few. Each job on its own: one failing never stops the others.
    */
-  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(tellOperator(env, null).catch((err) => console.error("registration notice failed", err)));
+    if (new Date(event.scheduledTime).getUTCHours() !== 3) return;
+    ctx.waitUntil(purgeRegistrations(env).then((n) => console.log(`registrations: deleted ${n} unconfirmed or rejected`)));
+    ctx.waitUntil(Promise.all([purgeTokens(env), purgeLimits(env)]));
     ctx.waitUntil(purgeExpired(env).then((n) => console.log(`recycle bin: purged ${n} file(s)`)));
     ctx.waitUntil(purgeExpiredSessions(env).then((n) => console.log(`sessions: purged ${n} expired`)));
     ctx.waitUntil(snapshotStorage(env).then(

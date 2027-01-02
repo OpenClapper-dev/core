@@ -5,7 +5,7 @@
  */
 import { assertNumber, assertUuid, HttpError } from "@openclapper/service-kit";
 
-export type AuditAction = "user.create" | "user.update" | "user.password" | "user.delete" | "settings.update";
+export type AuditAction = "user.create" | "user.update" | "user.password" | "user.delete" | "registration.approve" | "registration.reject" | "settings.update";
 
 export interface AuditEntry {
   id: string;
@@ -17,15 +17,21 @@ export interface AuditEntry {
   detail: Record<string, unknown>;
 }
 
-/** One row for the batch of the change it records. `detail` says what changed; it never holds a password. */
+/**
+ * One row for the batch of the change it records. `detail` says what changed; it never holds a password. `when`: only if
+ * the account still has this status, for a change that is made only then (put it before the change).
+ */
 export function auditEntry(
   db: D1Database, operator: string, action: AuditAction,
   target: { userId?: string | null; email?: string | null }, detail: Record<string, unknown> = {},
+  { id = crypto.randomUUID() as string, when = null as string | null } = {},
 ): D1PreparedStatement {
   return db.prepare(
-    "INSERT INTO admin_audit (id, at, operator_email, action, target_user_id, target_email, detail) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-  ).bind(crypto.randomUUID(), new Date().toISOString(), operator, action, target.userId ?? null, target.email ?? null, JSON.stringify(detail));
+    "INSERT INTO admin_audit (id, at, operator_email, action, target_user_id, target_email, detail) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE ?8 IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = ?5 AND status = ?8)",
+  ).bind(id, new Date().toISOString(), operator, action, target.userId ?? null, target.email ?? null, JSON.stringify(detail), when);
 }
+/** The mail that was to go with a change did not: its row says so. */
+export const mailFailed = (db: D1Database, id: string) => db.prepare("UPDATE admin_audit SET detail = json_set(detail, '$.mail', 'failed') WHERE id = ?1").bind(id);
 
 export const AUDIT_PAGE = 50;
 const AUDIT_MAX = 200;

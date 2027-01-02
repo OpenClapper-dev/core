@@ -84,7 +84,7 @@ export function LineChart({ points, marks = [], format, height = 220, label }: {
 
 /** A tiny trend without axes, for a table cell; the title carries the numbers for hover. */
 export function Sparkline({ points, format, width = 120, height = 28 }: { points: Point[]; format: (v: number) => string; width?: number; height?: number }) {
-  if (points.length < 2) return <span className="adm-meta">—</span>;
+  if (points.length < 2) return <span className="adm-meta">–</span>;
   const xs = points.map((p) => t(p.day));
   const x0 = Math.min(...xs), span = Math.max(Math.max(...xs) - x0, dayMs);
   const top = Math.max(1, ...points.map((p) => p.value));
