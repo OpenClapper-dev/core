@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { areaPlace, areaProblem, boardLinks, carriedBy, changesOf, editContent, firstLink, isLinked, linksFor, misfitOf, placesIn, planDrop, roomIn, type AreaObject, type LinkFile, type LinkWorld } from "./areas.ts";
+import { areaPlace, areaProblem, boardLinks, carriedBy, changesOf, firstLink, growArea, isLinked, linksFor, misfitOf, placesIn, planDrop, roomIn, type AreaObject, type LinkFile, type LinkWorld } from "./areas.ts";
 import { contentTakes } from "./content.ts";
 import { boardError, boardRefs, emptyBoard, forgetFiles, remapBoard, type BoardBody } from "./board.ts";
 import type { AreaLink } from "./objects.ts";
@@ -175,11 +175,43 @@ test("a reference that holds several gets one more, and loses only that one", ()
   assert.equal(changesOf([{ link: l, file: "quay", on: false }], had).values[0].to, null);
 });
 
-test("a content list changes and goes back to what it was, also when it changed in between", () => {
-  const e = editContent(["a", "b", "c"], { add: [{ id: "d" }, { id: "a" }], remove: ["b"] });
-  assert.deepEqual(e, { list: ["a", "c", "d"], back: { add: [{ id: "b", at: 1 }], remove: ["d"] } });
-  assert.deepEqual(editContent(e.list, e.back).list, ["a", "b", "c"]);
-  assert.deepEqual(editContent(["c", "d", "x"], e.back).list, ["c", "b", "x"]);
+// A prop with a folder in a folder, a crate; the areas of them inside each other.
+const fold = (id: string, inside: string, ...to: string[]) => file(id, "content-folder", { internal_of: inside, refs: refs("content", ...to) });
+const PROPS = world(file("p1", "photo"), file("p2", "photo"), file("p3", "photo"), file("p4", "photo"), file("lantern", "prop", { refs: refs("content", "ideas", "p1") }), fold("ideas", "lantern", "shapes", "p2"), fold("shapes", "ideas", "p3"),
+  file("crate", "prop"), file("board", "board"), file("pasted", "photo", { internal_of: "board" }));
+const NEST = [area("L", content("lantern"), 0, 0, 4, 4), area("I", content("ideas"), 1, 1, 2, 2), area("S", content("shapes"), 1.1, 1.6), area("C", content("crate"), 6, 0, 3, 3), put("x3", "p3", 1.3, 1.8), put("x2", "p2", 2.6, 1.2), put("x1", "p1", 0.2, 0.2), put("x4", "p4", 9.5, 9.5)];
+const nest = (id: string, x: number, y: number) => { const p = drop(NEST, id, x, y, PROPS); return { ...p, change: changesOf(p.edits, PROPS).content }; };
+
+test("what lies in the area of a content folder is that folder's alone", () => {
+  assert.deepEqual(nest("x4", 2.2, 1.2).change, [{ op: "add", to: "ideas", files: ["p4"] }]);
+  assert.deepEqual(nest("x4", 0.3, 3).change, [{ op: "add", to: "lantern", files: ["p4"] }]);
+  assert.deepEqual(nest("x3", 2.2, 1.2).change, [{ op: "move", from: "shapes", to: "ideas", files: ["p3"] }], "from a folder into the one around it");
+  assert.deepEqual(nest("x3", 0.3, 3).change, [{ op: "move", from: "shapes", to: "lantern", files: ["p3"] }], "out of every folder, still in the prop");
+  assert.deepEqual(nest("x3", 7, 1).change, [{ op: "move", from: "shapes", to: "crate", files: ["p3"] }]);
+  assert.deepEqual(nest("x3", 9.5, 5).change, [{ op: "remove", from: "shapes", files: ["p3"] }], "out of everything");
+  assert.deepEqual(nest("x1", 2.2, 1.2).change, [{ op: "move", from: "lantern", to: "ideas", files: ["p1"] }]);
+  const s = boardLinks(NEST, PROPS);
+  assert.deepEqual([...s.objects], [], "nothing lacks a link");
+  assert.deepEqual(["L", "I", "S"].map((a) => [s.areas.get(a)!.linked, s.areas.get(a)!.notPlaced]), [[2, []], [2, []], [1, []]]);
+  assert.deepEqual(boardLinks(NEST.slice(0, 1), PROPS).areas.get("L")!.notPlaced, ["ideas", "p1"], "a folder is placed as an area");
+});
+
+test("the area of a content folder is that folder: into another content it goes there, out of it nothing changes", () => {
+  const move = (x: number, y: number) => { const along = carriedBy(NEST, ["I"]), p = planDrop(NEST, NEST.map((o) => (o.id === "I" || along.includes(o.id) ? { ...o, x: o.x + x, y: o.y + y } : o)), ["I"], along, PROPS); return { ...p, change: changesOf(p.edits, PROPS).content }; };
+  assert.deepEqual(move(5.4, -0.5).change, [{ op: "move", from: "lantern", to: "crate", files: ["ideas"] }], "with everything in it, which is not linked besides");
+  assert.deepEqual([move(5, 8).change, move(5, 8).kept], [[], []]);
+  assert.deepEqual(nest("S", 2.9, 2.9).change, [{ op: "move", from: "ideas", to: "lantern", files: ["shapes"] }]);
+  assert.deepEqual(planDrop(NEST, [...NEST, area("I2", content("ideas"), 7, 1, 1, 1)], ["I2"], [], PROPS).edits, [], "a second area for it moves nothing");
+  const own = [area("S", content("shapes"), 0, 0, 4, 4), area("I", content("ideas"), 9, 9)];
+  assert.deepEqual(drop(own, "I", 1, 1, PROPS).misfits.map((m) => m.why), ["folder"], "a folder is not put into one that lies in it");
+});
+
+test("a picture of the board is linked into a content, and a file dragged out of a content it has by a folder stays", () => {
+  const objs = [area("L", content("lantern"), 0, 0, 4, 4), put("n", "pasted", 9, 9), put("x3", "p3", 1, 1)];
+  assert.deepEqual(changesOf(drop(objs, "n", 1, 1, PROPS).edits, PROPS).content, [{ op: "add", to: "lantern", files: ["pasted"] }]);
+  assert.deepEqual(drop(objs, "x3", 9, 9, PROPS), { edits: [], kept: [{ link: content("lantern"), file: "p3", kept: { why: "folder", by: "shapes" } }], misfits: [] });
+  assert.equal(areaProblem(content("shapes"), world(fold("shapes", "gone", "p3"))), "file", "its file is gone");
+  assert.deepEqual(linksFor({ id: "ideas", type: "content-folder" }, [...DEFS, def("any", { field: "reference" }, "photo")]), [content("ideas")]);
 });
 
 // ---------- The states ----------
@@ -205,6 +237,17 @@ test("files placed in an area stand in rows under what is there; it grows downwa
   assert.ok(Math.abs(r.h - 0.508) < 1e-9);
   assert.equal(roomIn({ x: 0, y: 0, w: 0.2, h: 2 }, [{ x: 0, y: 1, w: 0.1, h: 0.1 }], [size]).places[0].y, 1.124);
   assert.equal(roomIn({ x: 0, y: 0, w: 0.2, h: 2 }, [], [size]).h, 2);
+});
+
+test("an area that grows pushes on what stands beside and under it, with what is in that, and the area around grows too", () => {
+  const objs = [area("P", undefined, 0, 0, 3, 3), area("a", undefined, 0.1, 0.1), area("b", undefined, 1.2, 0.1), put("in", "p1", 1.4, 0.5), area("c", undefined, 0.1, 1.2), put("far", "p2", 2.5, 2.5), area("Q", undefined, 3.1, 0)];
+  const at = new Map(growArea(objs, "a", { w: 1.5, h: 1 }).map((o) => [o.id, [o.x, o.y, o.w, o.h].map((n) => Number(n.toFixed(3)))]));
+  assert.deepEqual(at.get("a"), [0.1, 0.1, 1.5, 1]);
+  assert.deepEqual([at.get("b")![0], at.get("in")![0]], [1.624, 1.824], "its file goes with it");
+  assert.deepEqual([at.get("c"), at.get("far"), at.get("P"), at.get("Q")], [[0.1, 1.2, 1, 1], [2.5, 2.5, 0.2, 0.2], [0, 0, 3, 3], [3.1, 0, 1, 1]], "nothing else moves");
+  const more = new Map(growArea(objs, "a", { w: 2.95, h: 1 }).map((o) => [o.id, o]));
+  assert.ok(more.get("P")!.w > 4 && more.get("Q")!.x > more.get("P")!.w, "the area around has room for both, and what stands beside that moves on");
+  assert.deepEqual(growArea(objs, "a", { w: 0.5, h: 0.5 }), objs, "it never shrinks");
 });
 
 // ---------- In the body ----------

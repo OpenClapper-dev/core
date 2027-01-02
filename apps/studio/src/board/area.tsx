@@ -2,9 +2,11 @@
 // from the files whenever it is drawn, like a placed file; the board's picture (render.ts) draws the same thing.
 import { colorCss, cx, Icon, type IconName } from "@openclapper/design";
 import type { Obj } from "@openclapper/draw";
-import { AREA, areaProblem, type AreaLink, type AreaState, type Colour } from "@openclapper/model";
+import type { ComponentChildren } from "preact";
+import { AREA, areaOwner, areaProblem, isContentFolder, placesIn, type AreaLink, type AreaObject, type AreaState, type Colour } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { fileSlate } from "../fileKinds";
+import { contentName } from "../fileOps";
 import { labelOf } from "../props";
 import type { Placing } from "./placed";
 
@@ -20,11 +22,21 @@ export interface AreaLook {
   problem?: string;
 }
 
-export function areaLook(o: Pick<Obj, "name" | "stroke" | "link">, { map, bin, defs }: Placing): AreaLook {
+const places = new WeakMap<readonly AreaObject[], ReturnType<typeof placesIn>>();
+/** Whether the area of a content folder lies in one of the same content, whose title says whose it is. */
+function amongItsOwn(o: AreaObject, objects: readonly AreaObject[], files: ReadonlyMap<string, FileRec>): boolean {
+  let p = places.get(objects);
+  if (!p) places.set(objects, p = placesIn(objects));
+  const owner = o.link && areaOwner(o.link, files)?.id;
+  return p.areasOf(o).some((a) => !!a.link && areaOwner(a.link, files)?.id === owner);
+}
+/** `objects`: everything on the board, since a content folder's title names its file only where no area around it does. */
+export function areaLook(o: Obj | (AreaObject & Pick<Obj, "name" | "stroke">), { map, bin, defs }: Placing, objects: readonly AreaObject[]): AreaLook {
   const l = o.link, own: AreaLook = { label: o.name || "Area", glyph: "window", color: { cat: o.stroke } };
   if (!l) return own;
   const wrong = areaProblem(l, { files: map, defs }), was = "file" in l && l.file ? map.get(l.file) ?? bin.get(l.file) : undefined, d = "property" in l ? defs.find((x) => x.id === l.property) : undefined;
-  if (wrong === "file") return { ...own, label: was ? labelOf(was) : own.label, problem: was ? "Its file is in the recycle bin" : "Its file is gone" };
+  const folder = isContentFolder(was), what = folder || (!was && l.kind === "content") ? "folder" : "file";
+  if (wrong === "file") return { ...own, label: was ? labelOf(was) : own.label, problem: folder && map.has(was!.id) ? "Its file is gone" : was ? `Its ${what} is in the recycle bin` : `Its ${folder ? "folder" : "file"} is gone` };
   if (wrong) return { ...own, label: was ? labelOf(was) : d?.name ?? own.label, problem: wrong === "value" ? "Its value is gone" : d ? `“${d.name}” cannot be set here any more` : "Its property is gone" };
   if (l.kind === "value") {
     const option = d!.def.options?.find((x) => x.id === l.value);
@@ -33,6 +45,7 @@ export function areaLook(o: Pick<Obj, "name" | "stroke" | "link">, { map, bin, d
     return { label: option.label, glyph: "tag", does: d!.name, color: { cat: option.color ?? 0 } };
   }
   const { glyph, color } = fileSlate(was!);
+  if (folder) return { file: was, label: amongItsOwn(o, objects, map) ? was!.name : contentName(was!, map), glyph, does: "Folder", color: { app: color } };
   return { file: was, label: labelOf(was!), glyph, does: l.kind === "content" ? "Content" : d!.name, color: { app: color } };
 }
 
@@ -45,8 +58,14 @@ export function barOf(w: number, zoom: number): { grown: number; does: boolean; 
 }
 
 /** An area in its box: a bar with its title, a frame and a ground in its colour. The bar is what it is taken by (`dr-grab`). */
-export function AreaView({ look, state, bar, unlinked, onPlace }: {
+export function AreaView({ look, state, bar, unlinked, onPlace, lit, naming, hint }: {
   look: AreaLook; state?: AreaState; bar: ReturnType<typeof barOf>;
+  /** What is dragged would go into it. */
+  lit?: boolean;
+  /** The field its folder is named in, in place of the title. */
+  naming?: ComponentChildren;
+  /** What an empty one is for. */
+  hint?: string;
   /** It stands for a file, lies in an area itself, and the file is not linked to that one. */
   unlinked?: string;
   /** Lists the files that are linked but not on the board; absent: they are only counted. */
@@ -55,12 +74,13 @@ export function AreaView({ look, state, bar, unlinked, onPlace }: {
   const more = state?.notPlaced.length ?? 0;
   return (<>
     <span className="bd-area__hold dr-grab" style={{ "--bar": `${AREA.bar}px` }} />
-    <span className={cx("bd-area", unlinked && "is-unlinked")} style={{ "--c": "app" in look.color ? `var(--app-${look.color.app})` : colorCss(look.color.cat), "--bar": `${AREA.bar}px`, "--letters": `${AREA.letters}px`, "--edge": `${AREA.edge}px`, "--grown": bar.grown }}>
+    <span className={cx("bd-area", unlinked && "is-unlinked", lit && "is-lit")} style={{ "--c": "app" in look.color ? `var(--app-${look.color.app})` : colorCss(look.color.cat), "--bar": `${AREA.bar}px`, "--letters": `${AREA.letters}px`, "--edge": `${AREA.edge}px`, "--grown": bar.grown }}>
       <span className="bd-area__bar dr-grab" title={unlinked}>
-        <Icon name={look.glyph} size={AREA.letters * 1.2} /><strong>{look.label}</strong>{look.does && bar.does && <small>{look.does}</small>}
+        <Icon name={look.glyph} size={AREA.letters * 1.2} />{naming ?? <strong>{look.label}</strong>}{look.does && bar.does && !naming && <small>{look.does}</small>}
         {look.problem && <span className="bd-area__wrong"><Icon name="warning" size={AREA.letters} />{look.problem}</span>}
         {more > 0 && (onPlace ? <button type="button" className="bd-area__more" onPointerDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()} onClick={onPlace} aria-label={`+${more} not placed`}>+{more}{bar.words && " not placed"}</button> : <span className="bd-area__more">+{more}{bar.words && " not placed"}</span>)}
       </span>
+      {hint && <span className="bd-area__hint">{hint}</span>}
     </span>
   </>);
 }
@@ -68,7 +88,7 @@ export function AreaView({ look, state, bar, unlinked, onPlace }: {
 /** How a file stands to an area's link, in words: "Not in the content of “Shot 012”", "Set is “The quay”". */
 export function linkText(l: AreaLink, { map, defs }: Placing, is: boolean): string {
   const f = "file" in l && l.file ? map.get(l.file) : undefined, d = "property" in l ? defs.find((x) => x.id === l.property) : undefined;
-  if (l.kind === "content") return `${is ? "In" : "Not in"} the content of “${f ? labelOf(f) : "a missing file"}”`;
+  if (l.kind === "content") return `${is ? "In" : "Not in"} ${isContentFolder(f) ? `“${contentName(f!, map)}”` : `the content of “${f ? labelOf(f) : "a missing file"}”`}`;
   const value = l.kind === "file" ? (f ? labelOf(f) : "a missing file") : typeof l.value === "boolean" ? (l.value ? "Yes" : "No") : d?.def.options?.find((o) => o.id === l.value)?.label ?? "a missing value";
   return `${d?.name ?? "A property"} is ${is ? "" : "not "}“${value}”`;
 }

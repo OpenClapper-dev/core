@@ -105,9 +105,9 @@ export interface DrawSurface {
   carried?: (objects: readonly Obj[], ids: readonly string[]) => readonly string[];
   /**
    * Objects were dragged and let go: how everything was before, what was dragged (a group by its id, copies by theirs), what went
-   * along. Called inside the drag's step, with the objects where they are now already handed over.
+   * along, and the keys held then. Called inside the drag's step, with the objects where they are now already handed over.
    */
-  onDropped?: (before: readonly Obj[], moved: readonly string[], carried: readonly string[]) => void;
+  onDropped?: (before: readonly Obj[], moved: readonly string[], carried: readonly string[], keys: Mods) => void;
   /** Shows a menu at the pointer: the surface's own menu host (#583). Without it a right click does nothing. */
   menu?: (at: MouseEvent, entries: DrawMenuEntry[]) => void;
   /** What a key is called in a hint or the menu. */
@@ -337,7 +337,7 @@ export function useDraw(s: DrawSurface) {
         box = around(mine, paper); orig = [...mine, ...partsAlong(live.current, along)]; to = targets(new Set(orig.map((x) => x.id)));
       },
       apply: (p, m) => { const d = snapped(box, [p[0] - p0[0], p[1] - p0[1]], to, m); put(orig.map((x) => ({ ...x, x: x.x + d[0], y: x.y + d[1] }))); others?.(d); },
-      drop: () => now.current.onDropped?.(before, moving, along),
+      drop: (_p, m) => now.current.onDropped?.(before, moving, along, m),
       tap,
     });
   };
