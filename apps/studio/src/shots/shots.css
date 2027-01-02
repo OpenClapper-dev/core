@@ -33,7 +33,9 @@
 
 /* A panel's own row of controls, under its head. */
 .sh-row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); flex-wrap: wrap; row-gap: var(--space-2); border-bottom: var(--border-w) solid var(--border-divider); }
-.sh-row > * { flex: none; white-space: nowrap; }
+.sh-row > *, .sh-row__acts > * { flex: none; white-space: nowrap; }
+/* The buttons that change the file, disabled together; they wrap with the rest of the row. */
+.sh-row__acts { display: contents; }
 .sh-count { color: var(--text-secondary); font-size: var(--font-size-2xs); margin-right: var(--space-3); }
 
 /* The content as cards, flowing downwards like the rows do (#572). */

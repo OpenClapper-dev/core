@@ -389,14 +389,17 @@ function ShotWindow({ f: stored, files, bin, projectId, active, show, showSeq }:
   // Files the progressions show that the list does not hold: they count as the shot's content all the same.
   const through = [...new Set(progs.flatMap(shownIn))].filter((id) => !content.includes(id) && map.get(id) && !map.get(id)!.deleted_at);
   const contentActions = (
-    <div className="sh-row" {...ro}>
+    <div className="sh-row">
       <span className="sh-count oc-num">{count(content.length, "file")}{through.length ? ` · ${through.length} more through progressions` : ""}</span>
       <span style={{ flex: 1 }} />
       <Segmented label="Content as" value={lines} onChange={setLines} options={[{ value: "cards", icon: "grid", title: "Cards" }, { value: "list", icon: "list", title: "Rows" }]} />
-      {shot && <Button size="sm" variant="quiet" icon="slideshow" title="A new progression, made inside this shot" onClick={() => void newProgressionFile().catch(toastError)}>New progression</Button>}
-      <Button size="sm" variant="quiet" icon="folder-plus" label="New folder in the content" onClick={() => view.newFolder()} />
-      <Button size="sm" variant="quiet" icon="brush" title={`A new sketch, made inside this ${kind.label.toLowerCase()}`} onClick={() => void newSketch()}>New sketch</Button>
-      <Button size="sm" icon="plus" onClick={showFiles}>Add files</Button>
+      {/* Only what changes the file: how it is looked at is everybody's own. */}
+      <span inert={ro.inert} className={cx("sh-row__acts", ro.className)}>
+        {shot && <Button size="sm" variant="quiet" icon="slideshow" title="A new progression, made inside this shot" onClick={() => void newProgressionFile().catch(toastError)}>New progression</Button>}
+        <Button size="sm" variant="quiet" icon="folder-plus" label="New folder in the content" onClick={() => view.newFolder()} />
+        <Button size="sm" variant="quiet" icon="brush" title={`A new sketch, made inside this ${kind.label.toLowerCase()}`} onClick={() => void newSketch()}>New sketch</Button>
+        <Button size="sm" icon="plus" onClick={showFiles}>Add files</Button>
+      </span>
     </div>
   );
   const throughList = through.length > 0 && (
