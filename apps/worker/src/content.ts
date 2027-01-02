@@ -41,7 +41,19 @@ async function worldOf(ctx: Ctx, root: AnyRoot, ids: readonly string[], deep: bo
 const unchanged = (env: Env, id: string, was: string) =>
   env.DB.prepare(`INSERT INTO refs (from_file, kind, position, to_file) SELECT NULL, 'content', 0, '' WHERE ${LIST("?1")} IS NOT ?2`).bind(id, was);
 const raced = (e: unknown) => /NOT NULL constraint failed: refs\.from_file/.test(String(e));
-const TRIES = 5;
+/**
+ * Runs a change that stands on `unchanged` until it applies. Each time a list moved on, somebody else's change went through, so
+ * as many at once as there are need at most that many tries; the random, growing wait lets them pass one another long before.
+ * The bound is there against a fault that never ends, not against people.
+ */
+export async function untilApplied<T>(change: () => Promise<T>): Promise<T> {
+  for (let n = 0; n < TRIES; n++) {
+    try { return await change(); } catch (e) { if (!raced(e)) throw e; }
+    await new Promise((done) => setTimeout(done, Math.random() * Math.min(MAX_WAIT, 10 * 2 ** n)));
+  }
+  throw new HttpError(503, "this content is changing all the time; try again");
+}
+const TRIES = 60, MAX_WAIT = 400;
 
 /** The files whose record changes with these holders: they, and the files whose content it is. Refused while somebody else edits one of those. */
 async function holdersFree(ctx: Ctx, holders: readonly string[], get: FileOf<Row>): Promise<Row[]> {
@@ -56,7 +68,7 @@ const tell = async (env: Env, owners: readonly Row[]) => { for (const o of owner
 /** Runs changes of contents and saves what they come to; answers the ids of the files that are different now. */
 export async function changeContent(ctx: Ctx, root: AnyRoot, ops: readonly ContentOp[]): Promise<string[]> {
   const { env, tenant } = ctx, named = namedByOps(ops);
-  for (let n = 1; ; n++) {
+  return untilApplied(async () => {
     const get = await worldOf(ctx, root, named, ops.some((o) => o.op === "move")), r = applyContent(ops, get);
     if (!r.ok) throw new HttpError(400, r.error);
     const { lists, made, moved } = r.change, at = new Date().toISOString(), fresh = new Set(made.map((m) => m.id));
@@ -64,20 +76,18 @@ export async function changeContent(ctx: Ctx, root: AnyRoot, ops: readonly Conte
     for (const l of lists.values()) if (l.length > MAX_CONTENT) throw new HttpError(400, `at most ${MAX_CONTENT} files in the content`);
     if (made.length && (await env.DB.prepare("SELECT 1 FROM files WHERE id IN (SELECT value FROM json_each(?1))").bind(list([...fresh])).first())) throw new HttpError(409, "id is taken");
     const holders = [...lists.keys()].filter((id) => !fresh.has(id)), owners = await holdersFree(ctx, [...holders, ...moved.keys()], get), changed = [...new Set([...holders, ...moved.keys(), ...owners.map((o) => o.id)])];
-    try {
-      await env.DB.batch([
-        ...holders.map((id) => unchanged(env, id, get(id)!.list)),
-        // Outermost first as they were made, so each finds what it lives in.
-        ...made.map((m) => env.DB.prepare("INSERT INTO files (id, project_id, home_of, type, name, internal_of, created_by, created_at, body, body_version) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, '{}', ?9)")
-          .bind(m.id, root.projectId, root.userId, CONTENT_FOLDER, m.name, m.in, tenant.userId, at, fileType(CONTENT_FOLDER)!.version)),
-        ...[...moved].map(([id, to]) => env.DB.prepare("UPDATE files SET internal_of = ?2 WHERE id = ?1").bind(id, to)),
-        ...[...lists].flatMap(([id, l]) => writeRefs(env, id, l.map((to): Ref => ({ kind: "content", to })))),
-        touched(env, changed, at),
-      ]);
-    } catch (e) { if (raced(e) && n < TRIES) continue; throw e; }
+    await env.DB.batch([
+      ...holders.map((id) => unchanged(env, id, get(id)!.list)),
+      // Outermost first as they were made, so each finds what it lives in.
+      ...made.map((m) => env.DB.prepare("INSERT INTO files (id, project_id, home_of, type, name, internal_of, created_by, created_at, body, body_version) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, '{}', ?9)")
+        .bind(m.id, root.projectId, root.userId, CONTENT_FOLDER, m.name, m.in, tenant.userId, at, fileType(CONTENT_FOLDER)!.version)),
+      ...[...moved].map(([id, to]) => env.DB.prepare("UPDATE files SET internal_of = ?2 WHERE id = ?1").bind(id, to)),
+      ...[...lists].flatMap(([id, l]) => writeRefs(env, id, l.map((to): Ref => ({ kind: "content", to })))),
+      touched(env, changed, at),
+    ]);
     await tell(env, owners);
     return [...changed, ...fresh];
-  }
+  });
 }
 
 /**
@@ -96,7 +106,7 @@ export const listedAgain = (env: Env, ids: readonly string[]): D1PreparedStateme
   `INSERT INTO refs (from_file, kind, position, to_file) SELECT f.internal_of, 'content', coalesce((SELECT max(r.position) FROM refs r WHERE r.from_file = f.internal_of AND r.kind = 'content'), -1) + 1, f.id
    FROM files f WHERE f.id = ?1 AND f.type = '${CONTENT_FOLDER}' AND NOT EXISTS (SELECT 1 FROM refs r WHERE r.from_file = f.internal_of AND r.to_file = f.id)`).bind(id));
 
-/** Where a copy of a content folder goes: checked, with the statements that list it there, behind the folder it is a copy of or at the end. */
+/** Where a copy of a content folder goes: checked, with the statements that list it there, behind the folder it is a copy of or at the end. For a batch under `untilApplied`. */
 export async function copyInto(ctx: Ctx, root: AnyRoot, folder: string, copy: string, into: string): Promise<{ stmts: D1PreparedStatement[]; owners: string[]; told: () => Promise<void> }> {
   const get = await worldOf(ctx, root, [folder, into], true), f = get(folder)!, to = get(into);
   if (!to || to.deleted_at || !contentOwner(to, get)) throw new HttpError(400, "into: no such content here");

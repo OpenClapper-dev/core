@@ -1,7 +1,7 @@
 import {
   BIN_RETENTION_DAYS, canBeInternal, defaultFolders, defaultKeyOf, checkFile, containerTypes, copyName, copyStem, matchesSearch, FIXED_FOLDERS, fileType, SETTINGS_PAGE_NAMES, SETTINGS_PAGES, type SettingsPage, fileTypes, isCompositionType, MAX_BULK, MAX_CONTAINER_DEPTH,
   insideError, CONTENT_FOLDER, isContentFolder, nameError, placementError, siblingNames, type Body, type FileType, type PresetBody, type PropertyDef, type Ref, type RootKind, type Shut, accountOf, keepGuarded, keepShut, withoutShut, isInstance } from "@openclapper/model";
-import { changeContent, copyInto, listedAgain, wholeList } from "./content.ts";
+import { changeContent, copyInto, listedAgain, untilApplied, wholeList } from "./content.ts";
 import { keptOwn, writeEntryRefs } from "./entries.ts";
 import { hidden, hiddenId, notForThisAccount, shutFolders } from "./gate.ts";
 import { tellRoom } from "./live.ts";
@@ -791,66 +791,68 @@ export function registerFileRoutes(r: Router<Ctx>) {
    * (a file's, or a folder of one), else beside the one it is a copy of.
    */
   r.on("POST", "/api/files/:id/duplicate", async (ctx, { id }) => {
-    const { env, request, tenant } = ctx;
-    const src = await loadFile(ctx, assertUuid(id, "id"), "editor");
-    const b = await readObject(request);
-    const copyId = assertUuid(b.id, "id");
-    if (await findFile(ctx, copyId, "editor")) return json({ file: await fileOut(ctx, copyId) });
-    if (src.deleted_at) throw new HttpError(409, "the file is in the recycle bin; restore it first");
-    if (kept(src)) throw new HttpError(400, `${keptName(src)} cannot be copied`);
-    await assertNoSystem(env, [src.id], "copied");
-    const wrongName = b.name === undefined ? null : nameError(b.name);
-    if (wrongName) throw new HttpError(400, wrongName);
-    const container = b.container === undefined ? src.container : b.container === null ? null : assertUuid(b.container, "container");
-    if (src.internal_of && container) throw new HttpError(400, "an internal file sits in no container");
-    const t = typeOf(src.type);
-    const into = isContentFolder(src) ? (b.into === undefined ? src.internal_of! : assertUuid(b.into, "into")) : null, placed = into ? await copyInto(ctx, rootOf(src), src.id, copyId, into) : null;
-    if (container !== src.container) await assertPlace(ctx, rootOf(src), container, [{ id: src.id, type: t }]);
-    const name = b.name === undefined ? copyName(src.name, await namesBeside(env, into ? { ...src, internal_of: into } : src, rootOf(src), container)) : (b.name as string).trim();
+    const fid = assertUuid(id, "id"), b = await readObject(ctx.request), copyId = assertUuid(b.id, "id");
+    // From the top when the content it goes into changed meanwhile: its place there and its name are worked out again.
+    return untilApplied(async () => {
+      const { env, tenant } = ctx;
+      const src = await loadFile(ctx, fid, "editor");
+      if (await findFile(ctx, copyId, "editor")) return json({ file: await fileOut(ctx, copyId) });
+      if (src.deleted_at) throw new HttpError(409, "the file is in the recycle bin; restore it first");
+      if (kept(src)) throw new HttpError(400, `${keptName(src)} cannot be copied`);
+      await assertNoSystem(env, [src.id], "copied");
+      const wrongName = b.name === undefined ? null : nameError(b.name);
+      if (wrongName) throw new HttpError(400, wrongName);
+      const container = b.container === undefined ? src.container : b.container === null ? null : assertUuid(b.container, "container");
+      if (src.internal_of && container) throw new HttpError(400, "an internal file sits in no container");
+      const t = typeOf(src.type);
+      const into = isContentFolder(src) ? (b.into === undefined ? src.internal_of! : assertUuid(b.into, "into")) : null, placed = into ? await copyInto(ctx, rootOf(src), src.id, copyId, into) : null;
+      if (container !== src.container) await assertPlace(ctx, rootOf(src), container, [{ id: src.id, type: t }]);
+      const name = b.name === undefined ? copyName(src.name, await namesBeside(env, into ? { ...src, internal_of: into } : src, rootOf(src), container)) : (b.name as string).trim();
 
-    // What is not there for the caller is not copied.
-    const tree = (await env.DB.prepare(`${DOWN} SELECT f.id, f.type FROM files f WHERE f.id IN (SELECT id FROM down) AND NOT ${hidden("f", tenant.shut)}`).bind(list([src.id])).all<{ id: string; type: string }>()).results;
-    if (tree.length > MAX_BULK) throw new HttpError(400, `at most ${MAX_BULK} files in one copy; this one has ${tree.length}`);
-    const ids = new Map(tree.map((f) => [f.id, f.id === src.id ? copyId : crypto.randomUUID()]));
-    const map = JSON.stringify(Object.fromEntries(ids));
-    const mapped = (col: string) => `coalesce((SELECT c.value FROM json_each(?1) c WHERE c.key = ${col}), ${col})`;
-    const at = now();
-    const stmts = [
-      env.DB.prepare(
-        `INSERT INTO files (id, project_id, home_of, type, name, container, internal_of, created_by, created_at, body, body_version)
-         SELECT m.value, f.project_id, f.home_of, f.type, f.name, ${mapped("f.container")}, ${mapped("f.internal_of")}, ?2, ?3, f.body, f.body_version
-         FROM files f JOIN json_each(?1) m ON m.key = f.id`,
-      ).bind(map, tenant.userId, at),
-      env.DB.prepare("UPDATE files SET name = ?2, container = ?3, internal_of = ?4 WHERE id = ?1").bind(copyId, name, container, into ?? src.internal_of),
-      env.DB.prepare(
-        `INSERT INTO refs (from_file, kind, position, to_file, data)
-         SELECT m.value, r.kind, r.position, ${mapped("r.to_file")}, r.data FROM refs r JOIN json_each(?1) m ON m.key = r.from_file`,
-      ).bind(map),
-      env.DB.prepare("INSERT INTO property_values (file_id, definition_id, value) SELECT m.value, v.definition_id, v.value FROM property_values v JOIN json_each(?1) m ON m.key = v.file_id").bind(map),
-      copyPhotos(env, map),
-      copyFrames(env, map),
-    ];
-    // Reference values that name files copied along point at the copies, like references do.
-    const { results: refValues } = await env.DB.prepare(
-      `SELECT v.file_id, v.definition_id, v.value FROM property_values v JOIN files d ON d.id = v.definition_id
-       WHERE v.file_id IN (SELECT value FROM json_each(?1)) AND json_extract(d.body, '$.field') = 'reference'`,
-    ).bind(list(tree.map((f) => f.id))).all<{ file_id: string; definition_id: string; value: string }>();
-    for (const v of refValues) {
-      const next = (JSON.parse(v.value) as string[]).map((x) => ids.get(x) ?? x);
-      if (JSON.stringify(next) !== v.value) stmts.push(env.DB.prepare("UPDATE property_values SET value = ?3 WHERE file_id = ?1 AND definition_id = ?2").bind(ids.get(v.file_id), v.definition_id, JSON.stringify(next)));
-    }
-    // Bodies that name files by id (a timeline's clips) follow the copies.
-    const remapping = tree.filter((f) => fileType(f.type)?.remap);
-    if (remapping.length) {
-      const { results } = await env.DB.prepare("SELECT id, type, body FROM files WHERE id IN (SELECT value FROM json_each(?1))").bind(list(remapping.map((f) => f.id))).all<FileRow>();
-      for (const f of results) stmts.push(env.DB.prepare("UPDATE files SET body = ?2 WHERE id = ?1").bind(ids.get(f.id), JSON.stringify(fileType(f.type)!.remap!(parseBody(f), ids))));
-    }
-    if (placed) stmts.push(...placed.stmts);
-    await env.DB.batch(stmts);
-    await placed?.told();
-    const rendered = tree.filter((f) => fileType(f.type)?.rendered);
-    if (rendered.length) await copyRenders(env, new Map(rendered.map((f) => [f.id, ids.get(f.id)!])));
-    return json({ file: await fileOut(ctx, copyId) }, 201);
+      // What is not there for the caller is not copied.
+      const tree = (await env.DB.prepare(`${DOWN} SELECT f.id, f.type FROM files f WHERE f.id IN (SELECT id FROM down) AND NOT ${hidden("f", tenant.shut)}`).bind(list([src.id])).all<{ id: string; type: string }>()).results;
+      if (tree.length > MAX_BULK) throw new HttpError(400, `at most ${MAX_BULK} files in one copy; this one has ${tree.length}`);
+      const ids = new Map(tree.map((f) => [f.id, f.id === src.id ? copyId : crypto.randomUUID()]));
+      const map = JSON.stringify(Object.fromEntries(ids));
+      const mapped = (col: string) => `coalesce((SELECT c.value FROM json_each(?1) c WHERE c.key = ${col}), ${col})`;
+      const at = now();
+      const stmts = [
+        env.DB.prepare(
+          `INSERT INTO files (id, project_id, home_of, type, name, container, internal_of, created_by, created_at, body, body_version)
+           SELECT m.value, f.project_id, f.home_of, f.type, f.name, ${mapped("f.container")}, ${mapped("f.internal_of")}, ?2, ?3, f.body, f.body_version
+           FROM files f JOIN json_each(?1) m ON m.key = f.id`,
+        ).bind(map, tenant.userId, at),
+        env.DB.prepare("UPDATE files SET name = ?2, container = ?3, internal_of = ?4 WHERE id = ?1").bind(copyId, name, container, into ?? src.internal_of),
+        env.DB.prepare(
+          `INSERT INTO refs (from_file, kind, position, to_file, data)
+           SELECT m.value, r.kind, r.position, ${mapped("r.to_file")}, r.data FROM refs r JOIN json_each(?1) m ON m.key = r.from_file`,
+        ).bind(map),
+        env.DB.prepare("INSERT INTO property_values (file_id, definition_id, value) SELECT m.value, v.definition_id, v.value FROM property_values v JOIN json_each(?1) m ON m.key = v.file_id").bind(map),
+        copyPhotos(env, map),
+        copyFrames(env, map),
+      ];
+      // Reference values that name files copied along point at the copies, like references do.
+      const { results: refValues } = await env.DB.prepare(
+        `SELECT v.file_id, v.definition_id, v.value FROM property_values v JOIN files d ON d.id = v.definition_id
+         WHERE v.file_id IN (SELECT value FROM json_each(?1)) AND json_extract(d.body, '$.field') = 'reference'`,
+      ).bind(list(tree.map((f) => f.id))).all<{ file_id: string; definition_id: string; value: string }>();
+      for (const v of refValues) {
+        const next = (JSON.parse(v.value) as string[]).map((x) => ids.get(x) ?? x);
+        if (JSON.stringify(next) !== v.value) stmts.push(env.DB.prepare("UPDATE property_values SET value = ?3 WHERE file_id = ?1 AND definition_id = ?2").bind(ids.get(v.file_id), v.definition_id, JSON.stringify(next)));
+      }
+      // Bodies that name files by id (a timeline's clips) follow the copies.
+      const remapping = tree.filter((f) => fileType(f.type)?.remap);
+      if (remapping.length) {
+        const { results } = await env.DB.prepare("SELECT id, type, body FROM files WHERE id IN (SELECT value FROM json_each(?1))").bind(list(remapping.map((f) => f.id))).all<FileRow>();
+        for (const f of results) stmts.push(env.DB.prepare("UPDATE files SET body = ?2 WHERE id = ?1").bind(ids.get(f.id), JSON.stringify(fileType(f.type)!.remap!(parseBody(f), ids))));
+      }
+      if (placed) stmts.push(...placed.stmts);
+      await env.DB.batch(stmts);
+      await placed?.told();
+      const rendered = tree.filter((f) => fileType(f.type)?.rendered);
+      if (rendered.length) await copyRenders(env, new Map(rendered.map((f) => [f.id, ids.get(f.id)!])));
+      return json({ file: await fileOut(ctx, copyId) }, 201);
+    });
   });
 
   /**

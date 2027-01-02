@@ -87,6 +87,17 @@ describe("folders in a content", () => {
     expect(now.indexOf(w.a)).toBeLessThan(now.indexOf(w.shapes));
   });
 
+  test("twenty at once: every change is there, every copy of a folder too, each with a name of its own", async () => {
+    const w = await lantern(), ids = Array.from({ length: 20 }, () => uuid()), copies = Array.from({ length: 20 }, () => uuid());
+    await Promise.all(ids.map((id) => change(w.prop, [{ op: "add", to: w.ideas, files: [id] }])));
+    expect((await listed(w.ideas)).slice(2).sort()).toEqual([...ids].sort());
+    await Promise.all(copies.map((id) => post(`/api/files/${w.shapes}/duplicate`, { id }, 201)));
+    const now = await listed(w.ideas);
+    expect(now.length).toBe(42);
+    expect(now.filter((id) => copies.includes(id)).sort()).toEqual([...copies].sort());
+    expect(new Set((await all()).filter((f) => copies.includes(f.id)).map((f) => f.name)).size).toBe(20);
+  });
+
   test("deleted it goes with its folders, its files stay; Undo brings it back in its place; purged it leaves nothing behind", async () => {
     const w = await lantern();
     await post("/api/files/bin", { ids: [w.ideas] });

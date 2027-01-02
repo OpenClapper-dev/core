@@ -92,7 +92,7 @@ A file as the API gives it:
 
 ### The content of a file
 
-A shot, a set, a location, a person, a scene and everything else a script's breakdown makes has a content: links to files in an order, and [content folders](features/files.md#content). It is changed by what was done, not by sending the list (`apps/worker/src/content.ts`; the rules: `packages/model/src/content.ts`), so what two people change at once comes together.
+A shot, a set, a location, a person, a scene and everything else a script's breakdown makes has a content: links to files in an order, and [content folders](features/files.md#content). It is changed by what was done, not by sending the list (`apps/worker/src/content.ts`; the rules: `packages/model/src/content.ts`), so what two people change at once comes together: a change that meets another one is worked out again on the new list until it applies, also a folder's copy (`duplicate`). Should that never happen, `503`: send it again.
 
 | Method | Path | Notes |
 | --- | --- | --- |
