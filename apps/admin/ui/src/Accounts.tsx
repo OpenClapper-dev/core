@@ -62,7 +62,7 @@ export function Users({ users, act }: { users: AdminUser[]; act: Act }) {
         <Button type="submit" size="sm" variant="primary" icon="plus" disabled={!email.trim()}>New account</Button>
       </form>
       <div className="adm-scroll">
-        <Table columns={[{ key: "who", label: "Account" }, { key: "status", label: "Status", width: 130 }, { key: "features", label: "Features", width: 180 }, { key: "sessions", label: "Sessions", numeric: true, width: 90 }, { key: "seen", label: "Last seen", width: 130 }, { key: "ws", label: "Workspaces", numeric: true, width: 110 }, { key: "created", label: "Created", width: 130 }, { key: "act", label: "", width: 380 }]}
+        <Table columns={[{ key: "who", label: "Account" }, { key: "status", label: "Status", width: 120 }, { key: "features", label: "Features", width: 160 }, { key: "sessions", label: "Sessions", numeric: true, width: 80 }, { key: "seen", label: "Last seen", width: 110 }, { key: "ws", label: "Workspaces", numeric: true, width: 100 }, { key: "created", label: "Created", width: 110 }, { key: "act", label: "", width: 340 }]}
           rows={list.map((u) => ({
             id: u.id,
             who: <span className="adm-who"><strong>{u.name ?? u.email}</strong>{u.name && <span className="adm-meta">{u.email}</span>}{u.no_password && <Badge>No password</Badge>}</span>,

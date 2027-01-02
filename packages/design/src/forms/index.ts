@@ -2,6 +2,7 @@ export * from "./Checkbox";
 export * from "./Chip";
 export * from "./Combobox";
 export * from "./NumberInput";
+export * from "./NewPassword";
 export * from "./PasswordInput";
 export * from "./Radio";
 export * from "./SearchInput";

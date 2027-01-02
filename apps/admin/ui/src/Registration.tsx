@@ -71,7 +71,7 @@ export function Registration({ settings: { registration: reg, mail, turnstile },
         <FormField label="When someone waits" hint="At most one mail per hour; it names everyone who waits.">
           <div className="adm-line">
             <Switch checked={open && notify} disabled={!open} onChange={tell}>Send a mail to</Switch>
-            <TextInput size="sm" type="email" aria-label="Address for the mail" placeholder="you@example.org" check={(t) => (t.trim() ? emailProblem(t.trim()) : null)} disabled={!open || !notify} value={reg.notify_to} onCommit={(v: string) => save(v.trim() ? { notify: true, notify_to: v.trim() } : { notify: false, notify_to: "" })} style={{ flex: "0 1 260px" }} />
+            <TextInput size="sm" type="email" aria-label="Address for the mail" placeholder="you@example.org" check={(t) => (t.trim() ? emailProblem(t.trim()) : null)} disabled={!open || !notify} value={reg.notify_to} onCommit={(v: string) => save(v.trim() ? { notify: true, notify_to: v.trim() } : { notify: false, notify_to: "" })} style={{ width: 260 }} />
           </div>
         </FormField>
         <FormField label="Waiting at most" htmlFor="adm-cap" hint="With as many waiting, the sign-up form says that registration is closed for the moment.">

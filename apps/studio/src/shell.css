@@ -349,3 +349,6 @@ body.wm-gesture { user-select: none; }
 .st-copyto__facts { display: grid; grid-template-columns: 80px 1fr; gap: var(--space-3); align-items: center; margin: 0; }
 .st-copyto__facts dt { color: var(--text-secondary); }
 .st-copyto__facts dd { margin: 0; }
+
+/* Before one is signed in (signin/): where Cloudflare draws its widget, 300 × 65. */
+.st-turnstile { min-height: 65px; }

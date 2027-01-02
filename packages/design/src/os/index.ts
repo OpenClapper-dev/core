@@ -1,5 +1,6 @@
 export * from "./AppIcon";
 export * from "./AppWindow";
+export * from "./BootPanel";
 export * from "./Desktop";
 export * from "./EnvMarker";
 export * from "./FileTile";

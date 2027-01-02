@@ -1,5 +1,5 @@
 // Port of components/os/os.card.html.
-import { AppIcon, AppWindow, Button, EnvMarker, FileTile, folderLook, Launcher, ProjectPicker, SignIn, SnapGrip, StatusBar, TaskView, Taskbar, TaskbarClock, type Task, type TaskbarRule, Toolbar, ToolbarSpacer, type IconName } from "@openclapper/design";
+import { AppIcon, AppWindow, Banner, BootPanel, BootText, BootTitle, Button, EnvMarker, FileTile, folderLook, Launcher, Link, ProjectPicker, SignIn, SnapGrip, StatusBar, TaskView, Taskbar, TaskbarClock, type Task, type TaskbarRule, Toolbar, ToolbarSpacer, type IconName } from "@openclapper/design";
 import { Fragment } from "preact";
 import { L, Pair } from "../../kit";
 
@@ -74,6 +74,11 @@ function Demo() {
       <div style={{ position: "relative", height: 260, marginBottom: 10, overflow: "hidden" }}>
         <TaskView current="d1" onDesk={() => {}} onWindow={() => {}} onAdd={() => {}}
           desks={[{ id: "d1", label: "Prep", windows: [{ id: "f", title: "Files", icon: ai("folder", 5), box: { x: 0.05, y: 0.08, w: 0.55, h: 0.6 } }, { id: "i", title: "Inspector", icon: ai("lens", 6), box: { x: 0.64, y: 0.08, w: 0.3, h: 0.8 } }] }, { id: "d2", label: "Edit", windows: [{ id: "t", title: "Timeline", icon: ai("tracks", 8) }] }]} />
+      </div>
+      <L>boot screens · what signing in answered, and where else to go; a page that only says something</L>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 12, marginBottom: 10 }}>
+        <div style={{ position: "relative", height: 470 }}><SignIn notice={<Banner tone="info" icon="hourglass" title="Waiting for approval">An administrator has not decided on your account yet. A mail tells you when you can sign in.</Banner>} links={<><Link href="#">Create an account</Link><Link href="#">Forgot password?</Link></>} onSubmit={() => {}} /></div>
+        <div style={{ position: "relative", height: 470 }}><BootPanel links={<Link href="#">Sign in</Link>}><BootTitle icon="mail">Check your mail</BootTitle><BootText>We sent a mail to <strong>ada@example.com</strong>. Open the link in it to confirm your address.</BootText><Button icon="send">Send again</Button></BootPanel></div>
       </div>
       <L>boot screens · sign in, then the project picker</L>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 12 }}>
