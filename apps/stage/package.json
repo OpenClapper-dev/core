@@ -1,0 +1,17 @@
+{
+  "name": "@openclapper/stage",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5279 --strictPort",
+    "build": "vite build",
+    "test": "node --test *.test.js"
+  },
+  "dependencies": {
+    "@openclapper/fov-math": "workspace:*",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "vite": "^7.0.0"
+  }
+}

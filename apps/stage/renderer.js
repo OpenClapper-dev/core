@@ -1,0 +1,526 @@
+import { cinematicLighting, looks } from "./cinema.js";
+import { materialLibrary } from "./materials.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { detailedParts } from "./detail.js";
+import { metrics } from "./metrics.js";
+import { wallParts } from "./walls.js";
+import { planTools } from "./plan.js";
+import * as T from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { TransformControls } from "three/addons/controls/TransformControls.js";
+import { angleOfViewDeg } from "@openclapper/fov-math";
+
+const geometries = {
+  box: new T.BoxGeometry(),
+  edge: new RoundedBoxGeometry(1, 1, 1, 1, 0.009),
+  bevel: new RoundedBoxGeometry(1, 1, 1, 1, 0.065),
+  blade: new T.ConeGeometry(0.5, 1, 4),
+  rock: new T.OctahedronGeometry(0.59),
+  rib: new T.CylinderGeometry(0.5, 0.5, 1, 6, 1, true, Math.PI, Math.PI),
+  pin: new T.CylinderGeometry(0.5, 0.5, 1, 7),
+  sphere: new T.SphereGeometry(0.5, 16, 12),
+  cylinder: new T.CylinderGeometry(0.5, 0.5, 1, 20),
+};
+const rad = Math.PI / 180;
+export function viewport(host, preview, select, commit, addWall) {
+  const surface = document.createElement("canvas");
+  const context = surface.getContext("webgl2", { antialias: true });
+  if (!context) {
+    host.textContent =
+      "Stage requires WebGL 2. Check hardware acceleration in your browser.";
+    throw Error("WebGL 2 unavailable");
+  }
+  const renderer = new T.WebGLRenderer({
+    canvas: surface,
+    context,
+    antialias: true,
+  });
+  const stats = metrics(renderer, document.getElementById("monitor"));
+  let look = looks["Late sun"];
+  let photos = true,
+    compare = false,
+    leftLevel,
+    rightLevel;
+  const wipe = document.getElementById("wipe");
+  let grass = true,
+    fraction = 0.5,
+    fidelity = "Blockout";
+  const canvas = renderer.domElement;
+  host.append(canvas);
+  renderer.autoClear = false;
+  const scene = new T.Scene();
+  scene.background = new T.Color("#323b44");
+  const sun = new T.DirectionalLight("#fff0ce", 1.45);
+  sun.position.set(-5, 8, 3);
+  Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias = 0.018;
+  sun.shadow.mapSize.set(1024, 1024);
+  const grid = new T.GridHelper(40, 40, 0x82919c, 0x53616b);
+  grid.position.y = -0.14;
+  const sky = new T.HemisphereLight(0xfff5ea, 0xedc7b5, 1.36);
+  scene.add(grid, sun, sky);
+  const lights = cinematicLighting(renderer, scene, sun, sky);
+  const library = materialLibrary(lights.patch);
+  const orbit = new T.PerspectiveCamera(43, 1, 0.04, 200);
+  orbit.position.set(6, 6.7, 10);
+  const plan = new T.OrthographicCamera(-6, 6, 6, -6, 0.01, 200);
+  plan.position.y = 50;
+  plan.up.set(0, 0, -1);
+  const shot = new T.PerspectiveCamera(45, 1, 0.025, 2000);
+  const controls = [orbit, plan].map((cam) => new OrbitControls(cam, canvas));
+  controls[0].target.set(0, 1, -0.3);
+  controls[1].enableRotate = false;
+  controls[1].mouseButtons.LEFT = T.MOUSE.PAN;
+  const gizmo = new TransformControls(orbit, canvas);
+  gizmo.setSize(0.75);
+  const helper = gizmo.getHelper();
+  scene.add(helper);
+  let items = [],
+    groups = [],
+    selected,
+    active,
+    mode,
+    quality,
+    tool,
+    hidePreview = false,
+    queued = false;
+  const drafting = planTools(canvas, plan, addWall, invalidate);
+  let drawing = false;
+  const materials = new Map();
+  function mesh(parent, shape, color, size, position) {
+    if (!materials.has(color))
+      materials.set(color, new T.MeshStandardMaterial({ color }));
+    const m = new T.Mesh(geometries[shape], materials.get(color));
+    m.position.fromArray(position);
+    m.scale.fromArray(size);
+    m.castShadow = m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  }
+  const surfaceMaterial = new T.MeshStandardMaterial();
+  const transform = new T.Object3D();
+  const tint = new T.Color();
+  // Keep the object's transform and picking identity on its parent. Batch by
+  // primitive within each editable object, with per-instance material color.
+  function batch(g, parts, level, o) {
+    for (const [shape, list] of Object.entries(
+      Object.groupBy(parts, (p) => p.shape),
+    )) {
+      const m = new T.InstancedMesh(
+        geometries[shape],
+        level === "Textured" ? library.material(o) : surfaceMaterial,
+        list.length,
+      );
+      m.castShadow = m.receiveShadow = true;
+      m.userData.shape = shape;
+      m.userData.level = level;
+      list.forEach((p, i) => {
+        transform.position.fromArray(p.position);
+        transform.scale.fromArray(p.size);
+        transform.rotation.set(
+          ...(p.rotation ?? [0, 0, 0]).map((v) => v * rad),
+          "YXZ",
+        );
+        transform.updateMatrix();
+        m.setMatrixAt(i, transform.matrix);
+        m.setColorAt(i, tint.set(p.color));
+      });
+      g.add(m);
+    }
+  }
+  function showLevel(level) {
+    if (level === "Cinematic") level = "Textured";
+    groups.forEach((g, i) => {
+      if (!g.userData.asset) return;
+      if (!g.userData[level]) {
+        const o = items[i];
+        batch(
+          g,
+          level !== "Blockout"
+            ? detailedParts(o)
+            : o.kind === "wall"
+              ? wallParts(o)
+              : o.parts,
+          level,
+          o,
+        );
+        g.userData[level] = true;
+      }
+      if (level === "Textured" && items[i].decal && !g.userData.photo) {
+        const mesh = library.decal(items[i].decal);
+        if (mesh) {
+          g.userData.photo = mesh;
+          g.add(mesh);
+        }
+      }
+      const showPhoto = photos && level === "Textured" && g.userData.photo;
+      for (const m of g.children)
+        m.visible = showPhoto
+          ? m === showPhoto
+          : m.userData.level === level &&
+            !m.userData.photo &&
+            (grass || m.userData.shape !== "blade");
+    });
+  }
+  function rebuild(data) {
+    gizmo.detach();
+    for (const g of groups) {
+      scene.remove(g);
+      for (const m of g.children) if (m.isInstancedMesh) m.dispose();
+    }
+    materials.forEach((m) => m.dispose());
+    materials.clear();
+    items = data;
+    lights.geometry(items);
+    groups = data.map((o) => {
+      const g = new T.Group();
+      scene.add(g);
+      g.position.fromArray(o.position);
+      g.rotation.set(...o.rotation.map((v) => v * rad), "YXZ");
+      g.scale.fromArray(o.scale);
+      if (o.kind === "prop" || o.kind === "wall") {
+        g.userData.asset = true;
+      } else if (o.kind === "camera") {
+        mesh(g, "box", "#e8a24d", [0.36, 0.25, 0.42], [0, 0, 0.32]);
+        mesh(g, "cylinder", "#222222", [0.19, 0.18, 0.19], [0, 0, 0.08]);
+        g.children[1].rotation.x = Math.PI / 2;
+        for (const s of [-1, 1]) {
+          mesh(
+            g,
+            "box",
+            "#ffc587",
+            [0.022, 0.025, 1.3 * Math.hypot(1, o.width / (2 * o.lens))],
+            [(s * 0.65 * o.width) / (2 * o.lens), 0, -0.65],
+          );
+          g.children.at(-1).rotation.y = -s * Math.atan(o.width / (2 * o.lens));
+        }
+      } else {
+        mesh(g, "sphere", o.color, [0.18, 0.18, 0.18], [0, 0, 0]);
+        g.children[0].castShadow = false;
+        g.add(new T.PointLight(o.color, o.power, 9));
+      }
+      return g;
+    });
+  }
+  function update(
+    data,
+    index,
+    cam,
+    view,
+    level,
+    operation,
+    building,
+    geometry,
+  ) {
+    stats.reset();
+    fidelity = geometry;
+    const levels = {
+      Compare: ["Blockout", "Detailed"],
+      Compare23: ["Detailed", "Textured"],
+      Compare34: ["Textured", "Cinematic"],
+    }[fidelity];
+    compare = !!levels;
+    [leftLevel, rightLevel] = levels ?? [fidelity, fidelity];
+    document.getElementById("before").textContent = leftLevel;
+    document.getElementById("after").textContent = rightLevel;
+    wipe.hidden = !compare;
+    if (data !== items) rebuild(data);
+    showLevel(compare ? leftLevel : fidelity);
+    gizmo.detach();
+    selected = index;
+    active = cam;
+    mode = view;
+    quality = level;
+    tool = operation;
+    drawing = building;
+    drafting.update(items, drawing);
+    controls[1].mouseButtons.LEFT = drawing ? null : T.MOUSE.PAN;
+    const isWall = items[selected].kind === "wall";
+    controls.forEach((c, i) => {
+      c.enabled = mode === ["Orbit", "Plan"][i];
+    });
+    gizmo.camera = mode === "Plan" ? plan : orbit;
+    gizmo.enabled = mode !== "Camera" && !drawing;
+    gizmo.setMode(tool);
+    gizmo.showY = mode !== "Plan" || tool === "rotate";
+    gizmo.showX = gizmo.showZ =
+      (mode !== "Plan" && !isWall) || tool !== "rotate";
+    if (gizmo.enabled) gizmo.attach(groups[selected]);
+
+    resize();
+  }
+  function resize() {
+    const w = host.clientWidth,
+      h = host.clientHeight;
+    if (!w || !h || !items.length) return;
+    renderer.setPixelRatio(
+      quality === "Draft"
+        ? 0.65
+        : quality === "High"
+          ? Math.min(2, devicePixelRatio)
+          : 1,
+    );
+    renderer.setSize(w, h);
+    orbit.aspect = w / h;
+    const half = Math.max(5, (6 * h) / w);
+    Object.assign(plan, {
+      left: (-half * w) / h,
+      right: (half * w) / h,
+      top: half,
+      bottom: -half,
+    });
+    controls.forEach((c) => {
+      c.object.updateProjectionMatrix();
+      c.update();
+    });
+    invalidate();
+  }
+  function draw() {
+    renderer.info.reset();
+    const w = host.clientWidth,
+      h = host.clientHeight;
+    const cam = items[active],
+      group = groups[active];
+    const main = mode === "Plan" ? plan : orbit;
+    shot.position.copy(group.position);
+    shot.quaternion.copy(group.quaternion);
+    shot.aspect = cam.aspect;
+    shot.fov = angleOfViewDeg(cam.width / cam.aspect, cam.lens);
+    shot.updateProjectionMatrix();
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, w, h);
+    renderer.setClearColor(0x08090a);
+    renderer.clear();
+    drafting.paint(mode, selected);
+    preview.hidden = mode === "Camera" || hidePreview || drawing;
+    if (mode !== "Camera") {
+      grid.visible = true;
+      const atlas = items.some((o) => o.label === "A · Gap room");
+      helper.visible = gizmo.enabled;
+      grid.position.y = mode === "Plan" ? 0.003 : -0.14;
+      groups.forEach((g, i) => {
+        const o = items[i];
+        g.visible = true;
+        // Cut away overhead and near-side architecture in the editor only.
+        if (o.cutaway && i !== selected) {
+          const { x, z } = main.position;
+          const near = {
+            front: z > g.position.z,
+            back: z < g.position.z,
+            left: x < g.position.x,
+            right: x > g.position.x,
+          };
+          g.visible =
+            o.cutaway !== "roof" && (mode === "Plan" || !near[o.cutaway]);
+        }
+        if (o.kind === "camera" && i !== active && atlas) g.visible = false;
+        g.userData.pickable = g.visible;
+        if (o.kind === "light") g.children[0].visible = true;
+      });
+      lights.apply(
+        fidelity === "Cinematic" && mode === "Orbit" ? look : null,
+        quality,
+        null,
+        items,
+        groups,
+      );
+      renderer.render(scene, main);
+    }
+    if (preview.hidden && mode !== "Camera") return;
+    const width = preview.hidden
+      ? Math.min(w, h * cam.aspect)
+      : preview.clientWidth;
+    const height = width / cam.aspect;
+    preview.parentElement.style.setProperty("--frame-width", width + "px");
+    preview.parentElement.style.setProperty("--frame-height", height + "px");
+    preview.style.height = height + "px";
+    preview.dataset.caption = cam.name + "  /  " + cam.lens + " mm";
+    const rect = preview.hidden
+      ? [(w - width) / 2, (h - height) / 2, width, height]
+      : [w - width - 18, 18, width, height];
+    groups.forEach((g, i) => {
+      g.visible = items[i].kind !== "camera";
+      if (items[i].kind === "light") g.children[0].visible = false;
+    });
+    grid.visible = helper.visible = false;
+    renderer.setScissorTest(true);
+    renderer.setScissor(...rect);
+    renderer.setViewport(...rect);
+    renderer.clear();
+    const renderShot = (level) => {
+      lights.apply(
+        level === "Cinematic" ? look : null,
+        quality,
+        cam,
+        items,
+        groups,
+      );
+      renderer.render(scene, shot);
+    };
+    if (compare) {
+      const [x, y] = rect;
+      const boundary = x + width * fraction;
+      host.style.setProperty("--divider", boundary + "px");
+      for (const [level, left, span] of [
+        [leftLevel, x, width * fraction],
+        [rightLevel, boundary, width * (1 - fraction)],
+      ]) {
+        if (!span) continue;
+        showLevel(level);
+        renderer.setScissor(left, y, span, height);
+        renderShot(level);
+      }
+    } else renderShot(fidelity);
+    renderer.setScissorTest(false);
+    helper.visible = !preview.hidden;
+  }
+  function invalidate() {
+    if (!queued) {
+      queued = true;
+      requestAnimationFrame((now) => {
+        queued = false;
+        draw();
+        if (
+          stats.report(
+            now,
+            fidelity,
+            sun.castShadow ? sun.shadow : null,
+            library.mib() + lights.mib(),
+          )
+        )
+          invalidate();
+      });
+    }
+  }
+  controls.forEach((c) => c.addEventListener("change", invalidate));
+  gizmo.addEventListener("change", invalidate);
+  let moved = false,
+    start;
+  gizmo.addEventListener("dragging-changed", (e) => {
+    controls[mode === "Plan" ? 1 : 0].enabled = !e.value;
+    if (e.value) moved = true;
+    else {
+      const g = groups[selected];
+      const vec = (v) =>
+        v
+          .toArray()
+          .slice(0, 3)
+          .map((n) => +n.toFixed(4));
+      commit({
+        position: vec(g.position),
+        rotation: vec(g.rotation).map((n) => +(n / rad).toFixed(2)),
+        scale: vec(g.scale).map((n) => Math.max(0.001, n)),
+      });
+    }
+  });
+  canvas.addEventListener(
+    "pointerdown",
+    (e) => {
+      start = [e.clientX, e.clientY];
+      moved = false;
+    },
+    true,
+  );
+  canvas.addEventListener("pointerup", (e) => {
+    if (
+      drawing ||
+      e.button !== 0 ||
+      !start ||
+      moved ||
+      mode === "Camera" ||
+      Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 4
+    )
+      return;
+    const ray = new T.Raycaster();
+    ray.setFromCamera(
+      {
+        x: (2 * e.offsetX) / canvas.clientWidth - 1,
+        y: 1 - (2 * e.offsetY) / canvas.clientHeight,
+      },
+      mode === "Plan" ? plan : orbit,
+    );
+    const hit = ray.intersectObjects(
+      groups
+        .filter((g) => g.userData.pickable)
+        .flatMap((g) => g.children.filter((m) => m.visible)),
+      false,
+    )[0];
+    if (hit) select(groups.indexOf(hit.object.parent));
+  });
+  new ResizeObserver(resize).observe(host);
+  return {
+    update,
+    restart: drafting.reset,
+    setLook(settings) {
+      look = settings;
+      invalidate();
+    },
+    weather(value) {
+      library.wear.value = value;
+      invalidate();
+    },
+    async loadPack(data) {
+      await library.load(data);
+      showLevel(compare ? leftLevel : fidelity);
+      invalidate();
+    },
+    photos(enabled) {
+      photos = enabled;
+      showLevel(compare ? leftLevel : fidelity);
+      invalidate();
+    },
+    grass(enabled) {
+      grass = enabled;
+      showLevel(compare ? leftLevel : fidelity);
+      invalidate();
+    },
+    divide(value) {
+      fraction = value;
+      invalidate();
+    },
+    monitor(on) {
+      stats.toggle(on);
+      invalidate();
+    },
+    fit(width, depth, centerZ = 0) {
+      controls[1].target.set(0, 0, centerZ);
+      plan.position.set(0, 50, centerZ);
+      plan.zoom = Math.min(
+        (plan.right * 1.55) / width,
+        (plan.top * 1.55) / depth,
+      );
+      plan.updateProjectionMatrix();
+      controls[1].update();
+      controls[0].target.set(0, 1, 0);
+      orbit.position
+        .set(6, 6.7, 10)
+        .multiplyScalar(Math.max(width / 9, depth / 7));
+      controls[0].update();
+      invalidate();
+    },
+    toggle() {
+      hidePreview = !hidePreview;
+      invalidate();
+      return hidePreview;
+    },
+    still() {
+      const old = mode;
+      mode = "Camera";
+      draw();
+      const out = document.createElement("canvas");
+      out.width = Math.min(canvas.width, canvas.height * shot.aspect);
+      out.height = out.width / shot.aspect;
+      out
+        .getContext("2d")
+        .drawImage(
+          canvas,
+          (out.width - canvas.width) / 2,
+          (out.height - canvas.height) / 2,
+        );
+      mode = old;
+      invalidate();
+      return out.toDataURL();
+    },
+  };
+}

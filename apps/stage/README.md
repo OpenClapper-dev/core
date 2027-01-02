@@ -1,0 +1,66 @@
+# Stage
+
+Run `pnpm -C apps/stage dev` from the repository root and open http://localhost:5279. The prototype uses WebGL 2 and runs independently of Studio and the Worker. Run `pnpm -C apps/stage test` and `pnpm -C apps/stage build` for local checks.
+
+Select Camera A, open Plan, and drag the red or blue handle while watching the preview. Switch to Camera to fill the viewport with the composition. Try a 50 mm lens and compare Camera B. The active sensor width is the width **after** cropping. Vertical field of view follows from the frame ratio and focal length. The model assumes a rectilinear lens.
+
+Orbit and Plan show editor markers and cut away parts of the room. Camera and PNG output restore the full set and hide markers. Draft reduces resolution. High adds directional shadows and supports higher pixel density. The colored point lights give approximate illumination and do not cast shadows.
+
+Use Save scene before refreshing or closing the tab. Changes live in memory. Importing a scene replaces the current one and importing an object adds it at its saved position. Both support undo.
+
+## Writing a Stage object
+
+Start with [the example lamp](examples/lamp.json). Import JSON accepts plain data without scripts or external resources. The lamp is a prop. Add a Light separately for illumination.
+
+- Use version 1 and type `object` with a single `item`, or type `scene` with an `items` array including at least one camera.
+- Supply a name, kind, position, rotation and scale for each item. Use XYZ triples in metres, Euler degrees (YXZ order) and positive multipliers respectively. Y is up. Cameras face negative Z at zero rotation.
+- For kind `prop`, use one or more parts. Each part requires a shape (box, cylinder or sphere), local centre position, full XYZ size and six-digit hex color. Cylinders run along Y. Place the origin at floor level for furniture. Parts with matching colors share a color control.
+- For kind `camera`, include lens and width in millimetres and numeric aspect (e.g. 2.39). For kind `light`, include hex color and power from 0 to 250.
+- Keep files under 5 MB and scenes within 300 items, 3,000 parts and 12 lights. See [model.js](model.js) for validation.
+
+## Building a location
+
+1. Choose **New room**. Enter clear interior width, depth and ceiling height plus wall thickness. The floor, ceiling, camera and four perimeter walls are independent objects. Use Undo to restore the previous scene.
+2. Choose **Draw walls**. Click successive corners in Plan. The cursor snaps to existing wall endpoints, the chosen grid interval and nearby horizontal or vertical alignments. Grid lines are one metre apart. For a precise segment, fill in Length before clicking its end. The click supplies direction and the length overrides endpoint snapping for that segment. Right drag to pan. Finish with Done or Escape.
+3. Select a wall. The displayed length runs between centreline intersections, so a clear width of 8 m with 15 cm walls gives 8.15 m between centrelines. The white dot marks the start. Use the inspector to add an open doorway (amber) or window (blue), then adjust offset, width, opening height and window sill elevation. Check the result in Orbit or Camera.
+4. Save the scene to keep it. Snaps apply at drawing time. Moving or resizing a wall afterwards leaves adjacent walls and slabs in place. The original demonstration bar uses grouped props for its architecture. Use a new room or newly drawn walls for editable openings.
+
+A version 1 wall item has kind `wall`, unit scale, position at its base midpoint and rotation only around Y. Include length, height, thickness, hex color and an openings array. Each opening has type `door` or `window`, offset from the local negative X end, width, height and sill (zero for a door). Measurements use metres. Export a wall to see a complete example.
+
+## Bunkerschanze photo study
+
+Open **Bunkerschanze** and switch between 18 views across the 12 atlas stations under Live camera. Use Camera reference in Camera mode to load a local image for visual alignment. The overlay fits inside the camera frame without stretching. Adjust the frame ratio to match the photo. The overlay stays while switching views and is excluded from saved files and exported frames.
+
+The tree-free approach leads through the covered porch to H. Room A is behind the exterior slit. H opens straight into B. The B–C connection and the footprint of D are inferred. D opens from C through a second green door. The layout follows the relative proportions on page 1 of the supplied atlas. Dimensions, lens choices and lighting are estimates. In Plan, labels identify each room and only the active atlas camera is shown. The per-camera daylight multiplier approximates different lighting environments and does not simulate exposure.
+
+Use Add object to generate a steel door, vaulted ceiling panel or support frame with chosen dimensions. The door pivots at its hinge. In the study, set its Y rotation to 180° to close it or 90° to open the entrance door and −90° to open the inner door. Generated assets become editable groups of primitives. Parts accept optional local rotation triples in degrees using YXZ order. Export a group with Export object for reuse.
+
+## Comparing geometry
+
+Load Bunkerschanze and try P4 for masonry and hardware, P8 for the corrugated vault, P9 for rack connections, P12 for steel beams and P1 for the banks. Geometry and render quality are independent. Blockout keeps the original primitives. Detailed adds procedurally generated geometry to walls and supported assets. Grass can be toggled separately on detailed banks. The finer features are illustrative estimates based on the location study.
+
+Choose **Compare** in Camera mode. The divider shows Blockout on the left and Detailed on the right, with one camera projection. Drag the slider to either end for a full frame. PNG export uses the current split without the UI. Leaving Camera switches Compare to Detailed. Changing geometry, render quality or the divider leaves the document and undo history intact. Saved objects retain their detail recipe, while view preferences are local to the session. Load the new preset to get the recipes if using a scene saved before this update.
+
+**Stats** runs continuous rendering until switched off. Frame time includes scheduling and browser overhead. Triangle and draw call counts include all rendered passes for the viewport, including the preview and both sides of a comparison. Compare costs more than either level alone. Compare individual settings with the same camera, canvas size and render quality. Texture memory estimates cached RGBA maps with mipmaps and the active shadow color map. It excludes depth buffers, render surfaces, geometry and browser overhead.
+
+## Textured mode
+
+Reload the Bunkerschanze preset for the latest wall references. Choose **Textured** or **Compare 2–3** in Camera mode. P8 shows the silver letters and pink figure, P9 the pink tag, P10 the rust streaks and P12 the red graffiti. Use Weathering to vary the procedural surface treatment and Photo decals to switch the local maps on and off. Individual walls and props have a Surface setting in the inspector. Surface overrides and decal IDs persist in scene JSON. View controls do not.
+
+The local photo pack is optional. In a development checkout, generate it from the original directory with its numbered subfolders intact. From the repository root run
+
+```sh
+node apps/stage/bake.mjs "/path/to/Bunkerschanze"
+```
+
+This uses the workspace's Sharp dependency and the eight hand-selected quadrilaterals in bake.mjs. It writes metadata-free WebP texture data to the ignored file `apps/stage/references/bunker.json`. Treat that file and rendered PNGs as photo-derived content. The local development server serves the pack to browsers that can access it. Production builds omit it. In a built app, choose **Load texture pack** to open that JSON locally. Without it, the scene uses procedural surfaces and the editable geometric paint approximations. The pack targets this particular reference set, and some photographed light and shadow remain baked into the decals.
+
+## Cinematic lighting
+
+Choose **Cinematic** or **Compare 3–4** in Camera mode. P6 · A → H looks across the shaft from the slit. Try Late sun at P4 to see the light on the passage floor. Choose P8 to compare Work lights with Moonlight. The right half of Compare 3–4 uses Cinematic. Plan keeps its bright editing light and the preview shows the selected look.
+
+The four presets set the sun, sky, practical lights, haze and exposure. Sun direction 0° places the sun toward +Z, outside the entrance. Positive angles turn it toward +X. Elevation is degrees above the horizon. Exposure scales the rendered light by two per stop before ACES filmic tone mapping. Reset restores the selected preset. The active preset and adjusted controls save in scene JSON and participate in undo and redo. Older files default to Late sun. Select Cinematic again after loading to see the settings.
+
+Cinematic uses one lighting setup across cameras. Earlier levels retain their per-camera daylight multiplier. On a point light, Daylight spill makes its output follow sunlight and sky fill. Use these lights near openings for approximate bounce. Other point lights follow Practical lights. This is a relative preview for blocking, not a calibrated exposure or indirect lighting simulation.
+
+Sun shadows use the scene meshes within a 16 m shadow region around the origin. Haze samples that same shadow map. Point light visibility uses a coarser depth map of wall openings and upright steel doors, updated after edits. Furniture and actors do not block those point lights. Very thin edges can leak light. Orbit cutaways affect shadows, so check the final composition in Camera. Stats includes the point light depth atlas. Draft lowers the pixel workload while keeping the lighting effects.

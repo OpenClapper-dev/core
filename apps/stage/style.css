@@ -1,0 +1,408 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #191c20;
+  color: #edeff2;
+  font: 13px system-ui;
+  min-width: 880px;
+}
+header,
+nav,
+footer,
+h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 14px;
+  margin: 0;
+}
+header {
+  height: 56px;
+  border-bottom: 1px solid #35383f;
+  gap: 12px;
+}
+strong {
+  font-size: 18px;
+  letter-spacing: -0.6px;
+}
+i {
+  font-style: normal;
+  color: #ffc07c;
+  margin-right: 5px;
+}
+header span {
+  margin: 0 20px;
+  color: #c5c6cb;
+}
+.space {
+  flex: 1;
+}
+main {
+  display: grid;
+  grid-template-columns: 202px 1fr 238px;
+  height: calc(100dvh - 56px);
+}
+aside {
+  padding: 0 14px 14px;
+  overflow: auto;
+}
+aside:first-child,
+section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+section {
+  min-width: 0;
+  background: #101215;
+}
+#stage {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+}
+h3 {
+  padding: 18px 0 12px;
+  color: #adb3bc;
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  justify-content: space-between;
+}
+input,
+select,
+button {
+  background: #282c32;
+  color: inherit;
+  border: 1px solid #383d45;
+  border-radius: 6px;
+  padding: 7px 9px;
+  font: inherit;
+  min-width: 0;
+}
+button,
+select {
+  cursor: pointer;
+}
+button:hover,
+select:hover {
+  background: #393e46;
+}
+button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.accent {
+  background: #ffc587;
+  color: #211912;
+  font-weight: 600;
+}
+.accent:hover {
+  background: #ffdbab;
+}
+aside select,
+aside input,
+#still {
+  width: 100%;
+}
+#list {
+  margin-top: 12px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#list button {
+  display: block;
+  text-align: left;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: #c6cbd3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#list button:hover {
+  background: #282c32;
+}
+#list .active,
+.active {
+  color: #ffcb90 !important;
+  background: #49392d !important;
+}
+#list span {
+  display: inline-block;
+  width: 22px;
+  color: #939ba6;
+}
+.row,
+#views,
+#tools {
+  display: flex;
+  gap: 4px;
+}
+.row > * {
+  flex: 1;
+  min-width: 0;
+}
+.row input {
+  padding: 6px 3px;
+}
+#tools {
+  margin: 12px 0;
+}
+#tools button {
+  flex: 1;
+  font-size: 12px;
+  padding: 7px 3px;
+}
+label,
+p,
+footer {
+  font-size: 12px;
+  color: #abb3bf;
+}
+label {
+  display: block;
+  margin: 10px 0 5px;
+}
+input[type="color"] {
+  height: 32px;
+  padding: 3px;
+}
+#inspector {
+  border-bottom: 1px solid #373b41;
+  padding-bottom: 16px;
+}
+#preview {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  width: 40%;
+  pointer-events: none;
+  border: 2px solid #ffc587;
+  z-index: 1;
+  box-sizing: content-box;
+}
+#preview:before {
+  content: attr(data-caption);
+  position: absolute;
+  bottom: 100%;
+  background: #ffc587;
+  color: #221c18;
+  font: bold 11px system-ui;
+  padding: 4px 8px;
+  left: -2px;
+  border-radius: 4px 4px 0 0;
+}
+#build {
+  display: flex;
+  gap: 6px;
+  padding: 0 12px 9px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#build[hidden] {
+  display: none;
+}
+#build input {
+  width: 72px;
+}
+#build label {
+  margin: 0;
+}
+#drawing {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+}
+#drawing text {
+  font: bold 12px system-ui;
+  paint-order: stroke;
+  stroke: #17212a;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  fill: #fff2db;
+}
+dialog {
+  background: #191c20;
+  color: inherit;
+  border: 1px solid #444d58;
+  border-radius: 12px;
+  padding: 22px;
+  width: 340px;
+}
+dialog::backdrop {
+  background: #03080bc9;
+}
+dialog input {
+  width: 100%;
+}
+dialog h2 {
+  margin: 0;
+}
+dialog .row,
+.openings {
+  margin-top: 16px;
+}
+.openings {
+  border-top: 1px solid #484e55;
+  padding-top: 12px;
+}
+#stage.drawing canvas {
+  cursor: crosshair;
+}
+#inspector .row button {
+  padding-inline: 3px;
+}
+@media (max-width: 1100px) {
+  header span {
+    display: none;
+  }
+  header {
+    gap: 6px;
+  }
+}
+#preview {
+  z-index: 3;
+}
+#reference {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  object-fit: contain;
+  opacity: 0.45;
+  pointer-events: none;
+  z-index: 1;
+}
+#photo {
+  font-size: 11px;
+}
+@media (max-width: 1000px) {
+  header button {
+    padding: 6px 4px;
+    font-size: 12px;
+  }
+}
+#reference {
+  width: var(--frame-width);
+  height: var(--frame-height);
+}
+nav {
+  flex-wrap: wrap;
+}
+#monitor,
+#wipe label {
+  position: absolute;
+  z-index: 5;
+  background: #0d1016ed;
+  color: #f5e8d8;
+  border: 1px solid #484743;
+  border-radius: 7px;
+  padding: 8px 11px;
+}
+#monitor {
+  left: 10px;
+  top: 10px;
+  font: 12px/1.6 monospace;
+  white-space: pre;
+  pointer-events: none;
+}
+#wipe label {
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+}
+#fraction {
+  width: min(22vw, 260px);
+  accent-color: #ffc587;
+  cursor: ew-resize;
+}
+#divider {
+  z-index: 4;
+  position: absolute;
+  left: var(--divider);
+  top: 50%;
+  height: var(--frame-height);
+  transform: translateY(-50%);
+  pointer-events: none;
+  border-left: 1px solid #ffc587;
+}
+#grassControl {
+  margin: 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#grass {
+  accent-color: #ffc587;
+  vertical-align: middle;
+}
+#textures:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 14px 9px;
+  color: #acaeb4;
+  font-size: 12px;
+}
+#textures label {
+  cursor: pointer;
+  margin: 0;
+  color: #e3ddcf;
+}
+#textures input {
+  accent-color: #ffc587;
+  vertical-align: middle;
+}
+#packButton {
+  padding: 4px 8px;
+}
+#textures {
+  flex-wrap: wrap;
+}
+#wear {
+  width: 100px;
+}
+#lighting {
+  border-bottom: 1px solid #373b42;
+  padding-bottom: 10px;
+  overflow: auto;
+  flex-shrink: 0;
+  max-height: 58%;
+}
+#lighting h3 {
+  padding: 10px 0;
+}
+#lighting button {
+  font-size: 11px;
+  padding: 4px 8px;
+}
+#lighting input {
+  padding: 0;
+  height: 12px;
+  accent-color: #ffc587;
+  margin: 5px 0 0;
+}
+#lighting output {
+  float: right;
+  color: #ffc587;
+  font-variant-numeric: tabular-nums;
+}
+#inspector input[type="checkbox"] {
+  width: auto;
+  accent-color: #ffc587;
+}

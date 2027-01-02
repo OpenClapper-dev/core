@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Stage · OpenClapper</title>
+  <link rel="stylesheet" href="./style.css" />
+  <header>
+    <strong><i>◩</i> Stage</strong><button id="bunker">Bunkerschanze</button
+    ><button id="undo">↶ Undo</button><button id="redo">↷ Redo</button>
+    <div class="space"></div>
+    <button id="new">New room</button><button id="draw">Draw walls</button>
+    <button id="reset">Reset bar</button><button id="load">Import JSON</button
+    ><input hidden type="file" id="file" accept=".json" /><button
+      class="accent"
+      id="save"
+    >
+      Save scene ↓
+    </button>
+  </header>
+  <main>
+    <aside>
+      <div id="lighting" hidden>
+        <h3>Lighting <button id="resetLook">Reset</button></h3>
+        <select id="look" aria-label="Lighting preset"></select>
+        <div id="controls"></div>
+      </div>
+      <h3>Scene <small id="count"></small></h3>
+      <select id="add">
+        <option value="">＋ Add object</option>
+      </select>
+      <div id="list"></div>
+    </aside>
+    <section>
+      <nav>
+        <div id="views">
+          <button>Orbit</button><button>Plan</button><button>Camera</button>
+        </div>
+        <div class="space"></div>
+        <select id="fidelity" aria-label="Fidelity">
+          <option>Blockout</option>
+          <option>Detailed</option>
+          <option>Textured</option>
+          <option>Cinematic</option>
+          <option id="split34" value="Compare34">Compare 3–4</option>
+          <option id="split" value="Compare">Compare 1–2</option>
+          <option id="split23" value="Compare23">Compare 2–3</option></select
+        ><button id="stats" aria-pressed="false">Stats</button>
+        <label id="grassControl" hidden
+          ><input id="grass" type="checkbox" checked /> Grass</label
+        >
+        <button id="toggle">Hide preview</button
+        ><select id="quality" aria-label="Render quality">
+          <option>Draft</option>
+          <option selected>Standard</option>
+          <option>High</option>
+        </select>
+      </nav>
+      <div id="textures" hidden>
+        <label
+          >Weathering
+          <input
+            id="wear"
+            type="range"
+            min="0"
+            max="1"
+            step=".01"
+            value="1" /></label
+        ><label
+          ><input id="decals" type="checkbox" checked /> Photo decals</label
+        ><span id="packState">Procedural</span
+        ><button id="packButton">Load texture pack</button
+        ><input id="packFile" type="file" accept=".json" hidden />
+      </div>
+      <div id="build" hidden>
+        <label
+          >Length
+          <input
+            id="length"
+            type="number"
+            placeholder="Auto"
+            min=".2"
+            max="200"
+            step=".01"
+        /></label>
+        <label
+          >Height
+          <input
+            type="number"
+            id="height"
+            min=".3"
+            max="30"
+            step=".1"
+            value="3" /></label
+        ><label
+          >Thickness
+          <input
+            type="number"
+            id="thick"
+            min=".03"
+            max="1"
+            step=".01"
+            value=".15" /></label
+        ><select id="snap">
+          <option value=".1">10 cm grid</option>
+          <option value=".5">50 cm grid</option>
+          <option value=".01">1 cm grid</option></select
+        ><button id="finish" class="accent">Done</button>
+      </div>
+      <div id="stage">
+        <output hidden id="monitor"></output>
+        <div hidden id="wipe">
+          <div id="divider"></div>
+          <label
+            ><span id="before">Blockout</span>
+            <input
+              aria-label="Comparison divider"
+              id="fraction"
+              type="range"
+              min="0"
+              max="100"
+              value="50"
+            />
+            <span id="after">Detailed</span></label
+          >
+        </div>
+        <div id="preview"></div>
+        <img id="reference" alt="Local camera reference" hidden />
+        <svg id="drawing"></svg>
+      </div>
+      <footer>
+        <span id="hint"></span>
+        <div class="space"></div>
+        <span>Metres</span>
+      </footer>
+    </section>
+    <aside>
+      <h3>Inspector</h3>
+      <div id="inspector"></div>
+      <h3>Live camera</h3>
+      <select id="camera"></select>
+      <p id="info"></p>
+      <button id="still">Export frame PNG</button>
+      <div id="compare" hidden>
+        <h3>Camera reference</h3>
+        <input
+          id="photo"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+        /><label
+          >Photo opacity<input
+            id="opacity"
+            type="range"
+            min="0"
+            max="1"
+            step=".01"
+            value=".45" /></label
+        ><button id="clearPhoto">Clear photo</button>
+        <p>Local overlay only. Excluded from saves and PNG exports.</p>
+      </div>
+    </aside>
+  </main>
+  <dialog id="room">
+    <form>
+      <h2>New room</h2>
+      <p>
+        Enter clear interior dimensions in metres. This replaces the scene. You
+        can undo it.
+      </p>
+      <label
+        >Width<input
+          name="width"
+          type="number"
+          value="8"
+          min="1"
+          max="100"
+          step=".01"
+          required /></label
+      ><label
+        >Depth<input
+          name="depth"
+          type="number"
+          value="6"
+          min="1"
+          max="100"
+          step=".01"
+          required /></label
+      ><label
+        >Height<input
+          name="height"
+          type="number"
+          value="3"
+          min="1"
+          max="30"
+          step=".01"
+          required /></label
+      ><label
+        >Wall thickness<input
+          name="thickness"
+          type="number"
+          value=".15"
+          min=".03"
+          max="1"
+          step=".01"
+          required
+      /></label>
+      <div class="row">
+        <button id="cancel" type="button">Cancel</button
+        ><button class="accent">Create room</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="kit">
+    <form>
+      <h2 id="kit-title"></h2>
+      <div id="dimensions"></div>
+      <div class="row">
+        <button id="dismiss" type="button">Cancel</button
+        ><button class="accent">Place object</button>
+      </div>
+    </form>
+  </dialog>
+  <script type="module" src="./main.js"></script>
+</html>

@@ -1,0 +1,618 @@
+import { looks, controls, readLook } from "./cinema.js";
+import { finishes, finishFor } from "./surfaces.js";
+import { bunker, vault, steelDoor, scaffold } from "./bunker.js";
+import { openingFor } from "./walls.js";
+let drawing = false,
+  lighting = readLook();
+import { room, bar, prop, readDocument } from "./model.js";
+import { viewport } from "./renderer.js";
+import { angleOfViewDeg } from "@openclapper/fov-math";
+
+const $ = (id) => document.getElementById(id);
+let items = bar(),
+  active = items.length - 2,
+  selected = active,
+  mode = "Orbit",
+  tool = "translate";
+const past = [],
+  future = [];
+const view = viewport(
+  $("stage"),
+  $("preview"),
+  select,
+  (patch) => edit((o) => Object.assign(o, patch)),
+  append,
+);
+function select(index) {
+  selected = index;
+  if (items[index].kind === "camera") active = index;
+  if (items[index].kind !== "prop" && tool === "scale") tool = "translate";
+  render();
+}
+function snapshot() {
+  return { items, active, selected, lighting };
+}
+function restore(s) {
+  if (s.lighting !== lighting) loadLook(s.lighting);
+  items = s.items;
+  active = s.active;
+  select(s.selected);
+}
+function remember(previous = snapshot()) {
+  past.push(previous);
+  if (past.length > 60) past.shift();
+  future.length = 0;
+  $("undo").disabled = false;
+  $("redo").disabled = true;
+}
+function change(data, index, cam = active, nextLook = lighting) {
+  try {
+    const next = readDocument({ version: 1, type: "scene", items: data });
+    remember();
+    restore({ items: next, selected: index, active: cam, lighting: nextLook });
+    return true;
+  } catch (e) {
+    alert(e.message);
+    render();
+  }
+}
+function edit(fn) {
+  const data = items.slice();
+  data[selected] = structuredClone(items[selected]);
+  try {
+    fn(data[selected]);
+  } catch (e) {
+    alert(e.message);
+    render();
+    return;
+  }
+  change(data, selected);
+}
+function history(from, to) {
+  if (from.length) {
+    view.restart();
+    to.push(snapshot());
+    restore(from.pop());
+  }
+}
+$("undo").onclick = () => history(past, future);
+$("redo").onclick = () => history(future, past);
+function append(o) {
+  return change([...items, o], items.length);
+}
+function duplicate() {
+  const o = structuredClone(items[selected]);
+  o.position[0] += 0.6;
+  o.name += " copy";
+  delete o.cutaway;
+  append(o);
+}
+function remove() {
+  if (items[selected].kind === "camera" && $("camera").length === 1) return;
+  const next = items.filter((_, i) => i !== selected);
+  const cam =
+    selected === active
+      ? next.findIndex((o) => o.kind === "camera")
+      : active - Number(selected < active);
+  change(next, cam, cam);
+}
+function button(text, action, active = false) {
+  const b = document.createElement("button");
+  b.textContent = text;
+  b.onclick = action;
+  b.classList.toggle("active", active);
+  return b;
+}
+function field(name, type, value, set) {
+  const label = document.createElement("label");
+  label.textContent = name;
+  const input = document.createElement("input");
+  input.type = type;
+  input.value = value;
+  input.step = "0.01";
+  input.setAttribute("aria-label", name);
+  input.onchange = () =>
+    edit((o) => set(o, type === "number" ? input.valueAsNumber : input.value));
+  $("inspector").append(label, input);
+  return input;
+}
+function inspector(o) {
+  const panel = $("inspector");
+  panel.replaceChildren();
+  field("Name", "text", o.name, (obj, v) => (obj.name = v));
+  const tools = document.createElement("div");
+  tools.id = "tools";
+  for (const [op, title] of [
+    ["translate", "Move"],
+    ["rotate", "Rotate"],
+    ["scale", "Scale"],
+  ]) {
+    const b = button(
+      title,
+      () => {
+        tool = op;
+        render();
+      },
+      op === tool,
+    );
+    b.disabled = op === "scale" && o.kind !== "prop";
+    tools.append(b);
+  }
+  panel.append(tools);
+  if (o.kind === "wall") wallInspector(o);
+  for (const [key, title] of [
+    ["position", "Position · m"],
+    ["rotation", "Rotation · °"],
+    ["scale", "Scale"],
+  ]) {
+    if (key === "rotation" && o.kind === "wall") {
+      field(
+        "Yaw · °",
+        "number",
+        +o.rotation[1].toFixed(4),
+        (obj, v) => (obj.rotation[1] = v),
+      );
+      continue;
+    }
+    if (key === "scale" && o.kind !== "prop") continue;
+    const label = document.createElement("label");
+    label.textContent = title + "  /  X Y Z";
+    const row = document.createElement("div");
+    row.className = "row";
+    panel.append(label, row);
+    o[key].forEach((value, i) => {
+      const input = document.createElement("input");
+      input.type = "number";
+      input.step = key === "rotation" ? 1 : 0.05;
+      input.value = value;
+      input.setAttribute("aria-label", key + " " + "XYZ"[i]);
+      input.onchange = () => edit((obj) => (obj[key][i] = input.valueAsNumber));
+      row.append(input);
+    });
+  }
+  if (o.kind === "camera") {
+    field("Lens · mm", "number", o.lens, (obj, v) => (obj.lens = v)).step = 1;
+    if ($("fidelity").value !== "Cinematic")
+      field(
+        "Daylight multiplier",
+        "number",
+        o.daylight ?? 1,
+        (obj, v) => (obj.daylight = v),
+      ).step = 0.05;
+    field(
+      "Active sensor width · mm",
+      "number",
+      o.width,
+      (obj, v) => (obj.width = v),
+    );
+    field(
+      "Frame aspect ratio",
+      "number",
+      o.aspect,
+      (obj, v) => (obj.aspect = v),
+    );
+  } else if (o.kind === "light") {
+    const spill = document.createElement("input");
+    spill.type = "checkbox";
+    spill.checked = !!o.spill;
+    spill.onchange = () => edit((obj) => (obj.spill = spill.checked));
+    const label = document.createElement("label");
+    label.append(spill, " Daylight spill");
+    panel.append(label);
+    field("Intensity", "number", o.power, (obj, v) => (obj.power = v)).step = 1;
+    field("Light color", "color", o.color, (obj, v) => (obj.color = v));
+  } else {
+    const caption = document.createElement("label");
+    caption.textContent = "Surface · Textured mode";
+    const finish = document.createElement("select");
+    finish.setAttribute("aria-label", "Surface");
+    for (const key of finishes)
+      finish.add(new Option(key, key, false, finishFor(o) === key));
+    finish.onchange = () => edit((obj) => (obj.finish = finish.value));
+    panel.append(caption, finish);
+    if (o.kind === "prop")
+      for (const c of new Set(o.parts.map((p) => p.color))) {
+        field("Material " + c, "color", c, (obj, v) =>
+          obj.parts.forEach((p) => {
+            if (p.color === c) p.color = v;
+          }),
+        );
+      }
+    panel.append(
+      button("Export object", () =>
+        save({ version: 1, type: "object", item: o }),
+      ),
+    );
+  }
+  const actions = document.createElement("div");
+  actions.className = "row";
+  actions.style.marginTop = "14px";
+  const del = button("Delete", remove);
+  del.disabled = o.kind === "camera" && $("camera").length === 1;
+  actions.append(button("Duplicate", duplicate), del);
+  panel.append(actions);
+}
+function render() {
+  $("undo").disabled = !past.length;
+  $("redo").disabled = !future.length;
+  $("list").replaceChildren();
+  $("camera").replaceChildren();
+  $("count").textContent = items.length;
+  items.forEach((o, i) => {
+    const b = button(o.name, () => select(i), i === selected);
+    const icon = document.createElement("span");
+    icon.textContent = { camera: "◩", prop: "◇", wall: "▰", light: "☼" }[
+      o.kind
+    ];
+    b.prepend(icon);
+    $("list").append(b);
+    if (o.kind === "camera")
+      $("camera").add(new Option(o.name, i, false, i === active));
+  });
+  $("list").children[selected].scrollIntoView({ block: "nearest" });
+  const cam = items[active];
+  $("info").textContent =
+    cam.lens +
+    " mm · " +
+    cam.aspect +
+    ":1 · " +
+    angleOfViewDeg(cam.width, cam.lens).toFixed(1) +
+    "° horizontal";
+  inspector(items[selected]);
+  for (const b of $("views").children)
+    b.classList.toggle("active", b.textContent === mode);
+  $("build").hidden = !drawing;
+  $("draw").classList.toggle("active", drawing);
+  $("toggle").hidden = mode === "Camera" || drawing;
+  $("compare").hidden = mode !== "Camera";
+  $("reference").hidden =
+    mode !== "Camera" || !$("reference").hasAttribute("src");
+  $("hint").textContent =
+    mode === "Camera"
+      ? "Adjust the camera in the inspector"
+      : mode === "Plan"
+        ? "Drag to pan · Scroll to zoom"
+        : "Drag to orbit · Right drag to pan · Scroll to zoom";
+  if (items.some((o) => o.label === "A · Gap room"))
+    $("hint").textContent =
+      "Bunkerschanze · Estimated scale · B–C link and D outline inferred";
+  if (drawing)
+    $("hint").textContent =
+      "Click corners · Centreline lengths · Right drag to pan · Esc to finish";
+  $("split34").disabled =
+    $("split23").disabled =
+    $("split").disabled =
+      mode !== "Camera";
+  if (mode !== "Camera" && $("fidelity").value === "Compare23")
+    $("fidelity").value = "Textured";
+  if (mode !== "Camera" && $("fidelity").value === "Compare34")
+    $("fidelity").value = "Cinematic";
+  $("lighting").hidden = !["Cinematic", "Compare34"].includes(
+    $("fidelity").value,
+  );
+  $("textures").hidden = ![
+    "Textured",
+    "Compare23",
+    "Cinematic",
+    "Compare34",
+  ].includes($("fidelity").value);
+  if (!$("textures").hidden && items.some((o) => o.decal)) ensurePack();
+
+  if (mode !== "Camera" && $("fidelity").value === "Compare")
+    $("fidelity").value = "Detailed";
+  $("grassControl").hidden =
+    $("fidelity").value === "Blockout" ||
+    !items.some((o) => o.detail === "bank");
+  view.update(
+    items,
+    selected,
+    active,
+    mode,
+    $("quality").value,
+    tool,
+    drawing,
+    $("fidelity").value,
+  );
+}
+for (const b of $("views").children)
+  b.onclick = () => {
+    drawing = false;
+    mode = b.textContent;
+    select(mode === "Camera" ? active : selected);
+  };
+$("toggle").onclick = () => {
+  const hidden = view.toggle();
+  $("toggle").textContent = hidden ? "Show preview" : "Hide preview";
+};
+$("quality").onchange = render;
+$("fidelity").onchange = render;
+$("grass").onchange = () => view.grass($("grass").checked);
+$("fraction").oninput = () => view.divide(+$("fraction").value / 100);
+$("stats").onclick = () => {
+  const on = $("monitor").hidden;
+  $("stats").setAttribute("aria-pressed", String(on));
+  $("stats").classList.toggle("active", on);
+  view.monitor(on);
+};
+$("camera").onchange = () => select(+$("camera").value);
+for (const name of [
+  "Box",
+  "Steel door",
+  "Vault",
+  "Support frame",
+  "Wall",
+  "Table",
+  "Stool",
+  "Actor",
+  "Camera",
+  "Light",
+])
+  $("add").add(new Option(name, name));
+$("add").onchange = () => {
+  const key = $("add").value;
+  const kit = {
+    "Steel door": [steelDoor, ["Width", "Height"], [1.12, 2.08]],
+    Vault: [vault, ["Width", "Depth", "Rise"], [3, 5.5, 0.48]],
+    "Support frame": [scaffold, ["Width", "Height"], [1.6, 2.25]],
+  }[key];
+  if (!kit) append(prop(key));
+  else {
+    const [make, names, defaults] = kit;
+    $("kit-title").textContent = key;
+    $("dimensions").replaceChildren();
+    names.forEach((name, i) => {
+      const label = document.createElement("label");
+      label.textContent = name + " · m";
+      const input = document.createElement("input");
+      Object.assign(input, {
+        type: "number",
+        name,
+        required: true,
+        min: 0.2,
+        max: 12,
+        step: 0.01,
+        value: defaults[i],
+      });
+      label.append(input);
+      $("dimensions").append(label);
+    });
+    $("kit").querySelector("form").onsubmit = (e) => {
+      e.preventDefault();
+      const values = Array.from(new FormData(e.target).values(), Number);
+      if (append(make(...values))) $("kit").close();
+    };
+    $("kit").showModal();
+  }
+  $("add").value = "";
+};
+$("reset").onclick = () => {
+  clearReference();
+  drawing = false;
+  mode = "Orbit";
+  const data = bar();
+  change(data, data.length - 2, data.length - 2);
+  view.fit(9, 7);
+};
+function download(href, name) {
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = name;
+  a.click();
+}
+function save(doc) {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" }),
+  );
+  download(url, "stage-" + doc.type + ".json");
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+$("save").onclick = () => save({ version: 1, type: "scene", items, lighting });
+$("still").onclick = () => download(view.still(), "frame.png");
+$("load").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const file = $("file").files[0];
+  $("file").value = "";
+  if (!file) return;
+  try {
+    if (file.size > 5000000) throw Error("Maximum file size is 5 MB.");
+    const doc = JSON.parse(await file.text());
+    const data = readDocument(doc);
+    if (doc.type === "object") append(data[0]);
+    else {
+      drawing = false;
+      clearReference();
+      const cam = data.findIndex((o) => o.kind === "camera");
+      change(data, cam, cam, readLook(doc.lighting));
+    }
+  } catch (e) {
+    alert(e.message);
+  }
+};
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && drawing && !$("room").open) {
+    $("finish").click();
+    return;
+  }
+  if (e.target.matches("input,select")) return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+    e.preventDefault();
+    $(e.shiftKey ? "redo" : "undo").click();
+  } else if (e.key === "Delete") remove();
+});
+render();
+
+function wallInspector(o) {
+  for (const [key, name] of [
+    ["length", "Centreline length · m"],
+    ["height", "Height · m"],
+    ["thickness", "Thickness · m"],
+  ]) {
+    field(name, "number", +o[key].toFixed(5), (w, v) => (w[key] = v));
+  }
+  field("Wall color", "color", o.color, (w, v) => (w.color = v));
+  const actions = document.createElement("div");
+  actions.className = "row openings";
+  for (const type of ["door", "window"])
+    actions.append(
+      button("+ " + type, () =>
+        edit((w) => w.openings.push(openingFor(w, type))),
+      ),
+    );
+  $("inspector").append(actions);
+  o.openings.forEach((p, i) => {
+    const heading = document.createElement("h3");
+    heading.textContent = p.type + " " + (i + 1);
+    heading.append(
+      button("Remove", () => edit((w) => w.openings.splice(i, 1))),
+    );
+    $("inspector").append(heading);
+    for (const [key, name] of [
+      ["offset", "From white dot"],
+      ["width", "Width"],
+      ["height", "Opening height"],
+      ["sill", "Sill"],
+    ]) {
+      if (key === "sill" && p.type === "door") continue;
+      field(
+        name + " · m",
+        "number",
+        p[key],
+        (w, v) => (w.openings[i][key] = v),
+      );
+    }
+  });
+}
+$("draw").onclick = () => {
+  drawing = !drawing;
+  mode = "Plan";
+  render();
+};
+$("finish").onclick = () => {
+  drawing = false;
+  render();
+};
+$("new").onclick = () => $("room").showModal();
+$("cancel").onclick = () => $("room").close();
+$("room").querySelector("form").onsubmit = (e) => {
+  e.preventDefault();
+  const [width, depth, height, thickness] = Array.from(
+    new FormData(e.target).values(),
+    Number,
+  );
+  $("room").close();
+  clearReference();
+  $("height").value = height;
+  $("thick").value = thickness;
+  drawing = false;
+  mode = "Plan";
+  change(room(width, depth, height, thickness), 3, 0);
+  view.fit(width + thickness, depth + thickness);
+};
+$("bunker").onclick = () => {
+  clearReference();
+  drawing = false;
+  mode = "Camera";
+  change(bunker(), 0, 0);
+  view.fit(14, 15, 3);
+};
+
+$("dismiss").onclick = () => $("kit").close();
+
+function clearReference() {
+  const image = $("reference");
+  if (image.hasAttribute("src")) URL.revokeObjectURL(image.src);
+  image.removeAttribute("src");
+  image.hidden = true;
+  $("photo").value = "";
+}
+$("clearPhoto").onclick = clearReference;
+$("reference").onerror = () => {
+  clearReference();
+  alert("Unable to display this photo.");
+};
+$("photo").onchange = () => {
+  const file = $("photo").files[0];
+  if (!file) return;
+  clearReference();
+  $("reference").src = URL.createObjectURL(file);
+  $("reference").hidden = mode !== "Camera";
+};
+$("opacity").oninput = () => {
+  $("reference").style.opacity = $("opacity").value;
+};
+
+$("wear").oninput = () => view.weather(+$("wear").value);
+let packState = "idle";
+async function ensurePack(file) {
+  if (
+    packState === "loading" ||
+    packState === "ready" ||
+    (!file && packState !== "idle")
+  )
+    return;
+  packState = "loading";
+  $("packState").textContent = "Loading…";
+  try {
+    if (file && file.size > 8000000) throw Error("Oversized pack");
+    if (!file && !import.meta.env.DEV) throw Error("Local pack required");
+    const data = file
+      ? JSON.parse(await file.text())
+      : await (await fetch("/references/bunker.json")).json();
+    await view.loadPack(data);
+    packState = "ready";
+    $("packState").textContent = "8 local maps";
+    $("packButton").hidden = true;
+  } catch {
+    packState = "missing";
+    $("packState").textContent = file
+      ? "Invalid pack · procedural fallback"
+      : "Procedural · local pack missing";
+  }
+}
+$("packButton").onclick = () => $("packFile").click();
+$("packFile").onchange = () => {
+  const file = $("packFile").files[0];
+  if (file) ensurePack(file);
+  $("packFile").value = "";
+};
+$("decals").onchange = () => view.photos($("decals").checked);
+
+for (const name of Object.keys(looks)) $("look").add(new Option(name, name));
+function loadLook(settings) {
+  lighting = settings;
+  $("look").value = lighting.preset;
+  $("controls").replaceChildren();
+  for (const [key, title, min, max, step, unit] of controls) {
+    const label = document.createElement("label"),
+      output = document.createElement("output"),
+      slider = document.createElement("input");
+    Object.assign(slider, {
+      type: "range",
+      min,
+      max,
+      step,
+      value: settings[key],
+    });
+    slider.setAttribute("aria-label", title);
+    output.value = slider.value + unit;
+    let previous;
+    slider.oninput = () => {
+      previous ??= snapshot();
+      lighting = { ...lighting, [key]: slider.valueAsNumber };
+      output.value = slider.value + unit;
+      view.setLook(lighting);
+    };
+    slider.onchange = () => {
+      if (previous) remember(previous);
+      previous = null;
+    };
+    label.append(output, title, slider);
+    $("controls").append(label);
+  }
+  view.setLook(settings);
+}
+$("look").onchange = $("resetLook").onclick = () => {
+  remember();
+  loadLook(readLook({ preset: $("look").value }));
+};
+loadLook(lighting);
