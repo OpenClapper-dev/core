@@ -14,8 +14,8 @@ import { clock, type Entry } from "./route";
 import { Turnstile } from "./Turnstile";
 
 interface Sent { what: "confirm" | "reset"; email: string; again: string; wait: number }
-/** After a form, the same for an address that is new and one that is known. */
-function CheckMail({ sent: { what, email, again, wait }, other }: { sent: Sent; other: () => void }) {
+/** After a form, the same for an address that is new and one that is known. `other`: to the form again, where the installation has it. */
+function CheckMail({ sent: { what, email, again, wait }, other }: { sent: Sent; other?: () => void }) {
   const [left, setLeft] = useLeft(wait), [notice, setNotice] = useState<ComponentChildren>(null), [spent, setSpent] = useState(false), [busy, setBusy] = useState(false);
   const send = async () => {
     if (busy) return;
@@ -24,12 +24,12 @@ function CheckMail({ sent: { what, email, again, wait }, other }: { sent: Sent; 
       const b = e instanceof ApiError ? e.body : {};
       if (b.reason === "wait") setLeft(Number(b.retry_after));
       else if (b.reason === "spent") setSpent(true);
-      else if (b.reason === "gone") other();
+      else if (b.reason === "gone") (other ?? (() => go("#/")))();
       else setNotice(refusal(e));
     } finally { setBusy(false); }
   };
   return (
-    <Page notice={notice} links={<>{what === "confirm" && <Link role="button" href="#/register" onClick={(e) => { e.preventDefault(); other(); }}>Use another address</Link>}<ToSignIn /></>}>
+    <Page notice={notice} links={<>{what === "confirm" && other && <Link role="button" href="#/register" onClick={(e) => { e.preventDefault(); other(); }}>Use another address</Link>}<ToSignIn /></>}>
       <BootTitle icon="mail">Check your mail</BootTitle>
       {what === "confirm"
         ? <BootText>We sent a mail to <strong>{email}</strong>. Open the link in it to confirm your address and set your password. It works for 24 hours.</BootText>
@@ -77,14 +77,15 @@ function Register() {
  * confirms the address. Opening the page changes nothing, so a mail scanner that does confirms nothing.
  */
 function Confirm({ token }: { token: string }) {
+  const options = useOptions();
   const [is, setIs] = useState<ConfirmLink | null>(null), [pw, setPw] = useState(""), [again, setAgain] = useState(""), [wrong, setWrong] = useState<string | null>(null);
   const [notice, setNotice] = useState<ComponentChildren>(null), [sent, setSent] = useState<Sent | null>(null), [busy, setBusy] = useState(false), [round, setRound] = useState(0);
   useEffect(() => { checkConfirm(token).then(setIs, (e) => setNotice(refusal(e))); }, [token, round]);
-  if (sent) return <CheckMail sent={sent} other={() => go("#/register")} />;
+  if (sent) return <CheckMail sent={sent} other={options?.registration ? () => go("#/register") : undefined} />;
   if (!is) return notice ? <Page notice={notice} links={<ToSignIn />}><Button onClick={() => { setNotice(null); setRound((n) => n + 1); }}>Try again</Button></Page> : <Page><Spinner /></Page>;
   if (is.state === "confirmed") return <Page><BootTitle icon="success">Your email is confirmed</BootTitle><BootText>An administrator now decides on your account. A mail to <strong>{is.email}</strong> tells you when you can sign in, in the Studio and in the phone app.</BootText><BootText>You can close this page.</BootText></Page>;
   if (is.state === "used") return <Page links={<ToSignIn />}><BootTitle icon="success">Your email is confirmed already</BootTitle><BootText>This link was used before. If an administrator has approved your account, you can sign in; else a mail tells you when.</BootText></Page>;
-  if (is.state === "unknown") return <Page links={<><Link href="#/register">Create an account</Link><ToSignIn /></>}><BootTitle icon="warning">This link does not work</BootTitle><BootText>It is incomplete, a newer registration replaced it, or the registration was deleted because it was not confirmed within 7 days.</BootText></Page>;
+  if (is.state === "unknown") return <Page links={<>{options?.registration && <Link href="#/register">Create an account</Link>}<ToSignIn /></>}><BootTitle icon="warning">This link does not work</BootTitle><BootText>It is incomplete, a newer registration replaced it, or the registration was deleted because it was not confirmed within 7 days.</BootText></Page>;
   const { email } = is;
   if (is.state === "expired") {
     const renew = async () => {
@@ -95,7 +96,7 @@ function Confirm({ token }: { token: string }) {
         if (e instanceof ApiError && e.body.reason === "wait") setSent({ what: "confirm", email, again: token, wait: Number(e.body.retry_after) }); else setNotice(refusal(e));
       } finally { setBusy(false); }
     };
-    return <Page notice={notice} links={<ToSignIn />}><BootTitle icon="clock">This link is too old</BootTitle><BootText>A link to confirm an address works for 24 hours.</BootText><Button variant="primary" icon="send" loading={busy} onClick={() => void renew()}>Send a new link</Button></Page>;
+    return <Page notice={notice} links={<ToSignIn />}><BootTitle icon="clock">This link is too old</BootTitle><BootText>A link to confirm an address works for 24 hours.</BootText>{options?.reset && <Button variant="primary" icon="send" loading={busy} onClick={() => void renew()}>Send a new link</Button>}</Page>;
   }
   const submit = async () => {
     if (busy || !newPasswordReady(pw, again)) return;
@@ -142,11 +143,12 @@ function Forgot() {
 
 /** What the link of that mail opens. */
 function Reset({ token }: { token: string }) {
+  const options = useOptions();
   const [is, setIs] = useState<{ email: string } | "gone" | "done" | null>(null), [pw, setPw] = useState(""), [again, setAgain] = useState("");
   const [wrong, setWrong] = useState<string | null>(null), [notice, setNotice] = useState<ComponentChildren>(null), [busy, setBusy] = useState(false), [round, setRound] = useState(0);
   const gone = (e: unknown) => e instanceof ApiError && e.status === 410;
   useEffect(() => { checkReset(token).then(setIs, (e) => { if (gone(e)) setIs("gone"); else setNotice(refusal(e)); }); }, [token, round]);
-  if (is === "gone") return <Page links={<ToSignIn />}><BootTitle icon="clock">This link does not work any more</BootTitle><BootText>A link to set a new password works once, for 1 hour.</BootText><Button variant="primary" icon="send" onClick={() => go("#/forgot")}>Send a new link</Button></Page>;
+  if (is === "gone") return <Page links={<ToSignIn />}><BootTitle icon="clock">This link does not work any more</BootTitle><BootText>A link to set a new password works once, for 1 hour.{options && !options.reset && " An administrator can give you a new password."}</BootText>{options?.reset && <Button variant="primary" icon="send" onClick={() => go("#/forgot")}>Send a new link</Button>}</Page>;
   if (is === "done") return <Page><BootTitle icon="success">Your password is changed</BootTitle><BootText>Sign in with the new one, also on your phone.</BootText><Button variant="primary" icon="login" onClick={() => go("#/")}>Sign in</Button></Page>;
   if (!is) return notice ? <Page notice={notice} links={<ToSignIn />}><Button onClick={() => { setNotice(null); setRound((n) => n + 1); }}>Try again</Button></Page> : <Page><Spinner /></Page>;
   const submit = async () => {
