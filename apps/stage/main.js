@@ -1,3 +1,5 @@
+import { readShots, shotFromCamera } from "./shots.js";
+import { shotPanel, showShot } from "./review.jsx";
 import { mountStage } from "./shell.jsx";
 import { placement, refresh, packScene } from "./placements.js";
 import { aimAt } from "./practical.js";
@@ -16,6 +18,7 @@ import { angleOfViewDeg } from "@openclapper/fov-math";
 
 mountStage();
 const $ = (id) => document.getElementById(id);
+let shots = [];
 let items = bar(),
   active = items.length - 2,
   selected = active,
@@ -39,10 +42,11 @@ function select(index) {
   render();
 }
 function snapshot() {
-  return { items, active, selected, lighting };
+  return { items, active, selected, lighting, shots };
 }
 function restore(s) {
   if (s.lighting !== lighting) loadLook(s.lighting);
+  shots = s.shots;
   items = s.items;
   active = s.active;
   select(s.selected);
@@ -54,11 +58,23 @@ function remember(previous = snapshot()) {
   $("undo").disabled = false;
   $("redo").disabled = true;
 }
-function change(data, index, cam = active, nextLook = lighting) {
+function change(
+  data,
+  index,
+  cam = active,
+  nextLook = lighting,
+  nextShots = shots,
+) {
   try {
     const next = readDocument({ version: 1, type: "scene", items: data });
     remember();
-    restore({ items: next, selected: index, active: cam, lighting: nextLook });
+    restore({
+      items: next,
+      selected: index,
+      active: cam,
+      lighting: nextLook,
+      shots: nextShots,
+    });
     return true;
   } catch (e) {
     alert(e.message);
@@ -583,7 +599,40 @@ function inspector(o) {
   actions.append(button("Duplicate", duplicate), del);
   panel.append(actions);
 }
+function updateShots(next) {
+  remember();
+  shots = next;
+  render();
+}
+function review(index) {
+  const shot = shots[index];
+  showShot({
+    shot,
+    index,
+    count: shots.length,
+    picture: view.still(shot.camera, true),
+    review,
+    save: download,
+    rename: (name) => {
+      if (name && name !== shots[index].name)
+        updateShots(shots.map((s, i) => (i === index ? { ...s, name } : s)));
+    },
+    load: () => append({ ...shot.camera, name: shots[index].name }),
+    remove: () => updateShots(shots.filter((s) => s.id !== shot.id)),
+  });
+}
 function render() {
+  shotPanel({
+    shots,
+    review,
+    create: () => {
+      let n = shots.length + 1;
+      while (shots.some((s) => s.name === "Shot " + String(n).padStart(3, "0")))
+        n++;
+      updateShots([...shots, shotFromCamera(items[active], n)]);
+      review(shots.length - 1);
+    },
+  });
   $("undo").disabled = !past.length;
   $("redo").disabled = !future.length;
   $("list").replaceChildren();
@@ -768,7 +817,7 @@ $("reset").onclick = () => {
   drawing = false;
   mode = "Orbit";
   const data = bar();
-  change(data, data.length - 2, data.length - 2);
+  change(data, data.length - 2, data.length - 2, lighting, []);
   view.fit(9, 7);
 };
 function download(href, name) {
@@ -784,7 +833,7 @@ function save(doc) {
   download(url, "stage-" + doc.type + ".json");
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
-$("save").onclick = () => save(packScene(items, lighting));
+$("save").onclick = () => save({ ...packScene(items, lighting), shots });
 function pickSource(id) {
   const input = document.createElement("input");
   input.type = "file";
@@ -835,7 +884,7 @@ $("file").onchange = async () => {
       drawing = false;
       clearReference();
       const cam = data.findIndex((o) => o.kind === "camera");
-      change(data, cam, cam, readLook(doc.lighting));
+      change(data, cam, cam, readLook(doc.lighting), readShots(doc.shots));
     }
   } catch (e) {
     alert(e.message);
@@ -846,7 +895,11 @@ window.addEventListener("keydown", (e) => {
     $("finish").click();
     return;
   }
-  if (e.target.matches("input,select")) return;
+  if (
+    document.querySelector("dialog[open]") ||
+    e.target.matches("input,select")
+  )
+    return;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
     e.preventDefault();
     $(e.shiftKey ? "redo" : "undo").click();
@@ -918,7 +971,7 @@ $("room").querySelector("form").onsubmit = (e) => {
   $("thick").value = thickness;
   drawing = false;
   mode = "Plan";
-  change(room(width, depth, height, thickness), 3, 0);
+  change(room(width, depth, height, thickness), 3, 0, lighting, []);
   view.fit(width + thickness, depth + thickness);
 };
 let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -942,6 +995,7 @@ $("night").onclick = () => {
     data.findIndex((o) => o.fixture === "mc"),
     7,
     readLook({ preset: "Moonlight", fixtures: 1 }),
+    [],
   );
   view.fit(14, 15, 3);
 };
@@ -949,7 +1003,7 @@ $("bunker").onclick = () => {
   clearReference();
   drawing = false;
   mode = "Camera";
-  change(bunker(), 0, 0);
+  change(bunker(), 0, 0, lighting, []);
   view.fit(14, 15, 3);
 };
 

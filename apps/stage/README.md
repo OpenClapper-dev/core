@@ -124,3 +124,9 @@ Use **Import JSON** for direct material edits or **Place Stage…** for linked c
 ## Editor shell
 
 The standalone editor mounts the shared Graphite AppFrame, menu, toolbar actions and theme in shell.jsx. It follows the system colour scheme. The scene and inspector are still standalone DOM controls using the shared styling. Save and Import operate on local files. Studio project storage, locks and its window manager are separate integration work.
+
+## Shot drafts
+
+Choose **Create shot from view** under the scene list to capture the active camera. Review always uses Cinematic. Enter a shot name, step between drafts or export the displayed PNG. **Copy to new camera** returns that framing to the editable scene without moving the original camera.
+
+Drafts keep their own camera transforms, optics and focus. Reopening one renders the current scenery and lighting. Save scene includes the draft records without embedded previews or reference photos. These are local drafts inside the standalone document. They do not create or alter Studio shot files. There is no separate animation clock.

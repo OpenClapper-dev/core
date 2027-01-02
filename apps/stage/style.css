@@ -68,7 +68,7 @@ main input:not([type="checkbox"]):not([type="range"]),
 main select,
 dialog input,
 dialog select,
-dialog button {
+dialog button:not(.oc-btn) {
   min-width: 0;
   height: var(--control-h);
   border: 1px solid var(--border-control);
@@ -79,7 +79,7 @@ dialog button {
   padding: 0 7px;
 }
 main select,
-dialog button {
+dialog button:not(.oc-btn) {
   cursor: pointer;
 }
 aside select,
@@ -441,4 +441,43 @@ nav {
 }
 #shell .oc-toolbar button {
   flex-shrink: 0;
+}
+#shots {
+  border-top: 1px solid var(--border-divider);
+  overflow: auto;
+  max-height: 28%;
+  flex: none;
+}
+#shots button {
+  width: 100%;
+  margin-bottom: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#review {
+  width: min(90vw, 1024px);
+}
+#review img {
+  display: block;
+  width: 100%;
+  max-height: 58vh;
+  object-fit: contain;
+  background: black;
+  margin: 12px 0;
+}
+#review .row {
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+#review .oc-btn {
+  flex: 0 1 auto;
+}
+#review .oc-input {
+  width: 100%;
+}
+#review .oc-input__el {
+  border: none;
+  background: transparent;
+  padding: 0;
 }

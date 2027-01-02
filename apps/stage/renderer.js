@@ -439,8 +439,13 @@ export function viewport(host, preview, select, commit, addWall) {
     const cam = override ?? items[active],
       group = groups[active];
     const main = mode === "Plan" ? plan : orbit;
-    shot.position.copy(group.position);
-    shot.quaternion.copy(group.quaternion);
+    if (override) {
+      shot.position.fromArray(cam.position);
+      shot.rotation.set(...cam.rotation.map((n) => n * rad), "YXZ");
+    } else {
+      shot.position.copy(group.position);
+      shot.quaternion.copy(group.quaternion);
+    }
     shot.aspect = cam.aspect;
     shot.fov = angleOfViewDeg(cam.width / cam.aspect, cam.lens);
     shot.updateProjectionMatrix();
@@ -739,23 +744,37 @@ export function viewport(host, preview, select, commit, addWall) {
       invalidate();
       return hidePreview;
     },
-    still(override) {
-      const old = mode;
-      mode = "Camera";
-      draw(override);
-      const out = document.createElement("canvas");
-      out.width = Math.min(canvas.width, canvas.height * shot.aspect);
-      out.height = out.width / shot.aspect;
-      out
-        .getContext("2d")
-        .drawImage(
-          canvas,
-          (out.width - canvas.width) / 2,
-          (out.height - canvas.height) / 2,
-        );
-      mode = old;
-      if (!trace.active) invalidate();
-      return out.toDataURL();
+    still(override, cinematic = false) {
+      const old = mode,
+        previous = fidelity,
+        split = compare;
+      try {
+        if (cinematic) {
+          compare = false;
+          fidelity = "Cinematic";
+          showLevel(fidelity);
+        }
+        mode = "Camera";
+        draw(override);
+        const out = document.createElement("canvas");
+        out.width = Math.min(canvas.width, canvas.height * shot.aspect);
+        out.height = out.width / shot.aspect;
+        out
+          .getContext("2d")
+          .drawImage(
+            canvas,
+            (out.width - canvas.width) / 2,
+            (out.height - canvas.height) / 2,
+          );
+        return out.toDataURL();
+      } finally {
+        mode = old;
+        fidelity = previous;
+        compare = split;
+        if (cinematic) showLevel(split ? leftLevel : fidelity);
+        if (!trace.active) invalidate();
+        else if (cinematic) draw();
+      }
     },
   };
 }

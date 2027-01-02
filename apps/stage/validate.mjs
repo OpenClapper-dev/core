@@ -1,3 +1,4 @@
+import { readShots } from "./shots.js";
 import { readFile, stat } from "node:fs/promises";
 import { readDocument } from "./model.js";
 import { readLook } from "./cinema.js";
@@ -12,7 +13,10 @@ for (const path of paths) {
       throw Error("Maximum file size is 5 MB.");
     const doc = JSON.parse(await readFile(path, "utf8"));
     const items = readDocument(doc);
-    if (doc.type === "scene") readLook(doc.lighting);
+    if (doc.type === "scene") {
+      readLook(doc.lighting);
+      readShots(doc.shots);
+    }
     console.log(path, doc.type, items.length, "top-level items");
   } catch (e) {
     console.error(path, e.message);
