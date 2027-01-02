@@ -65,7 +65,7 @@ export function Users({ users, act }: { users: AdminUser[]; act: Act }) {
         <Table columns={[{ key: "who", label: "Account" }, { key: "status", label: "Status", width: 120 }, { key: "features", label: "Features", width: 160 }, { key: "sessions", label: "Sessions", numeric: true, width: 80 }, { key: "seen", label: "Last seen", width: 110 }, { key: "ws", label: "Workspaces", numeric: true, width: 100 }, { key: "created", label: "Created", width: 110 }, { key: "act", label: "", width: 340 }]}
           rows={list.map((u) => ({
             id: u.id,
-            who: <span className="adm-who"><strong>{u.name ?? u.email}</strong>{u.name && <span className="adm-meta">{u.email}</span>}{u.no_password && <Badge>No password</Badge>}</span>,
+            who: <span className="adm-who"><strong>{u.name ?? u.email}</strong>{u.name && <span className="adm-meta">{u.email}</span>}{u.no_password && u.status !== "unconfirmed" && <Badge>No password</Badge>}</span>,
             status: STATUS[u.status],
             features: u.features.length ? u.features.map((f) => <Badge key={f} icon="extension">{FEATURES[f as Feature] ?? f}</Badge>) : <span className="adm-meta">None</span>,
             sessions: u.sessions, seen: day(u.last_seen), ws: u.workspaces, created: day(u.created_at),

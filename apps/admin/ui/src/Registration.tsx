@@ -1,6 +1,6 @@
 /** Registration in the admin board (#749): who waits with Approve and Reject, and the installation's settings for it. */
 import { useEffect, useState } from "preact/hooks";
-import { Badge, Banner, Button, Confirm, Dialog, FormField, NumberInput, Segmented, Switch, Table, TextInput } from "@openclapper/design";
+import { Badge, Banner, Button, Checkbox, Confirm, Dialog, FormField, NumberInput, Segmented, Switch, Table, TextInput } from "@openclapper/design";
 import { emailProblem, MAX_WAITING, type RegistrationSettings } from "@openclapper/model";
 import type { Act } from "./Accounts";
 import { approveUser, putRegistration, rejectUser, sendTestMail, type AdminUser, type MailResult, type Settings } from "./api";
@@ -14,13 +14,26 @@ export function Approve({ user, act, onClose }: { user: AdminUser; act: Act; onC
   const approve = () => { onClose(); void act(async () => { const r = await approveUser(user.id); toast(`${user.email} can sign in, ${told(r)}`, r === "failed" ? "warning" : "success"); }); };
   return <Confirm fixed title={`Approve ${user.email}?`} message="They can sign in from now on and get a workspace of their own. A mail tells them." confirmLabel="Approve" onCancel={onClose} onConfirm={approve} />;
 }
-function Reject({ user, mail, act, onClose }: { user: AdminUser; mail: boolean; act: Act; onClose: () => void }) {
-  const [tell, setTell] = useState(mail);
-  const reject = () => { onClose(); void act(async () => { const r = await rejectUser(user.id, tell); toast(`${user.email} is rejected, ${told(r)}`, r === "failed" ? "warning" : "success"); }); };
+/** How many addresses the dialog names. */
+const NAMED = 8;
+/** Asks, and rejects one or several, each on its own: one that cannot be rejected any more holds up no other. */
+function Reject({ users, mail, act, onClose }: { users: AdminUser[]; mail: boolean; act: Act; onClose: () => void }) {
+  const [tell, setTell] = useState(mail), one = users.length === 1 ? users[0] : null;
+  const reject = () => {
+    onClose();
+    void act(async () => {
+      if (one) { const r = await rejectUser(one.id, tell); toast(`${one.email} is rejected, ${told(r)}`, r === "failed" ? "warning" : "success"); return; }
+      const failed: string[] = [];
+      let unsent = 0;
+      for (const u of users) { try { if ((await rejectUser(u.id, tell)) === "failed") unsent++; } catch { failed.push(u.email); } }
+      toast([`${users.length - failed.length} of ${users.length} rejected`, ...(unsent ? [`${unsent} ${unsent === 1 ? "mail was" : "mails were"} not sent`] : []), ...(failed.length ? [`not rejected: ${failed.slice(0, 3).join(", ")}${failed.length > 3 ? "…" : ""}`] : [])].join(" · "), failed.length || unsent ? "warning" : "success");
+    });
+  };
   return (
-    <Dialog fixed role="alertdialog" title={`Reject ${user.email}?`} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="danger" icon="ban" onClick={reject}>Reject</Button></>}>
+    <Dialog fixed role="alertdialog" title={one ? `Reject ${one.email}?` : `Reject ${users.length} registrations?`} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="danger" icon="ban" onClick={reject}>Reject</Button></>}>
       <div className="adm-dialog">
-        <span>They cannot sign in, and this address cannot register again for 30 days. After that their email, name and password are deleted. Until then you can approve them after all.</span>
+        {!one && <span className="adm-meta">{users.slice(0, NAMED).map((u) => u.email).join(", ")}{users.length > NAMED ? ` and ${users.length - NAMED} more` : ""}</span>}
+        <span>They cannot sign in, and {one ? "this address" : "these addresses"} cannot register again for 30 days. After that their email, name and password are deleted. Until then you can approve them after all.</span>
         <Switch checked={tell} disabled={!mail} onChange={setTell}>Tell them by mail</Switch>
       </div>
     </Dialog>
@@ -29,22 +42,29 @@ function Reject({ user, mail, act, onClose }: { user: AdminUser; mail: boolean; 
 
 /** Who confirmed their address and waits for the operator. Not there while nobody waits and registration is off. */
 export function Waiting({ list, settings, act }: { list: AdminUser[]; settings: Settings; act: Act }) {
-  const [asks, setAsks] = useState<{ what: "approve" | "reject"; user: AdminUser } | null>(null);
-  const mail = settings.mail.from !== null, close = () => setAsks(null);
+  const [approving, setApproving] = useState<AdminUser | null>(null), [rejecting, setRejecting] = useState<AdminUser[] | null>(null), [picked, setPicked] = useState<string[]>([]);
+  // Who was decided on meanwhile is picked no more.
+  const chosen = list.filter((u) => picked.includes(u.id));
+  const mail = settings.mail.from !== null;
   if (!list.length && (settings.registration.mode === "off" || !mail)) return null;
   return (
-    <Section icon="hourglass" title={`Waiting for approval · ${list.length}`}>
+    <Section icon="hourglass" title={`Waiting for approval · ${list.length}`} action={list.length > 1 && (
+      <span className="adm-line">
+        <Checkbox checked={chosen.length === list.length} indeterminate={chosen.length > 0 && chosen.length < list.length} onChange={(on) => setPicked(on ? list.map((u) => u.id) : [])}>Select all</Checkbox>
+        <Button size="sm" variant="quiet" icon="ban" disabled={!chosen.length} onClick={() => setRejecting(chosen)}>{chosen.length ? `Reject ${chosen.length} selected` : "Reject selected"}</Button>
+      </span>
+    )}>
       {list.length === 0 ? <div className="adm-pad"><span className="adm-meta">Nobody is waiting. Who registers and confirms their email shows here.</span></div> : (
         <div className="adm-scroll">
-          <Table columns={[{ key: "who", label: "Account" }, { key: "registered", label: "Registered", width: 170 }, { key: "confirmed", label: "Email confirmed", width: 170 }, { key: "act", label: "", width: 220 }]}
+          <Table columns={[...(list.length > 1 ? [{ key: "pick", label: "", width: 36 }] : []), { key: "who", label: "Account" }, { key: "registered", label: "Registered", width: 170 }, { key: "confirmed", label: "Email confirmed", width: 170 }, { key: "act", label: "", width: 220 }]}
             rows={list.map((u) => ({
-              id: u.id, who: <span className="adm-who"><strong>{u.name ?? u.email}</strong>{u.name && <span className="adm-meta">{u.email}</span>}</span>, registered: moment(u.created_at), confirmed: moment(u.confirmed_at),
-              act: <span className="adm-act"><Button size="sm" variant="primary" icon="check" onClick={() => setAsks({ what: "approve", user: u })}>Approve</Button><Button size="sm" variant="quiet" icon="ban" onClick={() => setAsks({ what: "reject", user: u })}>Reject</Button></span>,
+              id: u.id, pick: <Checkbox aria-label={`Select ${u.email}`} checked={picked.includes(u.id)} onChange={(on) => setPicked(on ? [...picked, u.id] : picked.filter((x) => x !== u.id))} />, who: <span className="adm-who"><strong>{u.name ?? u.email}</strong>{u.name && <span className="adm-meta">{u.email}</span>}</span>, registered: moment(u.created_at), confirmed: moment(u.confirmed_at),
+              act: <span className="adm-act"><Button size="sm" variant="primary" icon="check" onClick={() => setApproving(u)}>Approve</Button><Button size="sm" variant="quiet" icon="ban" onClick={() => setRejecting([u])}>Reject</Button></span>,
             }))} />
         </div>
       )}
-      {asks?.what === "approve" && <Approve user={asks.user} act={act} onClose={close} />}
-      {asks?.what === "reject" && <Reject user={asks.user} mail={mail} act={act} onClose={close} />}
+      {approving && <Approve user={approving} act={act} onClose={() => setApproving(null)} />}
+      {rejecting && <Reject users={rejecting} mail={mail} act={act} onClose={() => setRejecting(null)} />}
     </Section>
   );
 }

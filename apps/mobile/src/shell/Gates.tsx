@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Linking, ScrollView, Text, View } from "react-native";
-import { ApiError, sendConfirmationAgain, signIn, signInOptions } from "../api";
+import { inWords } from "@openclapper/model";
+import { ApiError, signIn, signInOptions } from "../api";
 import { API_URL } from "../config";
 import { log } from "../log";
 import { isHome } from "../place";
@@ -29,6 +30,8 @@ export function SignInGate({ onSignIn, onSkip }: { onSignIn: () => void; onSkip:
 
 /** What a failed sign-in tells the person: ours for a wrong password or no network, the server's for the rest. */
 function problem(e: unknown): string {
+  const wait = e instanceof ApiError && e.status === 429 ? (e.body as { retry_after?: number } | null)?.retry_after : undefined;
+  if (wait) return `Too many tries. Try again ${inWords(wait)}.`;
   if (e instanceof ApiError) return e.status === 401 ? "Wrong email or password." : e.message;
   return "Couldn't reach the server. Check the connection; photos you take meanwhile stay on this device.";
 }
@@ -38,41 +41,25 @@ async function openStudio(page: "register" | "forgot") {
   try { await Linking.openURL(`${API_URL}/#/${page}`); } catch (e) { log("info", "the browser did not open", e); toast("No browser opened on this device", "neutral"); }
 }
 
-/** Why the right password does not sign in (#749). `again`: what has the confirmation mail sent once more. */
-interface Refused { status: "unconfirmed" | "pending" | "rejected" | "blocked"; again?: string }
-const refusedBy = (e: unknown): Refused | null => { const b = e instanceof ApiError && e.status === 403 ? (e.body as Partial<Refused> | null) : null; return b?.status && b.status in SAYS ? (b as Refused) : null; };
-const SAYS: Record<Refused["status"], { icon: IconName; title: string; text: (email: string) => string }> = {
-  unconfirmed: { icon: "mail", title: "Confirm your email first", text: (email) => `The link in the mail we sent to ${email} does that.` },
-  pending: { icon: "hourglass", title: "Waiting for approval", text: () => "An administrator has not decided on your account yet. A mail tells you when you can sign in." },
-  rejected: { icon: "ban", title: "Registration declined", text: () => "An administrator declined this account. You cannot sign in here." },
-  blocked: { icon: "ban", title: "This account is blocked", text: () => "Ask whoever runs this installation." },
+/** Why the right password does not sign in (#749). */
+type Refused = "pending" | "rejected" | "blocked";
+const SAYS: Record<Refused, { icon: IconName; title: string; text: string }> = {
+  pending: { icon: "hourglass", title: "Waiting for approval", text: "An administrator has not decided on your account yet. A mail tells you when you can sign in." },
+  rejected: { icon: "ban", title: "Registration declined", text: "An administrator declined this account. You cannot sign in here." },
+  blocked: { icon: "ban", title: "This account is blocked", text: "Ask whoever runs this installation." },
 };
+const refusedBy = (e: unknown): Refused | null => { const status = e instanceof ApiError && e.status === 403 ? (e.body as { status?: string } | null)?.status : undefined; return status && Object.hasOwn(SAYS, status) ? (status as Refused) : null; };
 /** Instead of the form while the account is not active; what was typed is kept, so "Check again" signs in. */
-function NotActive({ refused, email, busy, error, onRetry, onBack, onSkip }: { refused: Refused; email: string; busy: boolean; error: string | null; onRetry: () => void; onBack: () => void; onSkip: () => void }) {
-  const s = useStyles(), says = SAYS[refused.status];
-  const [until, setUntil] = useState(0), [, tick] = useState(0), [note, setNote] = useState<string | null>(null), [sending, setSending] = useState(false);
-  const left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
-  useEffect(() => { if (left <= 0) return; const t = setTimeout(() => tick((n) => n + 1), 1000); return () => clearTimeout(t); });
+function NotActive({ refused, busy, error, onRetry, onBack, onSkip }: { refused: Refused; busy: boolean; error: string | null; onRetry: () => void; onBack: () => void; onSkip: () => void }) {
+  const s = useStyles(), says = SAYS[refused];
   useBack(onBack);
-  const again = async () => {
-    if (!refused.again || sending) return;
-    setSending(true); setNote(null);
-    try { setUntil(Date.now() + (await sendConfirmationAgain(refused.again)) * 1000); setNote("Sent. The link works for 24 hours and opens in your browser."); } catch (e) {
-      const b = (e instanceof ApiError ? e.body : null) as { reason?: string; retry_after?: number } | null;
-      if (b?.reason === "wait") { setUntil(Date.now() + (b.retry_after ?? 60) * 1000); setNote("A mail went out less than a minute ago."); }
-      else setNote(b?.reason === "spent" || b?.reason === "limit" ? "No more mails to this address for now. Look in the spam folder, or try again tomorrow." : b?.reason === "gone" ? "Sign in again to have the link sent." : problem(e));
-    } finally { setSending(false); }
-  };
   return (
     <View style={s.root}>
       <Header title="Sign in" onBack={onBack} offline={false} />
       <ScrollView contentContainerStyle={s.body}>
-        <View style={s.state}><Icon name={says.icon} size={40} /><Text style={s.stateTitle}>{says.title}</Text><Text style={s.stateText}>{says.text(email)}</Text></View>
+        <View style={s.state}><Icon name={says.icon} size={40} /><Text style={s.stateTitle}>{says.title}</Text><Text style={s.stateText}>{says.text}</Text></View>
         {error && <Banner kind="danger" title={error} />}
-        {refused.status === "pending" && <Button icon="refresh" label={busy ? "Checking…" : "Check again"} busy={busy} onPress={onRetry} />}
-        {refused.status === "unconfirmed" && refused.again && <Button icon="send" label={left > 0 ? `Send again in 0:${String(Math.min(left, 59)).padStart(2, "0")}` : "Send the link again"} busy={sending} disabled={left > 0} onPress={() => void again()} />}
-        {refused.status === "unconfirmed" && <Button kind="secondary" icon="login" label={busy ? "Signing in…" : "Sign in"} busy={busy} onPress={onRetry} />}
-        {note && <Hint>{note}</Hint>}
+        {refused === "pending" && <Button icon="refresh" label={busy ? "Checking…" : "Check again"} busy={busy} onPress={onRetry} />}
         <Button kind="secondary" label="Continue without an account" onPress={onSkip} />
         <Hint>Without an account, photos stay on this device.</Hint>
       </ScrollView>
@@ -105,7 +92,7 @@ export function LoginForm({ onDone, onCancel, onSkip }: { onDone: () => void; on
       setBusy(false);
     }
   };
-  if (refused) return <NotActive refused={refused} email={email.trim()} busy={busy} error={error} onRetry={() => void submit()} onBack={() => { setRefused(null); setError(null); }} onSkip={onSkip} />;
+  if (refused) return <NotActive refused={refused} busy={busy} error={error} onRetry={() => void submit()} onBack={() => { setRefused(null); setError(null); }} onSkip={onSkip} />;
   return (
     <View style={s.root}>
       <Header title="Sign in" onBack={onCancel} offline={false} />

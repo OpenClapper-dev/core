@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clock, entryOf, inWords } from "./route.ts";
+import { clock, entryOf } from "./route.ts";
 
 test("the pages before one is signed in, by their address; any other is the desktop's", () => {
   assert.deepEqual(entryOf("#/register"), { page: "register" });
@@ -10,7 +10,6 @@ test("the pages before one is signed in, by their address; any other is the desk
   for (const h of ["", "#", "#/", "#/files/abc", "#/settings/account"]) assert.equal(entryOf(h), null, h);
 });
 
-test("a wait in words and on the clock", () => {
-  assert.deepEqual([1, 60, 61, 5399, 5401, 86_400].map(inWords), ["in 1 minute", "in 1 minute", "in 2 minutes", "in 2 hours", "in 2 hours", "in 24 hours"]);
+test("a wait on the clock", () => {
   assert.deepEqual([0, 9, 60].map(clock), ["0:00", "0:09", "1:00"]);
 });

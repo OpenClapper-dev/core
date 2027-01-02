@@ -20,9 +20,9 @@ export async function passed(env: TurnstileEnv, request: Request, token: unknown
     const res = await fetch(SITEVERIFY, { method: "POST", signal: AbortSignal.timeout(10_000), headers: { "content-type": "application/json" }, body: JSON.stringify({ secret: env.TURNSTILE_SECRET, response: token, ...(ip ? { remoteip: ip } : {}) }) });
     if (!res.ok) throw new Error(`siteverify ${res.status}`);
     const r = (await res.json()) as { success?: boolean; hostname?: string; action?: string; "error-codes"?: string[] };
-    const at = appUrl(env);
+    const asked = new URL(request.url).hostname;
     // Cloudflare's testing keys answer with a hostname of their own and no action.
-    const ours = (at && isLocal(at)) || (r.action === action && (r.hostname === at?.hostname || r.hostname === new URL(request.url).hostname));
+    const ours = isLocal(env, asked) || (r.action === action && (r.hostname === appUrl(env, asked)?.hostname || r.hostname === asked));
     if (r.success !== true || !ours) console.warn(`turnstile: refused (${r["error-codes"]?.join(", ") || "another page's token"})`);
     return r.success === true && ours;
   } catch (e) {

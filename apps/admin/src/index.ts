@@ -54,7 +54,7 @@ function audit(ctx: Ctx, action: AuditAction, target: { userId?: string | null; 
 }
 /** The mail about a decision, after it was made: whether it went is in the answer and in the decision's row of the audit trail. */
 async function tell(ctx: Ctx, entry: string, mail: Mail | null): Promise<Response> {
-  const by = postOf(ctx.env);
+  const by = postOf(ctx.env, ctx.url.hostname);
   if (!mail || !by) return json({ mail: "none" });
   if (await post(by, mail)) return json({ mail: "sent" });
   await mailFailed(ctx.env.DB, entry).run();
@@ -146,7 +146,7 @@ router.on("POST", "/api/users", async (ctx) => {
 router.on("POST", "/api/users/:id/approve", async (ctx, { id }) => {
   const { env } = ctx, uid = assertUuid(id, "id"), ws = crypto.randomUUID(), now = new Date().toISOString();
   await readObject(ctx.request);
-  const u = await account(env, uid), by = postOf(env);
+  const u = await account(env, uid), by = postOf(env, ctx.url.hostname);
   if (u.status !== "pending" && u.status !== "rejected") throw new HttpError(409, `this account is ${u.status}, not waiting`);
   const entry = crypto.randomUUID();
   // Each statement asks the state again, so of two operators at once one approves and the other changes nothing.
@@ -165,7 +165,7 @@ router.on("POST", "/api/users/:id/reject", async (ctx, { id }) => {
   const { env } = ctx, uid = assertUuid(id, "id"), now = new Date().toISOString(), entry = crypto.randomUUID();
   const { mail = true } = await readObject(ctx.request);
   if (typeof mail !== "boolean") throw new HttpError(400, "mail must be true or false");
-  const u = await account(env, uid), by = mail ? postOf(env) : null;
+  const u = await account(env, uid), by = mail ? postOf(env, ctx.url.hostname) : null;
   if (u.status !== "pending") throw new HttpError(409, `this account is ${u.status}, not waiting`);
   const done = await env.DB.batch([
     audit(ctx, "registration.reject", { userId: uid, email: u.email }, { mail: by ? "sent" : "none" }, { id: entry, when: "pending" }),
@@ -179,8 +179,8 @@ router.on("POST", "/api/users/:id/reject", async (ctx, { id }) => {
 /** A test mail to the operator, to see that the installation's mail works. JSON {}. */
 router.on("POST", "/api/mail/test", async (ctx) => {
   await readObject(ctx.request);
-  const by = postOf(ctx.env);
-  if (!by) throw new HttpError(409, `this installation sends no mail: ${mailMissing(ctx.env).join(", ")} not set`);
+  const by = postOf(ctx.env, ctx.url.hostname);
+  if (!by) throw new HttpError(409, `this installation sends no mail: ${mailMissing(ctx.env, ctx.url.hostname).join(", ")} not set`);
   try { await by.mailer.send({ ...mails.test(by, ctx.admin), from: by.from }); } catch (e) { throw new HttpError(502, `the mail was not sent: ${(e as Error).message}`); }
   return json({ sent: ctx.admin });
 });
@@ -301,9 +301,9 @@ router.on("GET", "/api/storage", async ({ env, url }) => {
 
 const registrationOf = (env: Env) => env.DB.prepare("SELECT value FROM admin_settings WHERE key = ?1").bind(REGISTRATION_KEY).first<{ value: string }>().then((r) => readRegistration(r?.value));
 /** The settings, and what of the environment they depend on: whether mail can be sent and from whom, what is missing for it, whether the forms have Turnstile. */
-router.on("GET", "/api/settings", async ({ env }) => {
-  const by = postOf(env), [storage_marks, registration] = await Promise.all([readMarks(env.DB), registrationOf(env)]);
-  return json({ storage_marks, registration, mail: { from: by?.from ?? null, missing: by ? [] : mailMissing(env) }, turnstile: !!env.TURNSTILE_SITE_KEY });
+router.on("GET", "/api/settings", async ({ env, url }) => {
+  const by = postOf(env, url.hostname), [storage_marks, registration] = await Promise.all([readMarks(env.DB), registrationOf(env)]);
+  return json({ storage_marks, registration, mail: { from: by?.from ?? null, missing: by ? [] : mailMissing(env, url.hostname) }, turnstile: !!env.TURNSTILE_SITE_KEY });
 });
 
 /**
@@ -324,7 +324,7 @@ async function saveRegistration(ctx: Ctx, v: unknown): Promise<RegistrationSetti
   const { env } = ctx, problem = registrationProblem(v);
   if (problem) throw new HttpError(400, problem);
   const was = await registrationOf(env), next = { ...was, ...(v as Partial<RegistrationSettings>) };
-  if (next.mode === "approval" && was.mode === "off" && !postOf(env)) throw new HttpError(409, `registration needs outgoing mail: ${mailMissing(env).join(", ")} not set`);
+  if (next.mode === "approval" && was.mode === "off" && !postOf(env, ctx.url.hostname)) throw new HttpError(409, `registration needs outgoing mail: ${mailMissing(env, ctx.url.hostname).join(", ")} not set`);
   if (next.notify && !next.notify_to) throw new HttpError(400, "an address is needed for the mail");
   const changes = Object.fromEntries(Object.entries(next).filter(([k, x]) => x !== was[k as keyof RegistrationSettings]));
   // The mail to the operator, which the app sends, links here; this Worker is the only one that knows where that is.

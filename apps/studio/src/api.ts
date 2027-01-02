@@ -77,11 +77,14 @@ export interface SignInOptions { registration: boolean; reset: boolean; turnstil
 export const fetchSignInOptions = () => get<SignInOptions>("/api/auth/options");
 /** A mail is on its way, whatever the address is: `wait` seconds until `sendAgain(again)` sends it once more. */
 export interface MailSent { wait: number; again: string }
-export const register = (v: { email: string; name: string; password: string; turnstile: string | null }) => send<MailSent>("POST", "/api/auth/register", v);
+export const register = (v: { email: string; name: string; turnstile: string | null }) => send<MailSent>("POST", "/api/auth/register", v);
 export const forgotPassword = (email: string, turnstile: string | null) => send<MailSent>("POST", "/api/auth/forgot", { email, turnstile });
+/** `again`: what the form answered, or the token of a confirmation link. */
 export const sendAgain = (again: string) => send<{ wait: number }>("POST", "/api/auth/again", { again });
-export type Confirmed = { state: "confirmed"; email: string } | { state: "expired"; email: string; again: string } | { state: "used" } | { state: "unknown" };
-export const confirmEmail = (token: string) => send<Confirmed>("POST", "/api/auth/confirm", { token });
+/** What the link of a confirmation mail is: `open` until its password is set, which confirms the address (`confirmed`). */
+export type ConfirmLink = { state: "open" | "confirmed" | "expired"; email: string } | { state: "used" } | { state: "unknown" };
+export const checkConfirm = (token: string) => send<ConfirmLink>("POST", "/api/auth/confirm/check", { token });
+export const confirmEmail = (token: string, password: string) => send<ConfirmLink>("POST", "/api/auth/confirm", { token, password });
 /** Whose password the link of a mail sets; a 410 when it is old or used. */
 export const checkReset = (token: string) => send<{ email: string }>("POST", "/api/auth/reset/check", { token });
 export const resetPassword = (token: string, password: string) => send<unknown>("POST", "/api/auth/reset", { token, password });

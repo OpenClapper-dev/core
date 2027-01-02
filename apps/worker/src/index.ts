@@ -104,7 +104,7 @@ export default {
    * the admin board. One trigger for both, since an account has few. Each job on its own: one failing never stops the others.
    */
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(tellOperator(env).catch((err) => console.error("registration notice failed", err)));
+    ctx.waitUntil(tellOperator(env, null).catch((err) => console.error("registration notice failed", err)));
     if (new Date(event.scheduledTime).getUTCHours() !== 3) return;
     ctx.waitUntil(purgeRegistrations(env).then((n) => console.log(`registrations: deleted ${n} unconfirmed or rejected`)));
     ctx.waitUntil(Promise.all([purgeTokens(env), purgeLimits(env)]));

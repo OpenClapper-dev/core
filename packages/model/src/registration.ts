@@ -13,7 +13,11 @@ export const REGISTRATION = {
   confirmFor: DAY, resetFor: HOUR,
   /** Registrations of a network per hour; what else makes it send a mail, per hour. */
   perNetwork: 5, mailsPerNetwork: 20, networkWindow: HOUR,
-  /** Tries of an address per day, and how many of them send a mail. */
+  /** Addresses a network confirms per day: a crew in one office, not a whole waiting list. */
+  confirmsPerNetwork: 20, confirmWindow: DAY,
+  /** Tries to sign in of a network in a quarter of an hour, right or wrong. */
+  signInsPerNetwork: 50, signInWindow: 15 * MINUTE,
+  /** Tries of an address per day, and how many of them send a mail: to register and for a new password each on their own. */
   triesPerAddress: 10, mailsPerAddress: 5, addressWindow: DAY,
   /** Between two mails to an address. */
   mailWait: MINUTE,
@@ -27,6 +31,14 @@ const LABEL = "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?";
 const ADDRESS = new RegExp(`^[A-Za-z0-9.!#$%&'*+/=?^_\`{|}~-]{1,64}@${LABEL}(?:\\.${LABEL})+$`);
 /** What is wrong with an address mail is to go to, or null: one address, nothing around it. */
 export const emailProblem = (v: unknown): string | null => (typeof v === "string" && v.length <= 254 && ADDRESS.test(v) ? null : "Not an email address.");
+
+/** The mailbox an address is counted as: however it is written, and without the `+tag` many mail services ignore. Only for the limits, never for who somebody is. */
+export const mailbox = (email: string): string => email.toLowerCase().replace(/^([^+@]+)\+[^@]*(?=@)/, "$1");
+/** "in 15 minutes", "in 3 hours"; rounded up, so that trying again then works. */
+export function inWords(seconds: number): string {
+  const minutes = Math.ceil(seconds / 60), hours = Math.ceil(seconds / 3600);
+  return minutes < 90 ? `in ${minutes} minute${minutes === 1 ? "" : "s"}` : `in ${hours} hours`;
+}
 
 export const MAX_NAME = 80;
 /** What is wrong with the name somebody gives themselves, or null. It stands in mails to others, so: no line breaks, nothing that turns the direction of writing, no web address. */

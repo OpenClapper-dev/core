@@ -1,10 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emailProblem, nameProblem, readRegistration, REGISTRATION_DEFAULT, registrationProblem } from "./registration.ts";
+import { emailProblem, inWords, mailbox, nameProblem, readRegistration, REGISTRATION_DEFAULT, registrationProblem } from "./registration.ts";
 
 test("an address mail goes to is one address and nothing else", () => {
   for (const ok of ["mira@example.com", "m.o+film@mail.example.co.uk", "o'hara@example.org"]) assert.equal(emailProblem(ok), null, ok);
   for (const bad of ["", "mira", "mira@example", "a@b.c, d@e.f", "a b@example.com", "mira@example.com\nbcc: x@y.z", "<mira@example.com>", "mira@-x.com", "é@example.com", `${"a".repeat(65)}@example.com`, 7, null]) assert.ok(emailProblem(bad), String(bad));
+});
+
+test("a mailbox is counted once, whatever its tag or its letters", () => {
+  for (const a of ["box@example.com", "BOX@Example.com", "box+1@example.com", "box+a+b@example.com"]) assert.equal(mailbox(a), "box@example.com", a);
+  assert.equal(mailbox("+1@example.com"), "+1@example.com");
+  assert.equal(mailbox("box@example.com+x"), "box@example.com+x");
+});
+
+test("a wait in words, rounded up", () => {
+  assert.deepEqual([1, 60, 61, 5399, 5401, 86_400].map(inWords), ["in 1 minute", "in 1 minute", "in 2 minutes", "in 2 hours", "in 2 hours", "in 24 hours"]);
 });
 
 test("a name is one line without a web address", () => {

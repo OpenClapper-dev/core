@@ -2,6 +2,7 @@
  * How often something may be done without a user (#749): counted in D1 (`rate_limits`), one row per thing counted, in a
  * window that starts with the first time. One statement counts and answers, so requests at the same moment all count.
  */
+import { json } from "@openclapper/service-kit";
 import { sha256Hex } from "./sessions.ts";
 
 interface Db { DB: D1Database }
@@ -16,6 +17,9 @@ export async function over(env: Db, what: string, limit: number, seconds: number
   ).bind(await sha256Hex(what), new Date(now + seconds * 1000).toISOString(), new Date(now).toISOString()).first<{ count: number; resets_at: string }>())!;
   return row.count <= limit ? null : Math.max(1, Math.ceil((Date.parse(row.resets_at) - now) / 1000));
 }
+
+/** The answer to one too many: why, and the seconds until it counts anew. */
+export const tooMany = (reason: "limit" | "wait" | "spent", seconds: number) => json({ error: "too many tries", reason, retry_after: seconds }, 429);
 
 /** Daily cron: what no longer counts. */
 export const purgeLimits = (env: Db) => env.DB.prepare("DELETE FROM rate_limits WHERE resets_at <= ?1").bind(new Date().toISOString()).run();

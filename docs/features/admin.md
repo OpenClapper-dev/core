@@ -24,7 +24,7 @@ The header shows the operator and the board's version with its commit. On an ins
   - workspaces and projects;
   - files and photos;
   - storage: the stored images of all photos, images shared by copies counted once.
-- **Waiting for approval** (#749): who registered and confirmed their email, oldest first, with both dates; there while registration is on or somebody waits ([below](#registration)).
+- **Waiting for approval** (#749): who registered and confirmed their email, oldest first, with both dates; there while registration is on or somebody waits ([below](#registration)). With several waiting, rows are selected with their checkbox ("Select all" in the head) and rejected together.
 - **Accounts**: every other account, with a filter by status: email, name, status (active, unconfirmed, rejected, blocked, no password), [features](accounts.md#features), live sessions, last seen, workspaces, created.
   - **New account** (email, name): the account and its personal workspace. A temporary password is shown once, in 4 groups of 4 easy-to-read characters, for the operator to pass on.
   - **Edit** (#148): email, name and the features the account has (#748: a switch "Flows and hardware"). The email is what the account signs in with from now on; its sessions stay. A taken email is refused (409) inside the dialog.
@@ -42,7 +42,7 @@ The header shows the operator and the board's version with its commit. On an ins
 Issue #749; what the person sees is in [accounts](accounts.md#registering).
 
 - **Approve** asks, then: the account is active, its personal workspace is made, a mail tells the person.
-- **Reject** asks, with the switch "Tell them by mail" (on; a short mail without a reason). The account cannot sign in and is deleted after 30 days with its address; until then it can be approved after all.
+- **Reject** asks, with the switch "Tell them by mail" (on; a short mail without a reason). The account cannot sign in and is deleted after 30 days with its address; until then it can be approved after all. Several selected ones are asked about once, with one switch, and rejected one after the other: one row in the audit trail each, and the board says how many went and which did not.
 - **The settings**, a section under Workspaces, each saved as it is set (`admin_settings`, `registration`):
   - Registration: Off (the default) or With approval. Greyed with the reason while the installation cannot send mail.
   - When someone waits: a mail to an address, at most one an hour, naming everyone who waits. Off until an address is set: operators have no account to write to.

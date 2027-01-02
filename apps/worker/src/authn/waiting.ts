@@ -3,7 +3,7 @@
  * the mail that tells the operator who waits, and the end of registrations nobody confirmed or that were rejected (#749).
  */
 import { readRegistration, REGISTRATION, REGISTRATION_KEY, type RegistrationSettings } from "@openclapper/model";
-import { mails, post, postOf, type MailEnv } from "@openclapper/service-kit";
+import { mails, post, postOf, type Asked, type MailEnv } from "@openclapper/service-kit";
 import { until } from "./tokens.ts";
 
 type WaitingEnv = MailEnv & { DB: D1Database };
@@ -17,10 +17,10 @@ export const registration = async (env: WaitingEnv): Promise<RegistrationSetting
 
 /**
  * Tells the operator who waits, if they want that and someone came since the last mail: at most one an hour, so this runs
- * when an address is confirmed and every hour. Who claims the hour sends; a mail that fails gives it back.
+ * when an address is confirmed and every hour (`asked` is null then: there is no request). Who claims the hour sends; a mail that fails gives it back.
  */
-export async function tellOperator(env: WaitingEnv): Promise<boolean> {
-  const by = postOf(env), { notify, notify_to } = await registration(env);
+export async function tellOperator(env: WaitingEnv, asked: Asked): Promise<boolean> {
+  const by = postOf(env, asked), { notify, notify_to } = await registration(env);
   if (!by || !notify || !notify_to) return false;
   const last = (await setting(env, NOTICED)) ?? "", now = until(0);
   if (last > until(-REGISTRATION.noticeEvery)) return false;

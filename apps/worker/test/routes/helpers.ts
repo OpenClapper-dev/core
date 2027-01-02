@@ -28,7 +28,8 @@ export async function newUser(opts: { status?: "active" | "blocked"; signIn?: bo
 }
 
 export async function signIn(email: string, password: string): Promise<string> {
-  const res = await api(null, "POST", "/api/auth/login", { email, password, client: "mobile" });
+  // From a network of its own, as people are: one network has only so many tries (#749).
+  const res = await api(null, "POST", "/api/auth/login", { email, password, client: "mobile" }, { "CF-Connecting-IP": `2001:db8:${uuid().slice(0, 4)}:${uuid().slice(0, 4)}::1` });
   expect(res.status, await res.clone().text()).toBe(200);
   return ((await res.json()) as { token: string }).token;
 }

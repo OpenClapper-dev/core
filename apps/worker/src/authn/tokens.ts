@@ -9,7 +9,7 @@ interface Db { DB: D1Database }
 export type Again = "again_confirm" | "again_reset";
 export const until = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
 
-/** What lets a page have the mail to this address sent once more, without the form and its Turnstile: for a day. It says nothing about an account. */
+/** What lets a page have the mail to this address sent once more, without the form and its Turnstile: for a day. It says nothing about an account. One row per form that was sent, so as many as the limits let through. */
 export async function againToken(env: Db, email: string, purpose: Again): Promise<string> {
   const token = randomToken();
   await env.DB.prepare("INSERT INTO auth_tokens (id, purpose, email, expires_at) VALUES (?1, ?2, ?3, ?4)").bind(await sha256Hex(token), purpose, email, until(REGISTRATION.confirmFor)).run();

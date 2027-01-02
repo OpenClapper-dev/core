@@ -1,9 +1,9 @@
-import type { AccountStatus } from "@openclapper/model";
-import { burnVerification, hashPassword, HttpError, json, passwordProblem, postOf, readObject, readSmallObject, targetIterations, verifyPassword, type Router } from "@openclapper/service-kit";
+import { REGISTRATION, type AccountStatus } from "@openclapper/model";
+import { burnVerification, hashPassword, HttpError, json, passwordProblem, readObject, readSmallObject, targetIterations, verifyPassword, type Router } from "@openclapper/service-kit";
 import type { AuthProvider, PublicCtx } from "./provider.ts";
+import { networkOf, over, tooMany } from "./limits.ts";
 import { registerRegistration } from "./registration.ts";
 import { CLEAR_COOKIE, createSession, deleteSession, requestToken, resolveSession, sessionCookie, sha256Hex, type SessionClient } from "./sessions.ts";
-import { againToken } from "./tokens.ts";
 
 interface UserRow {
   id: string;
@@ -16,15 +16,16 @@ interface UserRow {
 /** One answer for an unknown email and a wrong password, so sign-in does not reveal who has an account. */
 const BAD_CREDENTIALS = "wrong email or password";
 /** Why the right password does not sign in. */
-const NOT_ACTIVE: Record<Exclude<AccountStatus, "active">, string> = {
-  unconfirmed: "confirm your email first", pending: "this account waits for approval", rejected: "this registration was declined", blocked: "this account is blocked",
+const NOT_ACTIVE: Record<Exclude<AccountStatus, "active" | "unconfirmed">, string> = {
+  pending: "this account waits for approval", rejected: "this registration was declined", blocked: "this account is blocked",
 };
 /**
  * Email + password accounts in D1 (made by an administrator, or registered and approved: registration.ts) and opaque
  * sessions (sessions.ts). The default provider of every build.
  *
- * No brute-force limit on signing in (#224): the account lockout was dropped, since anyone could use it to lock an
- * account out and a 429 told a guesser the email exists. It belongs to the auth revamp (#544). `users.failed_logins` and `locked_until` stay in the schema, unused.
+ * Signing in is limited per network only (limits.ts), before the account is looked up. A lockout per account was dropped
+ * (#224), since anyone could use it to lock an account out and its 429 told a guesser the email exists; what belongs
+ * there is for the auth revamp (#544). `users.failed_logins` and `locked_until` stay in the schema, unused.
  */
 export const provider: AuthProvider = {
   async identify(request, env) {
@@ -43,6 +44,8 @@ export const provider: AuthProvider = {
       const client: SessionClient = b.client === "mobile" ? "mobile" : "dashboard";
       if (!email || !password) throw new HttpError(400, "email and password are required");
       if (email.length > 320 || password.length > 200) throw new HttpError(401, BAD_CREDENTIALS);
+      const wait = await over(env, `sign-in:${networkOf(request)}`, REGISTRATION.signInsPerNetwork, REGISTRATION.signInWindow);
+      if (wait !== null) return tooMany("limit", wait);
       const target = targetIterations(env);
       const user = await env.DB.prepare(
         "SELECT id, email, name, password_hash, status FROM users WHERE email = ?1 COLLATE NOCASE",
@@ -53,12 +56,10 @@ export const provider: AuthProvider = {
         throw new HttpError(401, BAD_CREDENTIALS);
       }
       const { ok, needsRehash } = await verifyPassword(password, user.password_hash, target);
-      if (!ok) throw new HttpError(401, BAD_CREDENTIALS);
-      // Only after the right password, so a guesser learns nothing of an account's state. `again`: what has the confirmation sent once more.
-      if (user.status !== "active") {
-        const again = user.status === "unconfirmed" && postOf(env) ? await againToken(env, user.email, "again_confirm") : undefined;
-        return json({ error: NOT_ACTIVE[user.status], status: user.status, again }, 403);
-      }
+      // An unconfirmed one has no password: it answers like an address without an account, or registering it would tell.
+      if (!ok || user.status === "unconfirmed") throw new HttpError(401, BAD_CREDENTIALS);
+      // Only after the right password, so a guesser learns nothing of an account's state.
+      if (user.status !== "active") return json({ error: NOT_ACTIVE[user.status], status: user.status }, 403);
 
       if (needsRehash) {
         await env.DB.prepare("UPDATE users SET password_hash = ?2 WHERE id = ?1").bind(user.id, await hashPassword(password, target)).run();

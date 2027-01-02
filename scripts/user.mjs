@@ -7,8 +7,8 @@
 //
 // --features   what the account is given (packages/model, features.ts; comma-separated, "" takes all away); without it
 //              they stay as they are. Deployed, they are given in the admin plane, which notes it in its audit trail.
-// --status     pending or unconfirmed: an account as somebody's registration leaves it (#749), without a workspace;
-//              for the local database, and for a new account only.
+// --status     pending or unconfirmed: an account as somebody's registration leaves it (#749), without a workspace, and
+//              an unconfirmed one without a password; for the local database, and for a new account only.
 // --remote     the deployed database (default: the local one of `wrangler dev`); needs the deployment's
 //              settings exported, the same variables as scripts/deploy-config.mjs, whose config it uses.
 //              Usually not needed: accounts are made in the admin plane.
@@ -75,8 +75,8 @@ const wid = q(crypto.randomUUID());
 // Known email: new password, unlocked. New email: the user, its personal workspace and membership
 // (the last two only if the user row was created by this run).
 const sql = `UPDATE users SET password_hash = ${q(hash)}, failed_logins = 0, locked_until = NULL, updated_at = ${now}
-      WHERE email = ${email} COLLATE NOCASE;
-    INSERT INTO users (id, email, name, password_hash, status, confirmed_at) SELECT ${uid}, ${email}, ${q(opts.name)}, ${q(hash)}, ${q(opts.status)}, ${opts.status === "pending" ? now : "NULL"}
+      WHERE email = ${email} COLLATE NOCASE AND status != 'unconfirmed';
+    INSERT INTO users (id, email, name, password_hash, status, confirmed_at) SELECT ${uid}, ${email}, ${q(opts.name)}, ${q(opts.status === "unconfirmed" ? "!" : hash)}, ${q(opts.status)}, ${opts.status === "pending" ? now : "NULL"}
       WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = ${email} COLLATE NOCASE);
     INSERT INTO workspaces (id, name, owner_user_id, kind) SELECT ${wid}, 'Personal', ${uid}, 'personal' WHERE EXISTS (SELECT 1 FROM users WHERE id = ${uid} AND status = 'active');
     INSERT INTO workspace_members (workspace_id, user_id, role) SELECT ${wid}, ${uid}, 'owner' WHERE EXISTS (SELECT 1 FROM users WHERE id = ${uid} AND status = 'active');

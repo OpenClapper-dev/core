@@ -8,18 +8,29 @@ const by: Post = { mailer: { async send() {} }, from: "x", app: "https://studio.
 
 test("mail goes only where the installation says how, from whom and where it is", () => {
   const all = { RESEND_API_KEY: "k", MAIL_FROM: "a@example.org", APP_URL: "https://studio.example.org/" };
-  expect(postOf(all)).toMatchObject({ from: "a@example.org", app: "https://studio.example.org", host: "studio.example.org" });
+  const on = "studio.example.org";
+  expect(postOf(all, on)).toMatchObject({ from: "a@example.org", app: "https://studio.example.org", host: "studio.example.org" });
   for (const k of ["RESEND_API_KEY", "MAIL_FROM", "APP_URL"] as const) {
-    expect(postOf({ ...all, [k]: "" }), k).toBeNull();
-    expect(mailMissing({ ...all, [k]: "" })).toEqual([k]);
+    expect(postOf({ ...all, [k]: "" }, on), k).toBeNull();
+    expect(mailMissing({ ...all, [k]: "" }, on)).toEqual([k]);
   }
-  for (const APP_URL of ["http://studio.example.org", "http://localhost.example.org", "nonsense", "javascript:alert(1)"]) expect(postOf({ ...all, APP_URL }), APP_URL).toBeNull();
+  for (const APP_URL of ["http://studio.example.org", "http://localhost.example.org", "nonsense", "javascript:alert(1)"]) expect(postOf({ ...all, APP_URL }, on), APP_URL).toBeNull();
+});
+
+test("a Worker deployed with the tracked config, which names this machine, is not local: asked under another name it sends and logs nothing", () => {
+  const tracked = { APP_URL: "http://localhost:5173" };
+  for (const asked of ["openclapper-api.someone.workers.dev", "localhost.example.org", null]) {
+    expect(postOf(tracked, asked), String(asked)).toBeNull();
+    expect(postOf({ ...tracked, RESEND_API_KEY: "k", MAIL_FROM: "a@example.org" }, asked), String(asked)).toBeNull();
+    expect(mailMissing(tracked, asked)).toContain("APP_URL");
+  }
+  for (const asked of ["localhost", "127.0.0.1"]) expect(postOf(tracked, asked), asked).not.toBeNull();
 });
 
 test("the log is written only on this machine; a failure names neither the address nor the link", async () => {
   const log = vi.spyOn(console, "log").mockImplementation(() => {}), error = vi.spyOn(console, "error").mockImplementation(() => {});
   const mail = mails.reset(by, { email: "mira@example.com", name: null }, "TOKEN");
-  expect(await post(postOf({ APP_URL: "http://localhost:5173" })!, mail)).toBe(true);
+  expect(await post(postOf({ APP_URL: "http://localhost:5173" }, "localhost")!, mail)).toBe(true);
   expect(String(log.mock.calls[0])).toContain("#/reset/TOKEN");
   expect(await post({ ...by, mailer: { async send() { throw new Error("down"); } } }, mail)).toBe(false);
   expect(String(error.mock.calls[0])).not.toMatch(/mira|TOKEN/);
@@ -27,7 +38,7 @@ test("the log is written only on this machine; a failure names neither the addre
 
 test("Resend gets one JSON request; anything but 2xx is an error", async () => {
   const f = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json({ id: "1" })).mockResolvedValueOnce(Response.json({ message: "domain not verified" }, { status: 403 }));
-  const to = postOf({ RESEND_API_KEY: "k", MAIL_FROM: "a@example.org", APP_URL: "https://s.example.org" })!;
+  const to = postOf({ RESEND_API_KEY: "k", MAIL_FROM: "a@example.org", APP_URL: "https://s.example.org" }, "s.example.org")!;
   await to.mailer.send({ from: to.from, to: "m@example.com", subject: "s", text: "t", html: "h" });
   expect(f.mock.calls[0][0]).toBe("https://api.resend.com/emails");
   expect(JSON.parse(String(f.mock.calls[0][1]!.body))).toEqual({ from: "a@example.org", to: ["m@example.com"], subject: "s", text: "t", html: "h" });
@@ -37,9 +48,8 @@ test("Resend gets one JSON request; anything but 2xx is an error", async () => {
 test("the texts: the link stands alone on its line, the HTML is escaped", () => {
   const m = mails.confirm(by, { email: "mira@example.com", name: "Mira Okafor" }, "T");
   expect(m.text.split("\n")).toContain("https://studio.example.org/#/confirm/T");
-  const w = mails.waiting(by, "op@example.org", [{ name: "A & \"B\" <i>", email: "a@example.com", confirmed_at: "2027-01-02T14:12:00.000Z" }], "https://admin.example.org/");
-  expect(w.html).toContain("A &amp; &quot;B&quot; &lt;i&gt; &lt;a@example.com&gt;, confirmed 2027-01-02 14:12 UTC");
-  expect(w.html).not.toContain("<i>");
+  const w = mails.waiting(by, "op@example.org", [{ name: "Mira O'Neill", email: "a&b@example.com", confirmed_at: "2027-01-02T14:12:00.000Z" }], "https://admin.example.org/");
+  expect(w.html).toContain("Mira O&#39;Neill &lt;a&amp;b@example.com&gt;, confirmed 2027-01-02 14:12 UTC");
 });
 
 test("a greeting takes a plain first word only", () => {

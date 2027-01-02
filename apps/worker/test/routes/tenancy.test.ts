@@ -114,7 +114,7 @@ const ROUTES: Record<string, Case> = {
 
 /** The routes that run before sign-in (index.ts isPublic): covered by sessions.test.ts and registration.test.ts. */
 const PUBLIC = ["GET /api/ping", "POST /api/auth/login", "POST /api/auth/password", "POST /api/auth/logout",
-  "GET /api/auth/options", "POST /api/auth/register", "POST /api/auth/forgot", "POST /api/auth/again", "POST /api/auth/confirm", "POST /api/auth/reset/check", "POST /api/auth/reset"];
+  "GET /api/auth/options", "POST /api/auth/register", "POST /api/auth/forgot", "POST /api/auth/again", "POST /api/auth/confirm/check", "POST /api/auth/confirm", "POST /api/auth/reset/check", "POST /api/auth/reset"];
 
 const key = (r: { method: string; pattern: string }) => `${r.method} ${r.pattern}`;
 

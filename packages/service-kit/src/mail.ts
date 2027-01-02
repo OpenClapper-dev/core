@@ -35,25 +35,34 @@ export function resendMailer(key: string): Mailer {
 }
 const logMailer: Mailer = { async send(m) { console.log(`mail (local, not sent) to ${m.to}: "${m.subject}"\n${m.text}`); } };
 
-/** The installation's address, or null where none is set that a link may lead to: https, or this machine. */
-export function appUrl(env: Pick<MailEnv, "APP_URL">): URL | null {
+/** The hostname a request came to; null where there is none (the cron). */
+export type Asked = string | null;
+/**
+ * Local development: the Studio is on this machine, and the request came to this machine too. Only there a mail may be
+ * written to the log, with the link in it. A Worker deployed with the tracked config names this machine as well, but is
+ * asked under another name.
+ */
+export const isLocal = (env: Pick<MailEnv, "APP_URL">, asked: Asked): boolean => {
   const at = env.APP_URL && URL.canParse(env.APP_URL) ? new URL(env.APP_URL) : null;
-  return at && (at.protocol === "https:" || isLocal(at)) ? at : null;
+  return at?.protocol === "http:" && LOCAL.has(at.hostname) && asked !== null && LOCAL.has(asked);
+};
+/** The installation's address, or null where none is set that a link may lead to: https, or this machine in local development. */
+export function appUrl(env: Pick<MailEnv, "APP_URL">, asked: Asked): URL | null {
+  const at = env.APP_URL && URL.canParse(env.APP_URL) ? new URL(env.APP_URL) : null;
+  return at && (at.protocol === "https:" || isLocal(env, asked)) ? at : null;
 }
-/** Local development: the Studio is on this machine. Only there a mail may be written to the log, with the link in it. */
-export const isLocal = (at: URL) => at.protocol === "http:" && LOCAL.has(at.hostname);
 
 /** How this installation sends mail, or null: it does not. */
-export function postOf(env: MailEnv): Post | null {
-  const at = appUrl(env);
+export function postOf(env: MailEnv, asked: Asked): Post | null {
+  const at = appUrl(env, asked);
   if (!at) return null;
   const where = { app: at.origin, host: at.host }, from = env.MAIL_FROM || "OpenClapper <no-reply@localhost>";
   if (env.MAILER) return { mailer: env.MAILER, from, ...where };
   if (env.RESEND_API_KEY && env.MAIL_FROM) return { mailer: resendMailer(env.RESEND_API_KEY), from, ...where };
-  return isLocal(at) ? { mailer: logMailer, from, ...where } : null;
+  return isLocal(env, asked) ? { mailer: logMailer, from, ...where } : null;
 }
 /** What is missing for that, by name, for the operator. */
-export const mailMissing = (env: MailEnv): string[] => [...(env.RESEND_API_KEY ? [] : ["RESEND_API_KEY"]), ...(env.MAIL_FROM ? [] : ["MAIL_FROM"]), ...(appUrl(env) ? [] : ["APP_URL"])];
+export const mailMissing = (env: MailEnv, asked: Asked): string[] => [...(env.RESEND_API_KEY ? [] : ["RESEND_API_KEY"]), ...(env.MAIL_FROM ? [] : ["MAIL_FROM"]), ...(appUrl(env, asked) ? [] : ["APP_URL"])];
 
 /** Sends one mail; whether it went. A failure is logged without the address and without the text, which has the link. */
 export async function post(by: Post, mail: Mail): Promise<boolean> {
@@ -81,20 +90,19 @@ function compose(to: string, subject: string, parts: Part[]): Mail {
   return { to, subject, text, html: `<!doctype html><html lang="en"><body style="font-family:system-ui,sans-serif;line-height:1.5;color:#141415">\n${html}\n</body></html>` };
 }
 
-/**
- * "Hello Mira,": the first word of the name, where it is letters only. Whoever registers types both the name and the
- * address, so nothing else of it goes into a mail to an address nobody confirmed.
- */
-export function greeting(name: string | null): string {
-  const first = (name ?? "").trim().split(/\s+/)[0];
-  return /^[\p{L}\p{M}'’-]{1,40}$/u.test(first) ? `Hello ${first},` : "Hello,";
-}
+/** A word of letters only: nothing a mail program makes a link of. Whoever registers types the name, so nothing else of it goes into a mail. */
+const plainWord = (word: string) => /^[\p{L}\p{M}'’-]{1,40}$/u.test(word);
+const wordsOf = (name: string | null) => (name ?? "").trim().split(/\s+/);
+/** "Hello Mira,": the first word of the name, where it is a plain one. */
+export const greeting = (name: string | null): string => (plainWord(wordsOf(name)[0]) ? `Hello ${wordsOf(name)[0]},` : "Hello,");
+/** Somebody in the operator's mail: with their name where every word of it is a plain one, else the address alone. */
+const called = (p: Person) => (wordsOf(p.name).every(plainWord) ? `${wordsOf(p.name).join(" ")} <${p.email}>` : p.email);
 const at = (by: Post) => `OpenClapper at ${by.host}`;
 
 export interface Person { email: string; name: string | null }
 export const mails = {
   confirm: (by: Post, to: Person, token: string) => compose(to.email, "Confirm your email for OpenClapper", [
-    greeting(to.name), `you asked for an account on ${at(by)}. Confirm your email address:`, { link: `${by.app}/#/confirm/${token}`, label: "Confirm my email" },
+    greeting(to.name), `you asked for an account on ${at(by)}. Confirm your email address and set your password:`, { link: `${by.app}/#/confirm/${token}`, label: "Set my password" },
     "The link works once, for 24 hours. After that an administrator decides on your account; a second mail tells you when you can sign in.",
     "If this was not you, ignore this mail: without a confirmation the registration is deleted after 7 days.",
   ]),
@@ -118,7 +126,7 @@ export const mails = {
   waiting: (by: Post, to: string, list: (Person & { confirmed_at: string })[], admin: string) => {
     const shown = list.slice(0, 50), more = list.length - shown.length;
     return compose(to, `${list.length} ${list.length === 1 ? "registration waits" : "registrations wait"} for approval – ${by.host}`, [
-      `Waiting on ${at(by)}:`, [...shown.map((p) => `${p.name ?? ""} <${p.email}>, confirmed ${p.confirmed_at.slice(0, 16).replace("T", " ")} UTC`.trim()), ...(more > 0 ? [`and ${more} more`] : [])],
+      `Waiting on ${at(by)}:`, [...shown.map((p) => `${called(p)}, confirmed ${p.confirmed_at.slice(0, 16).replace("T", " ")} UTC`), ...(more > 0 ? [`and ${more} more`] : [])],
       "Approve or reject them in the admin board:", ...(admin ? [{ link: admin, label: "Open the admin board" }] : []), "At most one of these mails comes per hour. They are switched off in the admin board, under Registration.",
     ]);
   },
