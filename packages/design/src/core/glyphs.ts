@@ -261,7 +261,7 @@ export type IconName = keyof typeof GLYPHS;
  */
 export const TYPE_GLYPHS = {
   folder: "folder", shortcut: "shortcut", photo: "image", collection: "collection", filter: "filter",
-  shot: "film-frame", progression: "slideshow", set: "stage", location: "location", person: "crew-pass", timeline: "tracks", shotlist: "list",
+  stage: "stage", shot: "film-frame", progression: "slideshow", set: "stage", location: "location", person: "crew-pass", timeline: "tracks", shotlist: "list",
   sketch: "brush", composition: "composition", template: "template", board: "board",
   script: "script", scene: "scene", character: "character", extra: "crowd", prop: "key", vehicle: "car", costume: "shirt", makeup: "perfume", animal: "paw", sound: "volume", effect: "wand", dressing: "armchair",
   preset: "lens", layout: "camera-layout", device: "mobile", property: "tag", naming: "edit", settings: "settings", preferences: "settings",
@@ -277,7 +277,7 @@ const SCRIPT = 14;
  */
 export const TYPE_COLORS: Record<string, number> = {
   folder: 5, shortcut: 0, preferences: 0, settings: 0, device: 9, layout: 10, photo: 4, collection: 4, shot: 1, filter: 8, property: 0, naming: 0,
-  sketch: 7, composition: 7, template: 7, board: 13, preset: 8, set: 2, location: 3, person: 10, timeline: 6, progression: 10, shotlist: 11, flow: 11, remote: 9,
+  stage: 3, sketch: 7, composition: 7, template: 7, board: 13, preset: 8, set: 2, location: 3, person: 10, timeline: 6, progression: 10, shotlist: 11, flow: 11, remote: 9,
   script: SCRIPT, scene: SCRIPT, character: SCRIPT, extra: SCRIPT, prop: SCRIPT, vehicle: SCRIPT, costume: SCRIPT, makeup: SCRIPT, animal: SCRIPT, sound: SCRIPT, effect: SCRIPT, dressing: SCRIPT,
 };
 export const typeColor = (type: string): number => TYPE_COLORS[type] ?? 0;

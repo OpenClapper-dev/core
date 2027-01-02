@@ -11,7 +11,7 @@ import { fileType, type RootKind } from "./files.ts";
 /** The key of the folder that holds one folder per type a script's breakdown makes: the only one that is no type's. */
 export const BREAKDOWN_FOLDER = "breakdown";
 /** The types with a folder at the top, in the order the apps have in the launcher, which is the folders' own. */
-const TOP: string[] = ["photo", "shot", "set", "location", "person", "sketch", "composition", "template", "board", "shotlist", "timeline", "script"];
+const TOP: string[] = ["photo", "shot", "set", "location", "person", "sketch", "composition", "template", "stage", "board", "shotlist", "timeline", "script"];
 /**
  * The same of a home: what one makes there without a production. Presets and camera layouts have one too, since at home they
  * are what one keeps, not a setting beside a project's files. Devices have none: they register themselves, and Devices lists them.

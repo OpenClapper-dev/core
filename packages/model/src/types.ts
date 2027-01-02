@@ -1,3 +1,4 @@
+import { emptyStage, stageError } from "./stage.ts";
 /**
  * The core's file types. Each build step adds the types it builds (docs/rewrite/10-conclusion.md);
  * a type that is not registered here yet cannot be saved.
@@ -492,6 +493,11 @@ export const TIMELINE: FileType = {
   forget: (body, gone) => forgetInTracks(body, gone),
 };
 
+export const STAGE: FileType = {
+  type: "stage", label: "Stage", plural: "Stages", roots: ["project"], version: 1, lockable: true, rendered: true,
+  empty: emptyStage, check: stageError,
+};
+registerFileType(STAGE);
 registerFileType(SKETCH);
 registerFileType(COMPOSITION);
 registerFileType(TEMPLATE);
