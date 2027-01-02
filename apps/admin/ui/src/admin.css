@@ -3,7 +3,7 @@
 html, body, #app { margin: 0; min-height: 100%; }
 body { background: var(--surface-sunken); color: var(--text); font: var(--weight-regular) var(--font-size-md)/1.45 var(--font-sans); -webkit-font-smoothing: antialiased; }
 
-.adm { max-width: 1240px; margin: 0 auto; padding: var(--space-7) var(--space-6) var(--space-9); display: flex; flex-direction: column; gap: var(--space-6); }
+.adm { max-width: 1560px; margin: 0 auto; padding: var(--space-7) var(--space-6) var(--space-9); display: flex; flex-direction: column; gap: var(--space-6); }
 .adm-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); flex-wrap: wrap; }
 .adm-brand { display: inline-flex; align-items: center; gap: var(--space-4); font: var(--weight-bold) var(--font-size-xl)/1 var(--font-sans); }
 .adm-brand img { border-radius: var(--radius-sm); }
@@ -25,6 +25,8 @@ body { background: var(--surface-sunken); color: var(--text); font: var(--weight
 .adm-scroll { overflow-x: auto; }
 .adm-who { display: inline-flex; white-space: nowrap; align-items: center; gap: var(--space-3); }
 .adm-act { display: flex; gap: var(--space-2); justify-content: flex-end; white-space: nowrap; }
+.adm-factors { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.adm-factors > span { display: flex; gap: var(--space-2); white-space: nowrap; }
 .adm-settings { display: grid; gap: var(--space-6); padding: var(--space-6); max-width: 720px; }
 .adm-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
 .adm-dialog { display: grid; gap: var(--space-5); min-width: 0; }

@@ -7,6 +7,7 @@ test("the pages before one is signed in, by their address; any other is the desk
   assert.deepEqual(entryOf("#/forgot"), { page: "forgot" });
   assert.deepEqual(entryOf("#/confirm/a-B_9"), { page: "confirm", token: "a-B_9" });
   assert.deepEqual(entryOf("#/reset"), { page: "reset", token: "" });
+  assert.deepEqual(entryOf("#/open/a-B_9"), { page: "open", token: "a-B_9" });
   for (const h of ["", "#", "#/", "#/files/abc", "#/settings/account"]) assert.equal(entryOf(h), null, h);
 });
 

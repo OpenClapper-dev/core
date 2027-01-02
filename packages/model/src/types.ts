@@ -196,10 +196,10 @@ export function knownPreferences(body: Record<string, unknown>): Record<string, 
 }
 
 /** The settings pages and the root each lives in: one file per page (#426). */
-export const SETTINGS_PAGES = { general: "project", properties: "project", naming: "project", extensions: "project", customizations: "project", appearance: "home", files: "home", taskbar: "home", account: "home", shortcuts: "home" } as const;
+export const SETTINGS_PAGES = { general: "project", properties: "project", naming: "project", extensions: "project", customizations: "project", appearance: "home", files: "home", taskbar: "home", account: "home", security: "home", shortcuts: "home" } as const;
 export type SettingsPage = keyof typeof SETTINGS_PAGES;
 /** Their names, as the server makes them. */
-export const SETTINGS_PAGE_NAMES: Record<SettingsPage, string> = { general: "General", properties: "Properties", naming: "Naming patterns", extensions: "Extensions", customizations: "Customizations", appearance: "Appearance", files: "Files", taskbar: "Taskbar", account: "Account", shortcuts: "Shortcuts" };
+export const SETTINGS_PAGE_NAMES: Record<SettingsPage, string> = { general: "General", properties: "Properties", naming: "Naming patterns", extensions: "Extensions", customizations: "Customizations", appearance: "Appearance", files: "Files", taskbar: "Taskbar", account: "Account", security: "Security", shortcuts: "Shortcuts" };
 
 /**
  * A settings page as a file (#426): one per tab, the project's (General, Properties, Naming patterns, Extensions,

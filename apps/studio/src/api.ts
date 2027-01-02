@@ -1,6 +1,8 @@
 /** Same-origin API (docs/api.md); the session cookie is sent automatically. */
 import type { ContentOp, BreakdownPlan, BreakdownState, EntryChange, FrameValues, PhotoFrame } from "@openclapper/model";
+import type { SecurityState } from "@openclapper/model";
 import { LocksLeft, pageShown } from "./lockLeft.ts";
+import type { CreateOptions, Credential, GetOptions } from "./passkey.ts";
 import { main } from "./pages.ts";
 
 export interface Me { user: { id: string; email: string; name: string | null }; /** What the operator gave the account (packages/model, features.ts). */ features: string[]; workspaces: { id: string; name: string; role: WorkspaceRole; personal: boolean }[] }
@@ -71,9 +73,42 @@ export async function fetchMe(): Promise<Me | null> {
   return (await res.json()) as Me;
 }
 
-export const signIn = (email: string, password: string) => send<unknown>("POST", "/api/auth/login", { email, password, client: "studio" }).then(() => undefined);
+/** Signed in, or the step that comes first (#544): a code, a passkey, or setting one up. `recovery_left`: a recovery code was used, so many are left; `recovery`: new ones, shown this once. */
+export interface SignedIn { user: { id: string; email: string; name: string | null }; recovery_left?: number; recovery?: string[]; passkey?: { id: string; name: string } }
+export interface SignInStep { ask: "mail" | "app" | "passkey" | "setup"; /** The address of the account, masked. */ to: string; wait?: number; spent?: number; unsent?: boolean }
+export type SignInAnswer = SignedIn | { step: SignInStep; recovery_left?: number };
+export const signIn = (email: string, password: string) => send<SignInAnswer>("POST", "/api/auth/login", { email, password, client: "studio" });
+export const giveCode = (code: { code: string } | { recovery: string }) => send<SignInAnswer>("POST", "/api/auth/step", code);
+export const sendStepCode = () => send<{ wait: number }>("POST", "/api/auth/step/send", {});
+/** The key of an authenticator app: as the QR code holds it, and to type. `at`: in a sign-in that asks for it, or in Settings. */
+export interface AppKey { key: string; uri: string }
+export const startApp = (at: "step" | "security") => send<AppKey>("POST", `/api/auth/${at}/app`, {});
+export const confirmStepApp = (code: string) => send<SignedIn>("POST", "/api/auth/step/app/confirm", { code });
+export const passkeyOptions = () => send<{ options: GetOptions }>("POST", "/api/auth/passkey/options", {}).then((r) => r.options);
+export const signInWithPasskey = (credential: Credential) => send<SignedIn>("POST", "/api/auth/passkey", { credential });
+/** Making one: signed in, or in a sign-in that asks for it, which it then ends. */
+export const newPasskeyOptions = (at: "passkeys" | "step/passkey") => send<{ options: CreateOptions }>("POST", `/api/auth/${at}/options`, {}).then((r) => r.options);
+export const addPasskey = <T = { passkey: { id: string; name: string } }>(at: "passkeys" | "step/passkey", credential: Credential) => send<T>("POST", `/api/auth/${at}`, { credential });
+
+// ---------- Settings › Security (#544) ----------
+
+export const fetchSecurity = () => get<SecurityState>("/api/auth/security");
+/** Proving again that it is oneself; holds for `proved` seconds. */
+export const prove = (by: { code: string } | { recovery: string } | { password: string } | { credential: Credential }) => send<{ proved: number }>("POST", "/api/auth/prove", by);
+export const sendProofCode = () => send<{ wait: number }>("POST", "/api/auth/prove/send", {});
+export const proofOptions = () => send<{ options: GetOptions }>("POST", "/api/auth/prove/passkey", {}).then((r) => r.options);
+export const setMailCode = (on: boolean) => send<unknown>("PUT", "/api/auth/security/mail", { on });
+export const confirmApp = (code: string) => send<{ recovery: string[] }>("POST", "/api/auth/security/app/confirm", { code }).then((r) => r.recovery);
+export const removeApp = () => send<unknown>("DELETE", "/api/auth/security/app");
+export const newRecoveryCodes = () => send<{ recovery: string[] }>("POST", "/api/auth/security/recovery", {}).then((r) => r.recovery);
+export const renamePasskey = (id: string, name: string) => send<unknown>("PATCH", `/api/auth/passkeys/${id}`, { name });
+export const removePasskey = (id: string) => send<unknown>("DELETE", `/api/auth/passkeys/${id}`);
+/** The link the phone app opens in the browser: whom it signs in, and doing so. */
+export const checkOpen = (token: string) => send<{ email: string }>("POST", "/api/auth/open/check", { token });
+export const openWith = (token: string) => send<unknown>("POST", "/api/auth/open/use", { token });
+
 /** What the pages before one is signed in offer (#749): registering, a new password by mail, Turnstile's site key, the privacy address. */
-export interface SignInOptions { registration: boolean; reset: boolean; turnstile: string | null; privacy: string | null }
+export interface SignInOptions { registration: boolean; reset: boolean; turnstile: string | null; privacy: string | null; /** The address passkeys work at (#544); null: none here. */ passkeys: string | null }
 export const fetchSignInOptions = () => get<SignInOptions>("/api/auth/options");
 /** A mail is on its way, whatever the address is: `wait` seconds until `sendAgain(again)` sends it once more. */
 export interface MailSent { wait: number; again: string }

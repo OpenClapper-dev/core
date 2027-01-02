@@ -21,6 +21,7 @@ import { syncAll } from "../sync";
 import { APP_VERSION } from "../version";
 import { Block, Button, confirm, ErrorText, FieldRow, Header, Hint, Icon, Input, ListRow, makeStyles, num, PasswordInput, ReorderList, Screen, SectionLabel, Seg, Sheet, toast, Toggle, type, useDragScroll, useTheme, type IconName } from "../ui";
 import { appOf, catalogue, offeredApp, registerApp } from "./registry";
+import { SecurityPage, useProve } from "./Security";
 import { placeIcon } from "../shell/places";
 
 /**
@@ -28,7 +29,7 @@ import { placeIcon } from "../shell/places";
  * here. Project, account, this device, its tabs, the camera's and the look's preferences, offline,
  * the debug log. Pages of their own open over the hub; back returns to it.
  */
-type Page = "project" | "account" | "password" | "device" | "tabs" | "camera" | "look" | "offline" | "log";
+type Page = "project" | "account" | "password" | "security" | "device" | "tabs" | "camera" | "look" | "offline" | "log";
 /** `useMeta` is a hook: it may subscribe to what the row reports. */
 const extraRows: { id: string; icon: IconName; label: string; useMeta: () => string; open: () => void }[] = [];
 /** Another module's row in the hub (the upload queue adds Uploads). */
@@ -42,12 +43,13 @@ export const addSetupPage = (id: string, render: (back: () => void) => ReactElem
 function Setup({ active }: { active: boolean }) {
   const [page, setPage] = useState<string | null>(null);
   useEffect(() => { opener = setPage; const off = onOpen("setup", setPage); return () => { opener = null; off(); }; }, []);
-  const back = () => setPage(page === "password" ? "account" : null);
+  const back = () => setPage(page === "password" || page === "security" ? "account" : null);
   useBack(page ? back : null, active);
   switch (page) {
     case "project": return <ProjectPage back={back} />;
     case "account": return <AccountPage back={back} open={setPage} />;
     case "password": return <PasswordPage back={back} />;
+    case "security": return <SecurityPage back={back} />;
     case "device": return <DevicePage back={back} />;
     case "tabs": return <TabsPage back={back} />;
     case "camera": return <CameraPage back={back} />;
@@ -120,6 +122,7 @@ function AccountPage({ back, open }: { back: () => void; open: (p: Page) => void
           <>
             <SectionLabel>Signed in as</SectionLabel>
             <Text style={s.value}>{email}</Text>
+            <Button kind="secondary" icon="key" label="Security" onPress={() => open("security")} />
             <Button kind="secondary" icon="lock" label="Change password" onPress={() => open("password")} />
             <Button kind="secondary" icon="logout" label="Sign out" onPress={() => { void signOut(); toast("Signed out", "neutral"); }} />
             <Hint>Signing out keeps what waits on this device: photos upload after the next sign-in, changes after the next with this account.</Hint>
@@ -142,14 +145,15 @@ function PasswordPage({ back }: { back: () => void }) {
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null), [prove, asking] = useProve();
   const short = next !== "" && next.length < 10;
   const mismatch = again !== "" && again !== next;
   const ready = !!current && next.length >= 10 && next === again && !busy;
   const save = async () => {
     if (!ready) return;
-    setBusy(true);
-    try { await changePassword(current, next); toast("Password changed. Other sessions are signed out."); back(); } catch (e) { setError((e as Error).message); setBusy(false); }
+    setBusy(true); setError(null);
+    // With a second factor that is asked for first (#544); the current password is the form's own.
+    try { if (!(await prove("Before your password is changed.", false))) { setBusy(false); return; } await changePassword(current, next); toast("Password changed. Other sessions are signed out."); back(); } catch (e) { setError((e as Error).message); setBusy(false); }
   };
   return (
     <Screen header={<Header title="Change password" onBack={back} />} footer={<Button style={{ flex: 1 }} icon="check" label="Change password" onPress={() => void save()} busy={busy} disabled={!ready} />}>
@@ -165,6 +169,7 @@ function PasswordPage({ back }: { back: () => void }) {
         {error && <ErrorText>{error}</ErrorText>}
         <Hint>Every other phone and browser signed in to your account is signed out; this one stays signed in.</Hint>
       </Block>
+      {asking}
     </Screen>
   );
 }

@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'org.openclapper'
+version = '0.0.0'
+
+android {
+  namespace "org.openclapper.passkeys"
+  defaultConfig {
+    versionCode 1
+    versionName "0.0.0"
+  }
+}
+
+dependencies {
+  // Google's own library for Android's passkeys. A stable release, pinned (8 April 2026); a newer one only when it is at
+  // least 7 days old. The second one brings the provider for Android 13 and before (Google Play services).
+  implementation 'androidx.credentials:credentials:1.6.0'
+  implementation 'androidx.credentials:credentials-play-services-auth:1.6.0'
+}

@@ -27,6 +27,8 @@ export type Capability = "write" | "upload";
 export interface AuthProvider {
   /** The request's user, or null (the Worker answers 401). */
   identify(request: Request, env: Env): Promise<Identity | null>;
+  /** Why a request that `identify` does not know is refused, where its client is to say it (a session that was ended); optional. */
+  whyNot?(request: Request, env: Env): Promise<string | null>;
   /** The provider's own public routes, under /api/auth/. */
   registerPublic(router: Router<PublicCtx>): void;
   /** Checked before every change; false answers 403. */

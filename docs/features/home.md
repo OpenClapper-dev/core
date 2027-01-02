@@ -24,7 +24,7 @@ Devices, Camera layouts, Remotes (while the project has Hardware on) and **Your 
 
 ## Settings by scope
 
-In a project Settings has the project's pages and the entry **Your settings**, which opens one's own in a window of its own. At home it has You (Appearance, Files, Taskbar, Account, Shortcuts, About), the workspaces and All projects. A link to a page opens the window its scope has where one is.
+In a project Settings has the project's pages and the entry **Your settings**, which opens one's own in a window of its own. At home it has You (Appearance, Files, Taskbar, Account, Security, Shortcuts, About), the workspaces and All projects. A link to a page opens the window its scope has where one is.
 
 ## On the phone and the tablet
 

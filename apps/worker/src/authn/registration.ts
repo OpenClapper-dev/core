@@ -7,9 +7,10 @@
  * done behind the link, by who reads the address's mail, so nobody can leave one on an address of somebody else.
  */
 import { emailProblem, mailbox, nameProblem, REGISTRATION, type AccountStatus } from "@openclapper/model";
-import { hashPassword, json, mails, NO_PASSWORD, passwordProblem, post, postOf, readSmallObject, targetIterations, type Post, type Router } from "@openclapper/service-kit";
+import { countersOf, hashPassword, json, mails, NO_PASSWORD, passwordProblem, post, postOf, readSmallObject, targetIterations, type Post, type Router } from "@openclapper/service-kit";
 import type { Env } from "../index.ts";
 import { full, networkOf, over, tooMany } from "./limits.ts";
+import { placeOf } from "./place.ts";
 import type { PublicCtx } from "./provider.ts";
 import { randomToken, sha256Hex } from "./sessions.ts";
 import { againToken, tokenId, until, type Again } from "./tokens.ts";
@@ -91,8 +92,8 @@ const privacyUrl = (env: Env) => (env.PRIVACY_URL && URL.canParse(env.PRIVACY_UR
 const open = async ({ env, url }: PublicCtx) => !!postOf(env, url.hostname) && (await registration(env)).mode === "approval";
 
 export function registerRegistration(r: Router<PublicCtx>) {
-  /** What the pages before one is signed in show. */
-  r.on("GET", "/api/auth/options", async (ctx) => { const { env, url } = ctx; return json({ registration: await open(ctx), reset: !!postOf(env, url.hostname), turnstile: siteKey(env), privacy: privacyUrl(env) }); });
+  /** What the pages before one is signed in show. `passkeys`: the address of the page they work on, or null. */
+  r.on("GET", "/api/auth/options", async (ctx) => { const { env, url } = ctx, place = placeOf(env, url.hostname); return json({ registration: await open(ctx), reset: !!postOf(env, url.hostname), turnstile: siteKey(env), privacy: privacyUrl(env), passkeys: place?.origin ?? null, phone_passkeys: !!place?.phone }); });
 
   r.on("POST", "/api/auth/register", async (ctx) => {
     const { request, env, url } = ctx, by = postOf(env, url.hostname), settings = await registration(env);
@@ -187,11 +188,15 @@ export function registerRegistration(r: Router<PublicCtx>) {
     const b = await readSmallObject(request), id = await tokenId(b.token), problem = passwordProblem(b.password);
     if (problem) return wrongField("password", problem);
     // Asked first, so that a made-up token costs no hashing; decided in the batch, where one of two at once wins.
-    if (!id || !(await env.DB.prepare(RESETS).bind(id, until(0)).first())) return GONE();
+    const user = id && (await env.DB.prepare(RESETS).bind(id, until(0)).first<{ id: string }>());
+    if (!user) return GONE();
     const hash = await hashPassword(b.password as string, targetIterations(env)), now = until(0);
     const done = await env.DB.batch([
       env.DB.prepare(`UPDATE users SET password_hash = ?3, updated_at = ?2 WHERE id = (${RESETS})`).bind(id, now, hash),
       env.DB.prepare(`DELETE FROM sessions WHERE user_id = (${RESETS})`).bind(id, now),
+      env.DB.prepare(`DELETE FROM signin_steps WHERE user_id = (${RESETS})`).bind(id, now),
+      // Who tried codes with the old password, or used up its mails, is out: the person is not to wait for that.
+      env.DB.prepare(`DELETE FROM rate_limits WHERE key IN (SELECT value FROM json_each(?3)) AND EXISTS (${RESETS})`).bind(id, now, await countersOf(user.id)),
       env.DB.prepare(`DELETE FROM auth_tokens WHERE purpose = 'reset' AND user_id = (${RESETS})`).bind(id, now),
     ]);
     return done[0].meta.changes ? new Response(null, { status: 204 }) : GONE();

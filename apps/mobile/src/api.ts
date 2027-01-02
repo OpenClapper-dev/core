@@ -7,7 +7,7 @@ import { log } from "./log";
 import { checkServer, isBlocked, isOfflineMode, isOnline, isCut, markOnline, onCut, onOnlineChange, wire } from "./net";
 import { pictureVersion, type Drawn } from "./media/renders";
 import { isWebPage as isPage } from "./reach";
-import type { ContentOp, CaptureFrame, EntryChange, PhotoFrame } from "@openclapper/model";
+import type { ContentOp, CaptureFrame, EntryChange, PhotoFrame, SecurityState } from "@openclapper/model";
 
 /**
  * The phone's client of the Worker (docs/api.md): sign-in, projects, files, photos, devices. Every
@@ -55,6 +55,8 @@ async function watched<T>(request: (signal: AbortSignal) => Promise<T>): Promise
   try { return await wire(request, stop); } finally { clearInterval(watch); }
 }
 
+/** Why the server ended the session, from the body of its 401 (docs/api.md). */
+function endedBy(text: string): unknown { try { return (JSON.parse(text) as { reason?: unknown } | null)?.reason; } catch { return null; } }
 /** One request; `body` is sent as JSON. */
 export async function call<T>(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
   if (!isConfigured) throw new ApiError(0, "this build has no server");
@@ -74,7 +76,7 @@ export async function call<T>(path: string, init: { method?: string; body?: unkn
   markOnline(!isWebPage(res));
   log(res.ok ? "debug" : "warn", "api", { method, path, status: res.status, ms: Date.now() - started });
   if (res.status === 401 && !isWebPage(res)) {
-    setSession(null);
+    setSession(null, endedBy(text));
     throw new ApiError(401, "session expired, please sign in again");
   }
   if (isWebPage(res)) throw new ApiError(0, WEB_PAGE);
@@ -90,27 +92,60 @@ export const isRejection = (e: unknown) => e instanceof ApiError && e.status >= 
 // ---------- Sign-in ----------
 
 /** Sign in with email and password. Not through call(): there is no session yet, and a 401 here is a wrong password. */
-export async function signIn(email: string, password: string): Promise<void> {
+export function signIn(email: string, password: string): Promise<SignInAnswer> {
+  return before<SignInAnswer>("login", { email, password, client: "mobile" });
+}
+/** One of the sign-in's own requests, before there is a session. */
+async function before<T>(path: string, body: object): Promise<T> {
   if (!isConfigured) throw new ApiError(0, "this build has no server");
-  const res = await wire((signal) => fetch(`${API_URL}/api/auth/login`, { signal, method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ email, password, client: "mobile" }) }));
+  const res = await wire((signal) => fetch(`${API_URL}/api/auth/${path}`, { signal, method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(body) }));
   if (isWebPage(res)) throw new ApiError(0, WEB_PAGE);
-  const body = (await res.json().catch(() => null)) as { token?: string; user?: { id: string; email: string }; error?: string } | null;
-  if (!res.ok || !body?.token || !body.user) throw new ApiError(res.status, body?.error ?? `the server answered with an error (${res.status})`, body);
-  log("info", "signed in", { email: body.user.email });
+  const got = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+  if (!res.ok || !got) throw new ApiError(res.status, got?.error ?? `the server answered with an error (${res.status})`, got);
   markOnline(true);
-  setSession({ token: body.token, email: body.user.email, userId: body.user.id });
+  return got;
+}
+/** Signed in, or the step that comes first (#544): a code, a passkey, or setting a factor up. Its `token` is good for that step only, and is kept nowhere. */
+export interface SignedIn { token: string; user: { id: string; email: string }; recovery_left?: number; passkey?: { id: string; name: string } }
+export interface SignInStep { ask: "mail" | "app" | "passkey" | "setup"; to: string; token: string; wait?: number; spent?: number; unsent?: boolean }
+export type SignInAnswer = SignedIn | { step: SignInStep };
+export const giveCode = (step: string, code: { code: string } | { recovery: string }) => before<SignInAnswer>("step", { step, ...code });
+export const sendStepCode = (step: string) => before<{ wait: number }>("step/send", { step });
+/** What Android is asked with for a passkey, in WebAuthn's JSON; its answer goes to the server as it is. */
+export interface PasskeyOptions { options: { rpId: string } }
+export const passkeyOptions = () => before<PasskeyOptions>("passkey/options", { client: "mobile" }).then((r) => r.options);
+export const signInWithPasskey = (credential: unknown) => before<SignedIn>("passkey", { client: "mobile", credential });
+export const setupPasskeyOptions = (step: string) => before<{ options: object }>("step/passkey/options", { step }).then((r) => r.options);
+export const setupPasskey = (step: string, credential: unknown, name: string) => before<SignedIn>("step/passkey", { step, credential, name });
+/** Keeps the session: from here on the phone is signed in. */
+export function keepSession(is: SignedIn) {
+  log("info", "signed in", { email: is.user.email });
+  setSession({ token: is.token, email: is.user.email, userId: is.user.id });
 }
 
-/** Whether one can register at this installation and get a new password by mail (#749): both are pages of the Studio, in the browser. */
-export async function signInOptions(): Promise<{ registration: boolean; reset: boolean }> {
+/** Whether one can register at this installation and get a new password by mail (#749): both are pages of the Studio, in the browser; and whether it has passkeys for this app (#544). */
+export interface SignInOptions { registration: boolean; reset: boolean; phone_passkeys: boolean }
+export async function signInOptions(): Promise<SignInOptions> {
   if (!isConfigured) throw new ApiError(0, "this build has no server");
   const res = await wire((signal) => fetch(`${API_URL}/api/auth/options`, { signal, headers: { accept: "application/json" } }));
   if (!res.ok || isWebPage(res)) throw new ApiError(res.ok ? 0 : res.status, `no sign-in options (${res.status})`);
-  return (await res.json()) as { registration: boolean; reset: boolean };
+  return (await res.json()) as SignInOptions;
 }
 
 /** Changes the password; every other session of the account ends, this one stays. A wrong current password is a 403. */
 export const changePassword = (current: string, password: string) => call<null>("/api/auth/password", { method: "POST", body: { current, password } });
+
+/** Settings › Account › Security (#544): what is asked after the password, the passkeys, and the ways to prove it again. */
+export const security = () => call<SecurityState>("/api/auth/security");
+export const prove = (by: { code: string } | { recovery: string } | { password: string } | { credential: unknown }) => call<{ proved: number }>("/api/auth/prove", { method: "POST", body: by });
+export const sendProofCode = () => call<{ wait: number }>("/api/auth/prove/send", { method: "POST", body: {} });
+export const proofOptions = () => call<{ options: object }>("/api/auth/prove/passkey", { method: "POST", body: {} }).then((r) => r.options);
+export const newPasskeyOptions = () => call<{ options: object }>("/api/auth/passkeys/options", { method: "POST", body: {} }).then((r) => r.options);
+export const addPasskey = (credential: unknown, name: string) => call<{ passkey: { id: string; name: string } }>("/api/auth/passkeys", { method: "POST", body: { credential, name } }).then((r) => r.passkey);
+export const renamePasskey = (id: string, name: string) => call<null>(`/api/auth/passkeys/${id}`, { method: "PATCH", body: { name } });
+export const removePasskey = (id: string) => call<null>(`/api/auth/passkeys/${id}`, { method: "DELETE" });
+/** The address that opens the Studio in this device's browser signed in as the same account, once and within a minute. */
+export const openInBrowser = () => call<{ token: string }>("/api/auth/open", { method: "POST", body: {} }).then((r) => `${API_URL}/#/open/${r.token}`);
 
 /** Ends the session on the server (best effort: offline, the token just stays unused) and on the phone. */
 export async function signOut(): Promise<void> {
@@ -224,7 +259,7 @@ export async function putPhotoPart(id: string, part: ImageSize, file: File, type
   }
   markOnline(true);
   log(res.status < 400 ? "debug" : "warn", "upload", { path, status: res.status, ms: Date.now() - started, bytes: file.size });
-  if (res.status === 401) { setSession(null); throw new ApiError(401, "session expired, please sign in again"); }
+  if (res.status === 401) { setSession(null, endedBy(res.body)); throw new ApiError(401, "session expired, please sign in again"); }
   if (res.status >= 400) {
     let msg = `the server answered with an error (${res.status})`;
     try { msg = (JSON.parse(res.body) as { error?: string }).error ?? msg; } catch { /* not JSON */ }

@@ -143,7 +143,7 @@ describe("settings pages (#426)", () => {
     const first = await list();
     const settings = first.find((f) => f.fixed === "settings")!;
     expect(settings).toMatchObject({ name: "Settings", type: "folder", home: true });
-    expect(first.filter((f) => f.type === "settings").map((f) => [f.name, f.body.page, f.container]).sort()).toEqual([["Account", "account", settings.id], ["Appearance", "appearance", settings.id], ["Files", "files", settings.id], ["Shortcuts", "shortcuts", settings.id], ["Taskbar", "taskbar", settings.id]]);
+    expect(first.filter((f) => f.type === "settings").map((f) => [f.name, f.body.page, f.container]).sort()).toEqual([["Account", "account", settings.id], ["Appearance", "appearance", settings.id], ["Files", "files", settings.id], ["Security", "security", settings.id], ["Shortcuts", "shortcuts", settings.id], ["Taskbar", "taskbar", settings.id]]);
     expect((await list()).length).toBe(first.length);
   });
 });

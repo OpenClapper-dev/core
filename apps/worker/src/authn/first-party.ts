@@ -3,7 +3,9 @@ import { burnVerification, hashPassword, HttpError, json, passwordProblem, readO
 import type { AuthProvider, PublicCtx } from "./provider.ts";
 import { networkOf, over, tooMany, uncount } from "./limits.ts";
 import { registerRegistration } from "./registration.ts";
-import { CLEAR_COOKIE, createSession, deleteSession, requestToken, resolveSession, sessionCookie, sha256Hex, type SessionClient } from "./sessions.ts";
+import { afterPassword, forgetCounters, loadAccount, notProved, oneTry, proofsOf, refuse, sessionOf } from "./factors.ts";
+import { registerSecondFactor } from "./second-factor.ts";
+import { CLEAR_COOKIE, deleteSession, endSessions, requestToken, resolveSession, whyEnded, type SessionClient } from "./sessions.ts";
 
 interface UserRow {
   id: string;
@@ -23,20 +25,26 @@ const NOT_ACTIVE: Record<Exclude<AccountStatus, "active" | "unconfirmed">, strin
  * Email + password accounts in D1 (made by an administrator, or registered and approved: registration.ts) and opaque
  * sessions (sessions.ts). The default provider of every build.
  *
- * Signing in is limited per network only (limits.ts), before the account is looked up. A lockout per account was dropped
- * (#224), since anyone could use it to lock an account out and its 429 told a guesser the email exists; what belongs
- * there is for the auth revamp (#544). `users.failed_logins` and `locked_until` stay in the schema, unused.
+ * The password is the first half of signing in: a second factor follows where the account has one (factors.ts, #544). Wrong
+ * passwords are limited per network only (limits.ts), before the account is looked up: a lockout per account was dropped
+ * (#224), since anyone could use it to lock an account out and its 429 told a guesser the email exists. What is limited per
+ * account comes after the right password. `users.failed_logins` and `locked_until` stay in the schema, unused.
  */
 export const provider: AuthProvider = {
   async identify(request, env) {
     const token = requestToken(request);
     return token ? resolveSession(env, token) : null;
   },
+  async whyNot(request, env) {
+    const token = requestToken(request);
+    return token ? whyEnded(env, token) : null;
+  },
 
   registerPublic(r: Router<PublicCtx>) {
     // `client: "mobile"` gets the token in the body (the phone keeps it in secure storage);
     // the Studio gets it only as an HttpOnly cookie, out of reach of page scripts.
-    r.on("POST", "/api/auth/login", async ({ request, env }) => {
+    r.on("POST", "/api/auth/login", async (ctx) => {
+      const { request, env } = ctx;
       const b = await readSmallObject(request);
       const email = typeof b.email === "string" ? b.email.trim() : "";
       const password = typeof b.password === "string" ? b.password : "";
@@ -63,27 +71,21 @@ export const provider: AuthProvider = {
       if (user.status !== "active") return json({ error: NOT_ACTIVE[user.status], status: user.status }, 403);
 
       if (needsRehash) {
-        await env.DB.prepare("UPDATE users SET password_hash = ?2 WHERE id = ?1").bind(user.id, await hashPassword(password, target)).run();
+        const hash = await hashPassword(password, target), done = await env.DB.prepare("UPDATE users SET password_hash = ?2 WHERE id = ?1 AND password_hash = ?3").bind(user.id, hash, user.password_hash).run();
+        if (done.meta.changes) user.password_hash = hash;
       }
-      const session = await createSession(env, user.id, client);
       await uncount(env, network);
-      const body = {
-        user: { id: user.id, email: user.email, name: user.name },
-        expires_at: session.expiresAt,
-        ...(client === "mobile" ? { token: session.token } : {}),
-      };
-      return json(body, 200, client === "dashboard" ? { "set-cookie": sessionCookie(session.token) } : {});
+      return (await afterPassword(ctx, user.id, client, user.password_hash)) ?? json({ error: BAD_CREDENTIALS }, 401);
     });
 
     // Changing one's own password (issue #148). Under /api/auth/ because only this provider has
     // passwords, so it resolves the session itself. A wrong current password answers 403, not 401,
-    // which the clients read as "signed out". Every other session of the account ends. (A stolen
-    // session can guess the current password here as at sign-in: rate limiting, #224, is the revamp's.)
-    r.on("POST", "/api/auth/password", async ({ request, env }) => {
-      const token = requestToken(request);
-      const me = token ? await resolveSession(env, token) : null;
-      if (!token || !me) throw new HttpError(401, "unauthorized");
-      const b = await readObject(request);
+    // which the clients read as "signed out". Every other session of the account ends. With a second factor that is asked
+    // for first (#544); wrong current passwords count as wrong codes do, so a stolen session cannot guess for long.
+    r.on("POST", "/api/auth/password", async (ctx) => {
+      const { request, env } = ctx, me = await sessionOf(ctx), account = await loadAccount(env, ctx.url.hostname, me.userId);
+      const b = await readObject(request), again = proofsOf(account, me).includes("password") ? null : notProved(me);
+      if (again) return again;
       const current = typeof b.current === "string" ? b.current : "";
       if (!current) throw new HttpError(400, "current is required");
       const problem = passwordProblem(b.password);
@@ -94,13 +96,15 @@ export const provider: AuthProvider = {
       const user = await env.DB.prepare("SELECT password_hash FROM users WHERE id = ?1")
         .bind(me.userId).first<Pick<UserRow, "password_hash">>();
       if (!user) throw new HttpError(401, "unauthorized");
-      if (current.length > 200 || !(await verifyPassword(current, user.password_hash, target)).ok) throw new HttpError(403, "the current password is wrong");
+      const no = await oneTry(ctx, account, me.client, "passwords", async () => (current.length > 200 || !(await verifyPassword(current, user.password_hash, target)).ok ? refuse(403, "password", "the current password is wrong") : null));
+      if (no) return no;
       await env.DB.batch([
         env.DB.prepare("UPDATE users SET password_hash = ?2, updated_at = ?3 WHERE id = ?1")
           .bind(me.userId, await hashPassword(password, target), new Date().toISOString()),
         // A link of a mail that would set another one is over too.
         env.DB.prepare("DELETE FROM auth_tokens WHERE user_id = ?1 AND purpose = 'reset'").bind(me.userId),
-        env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1 AND id != ?2").bind(me.userId, await sha256Hex(token)),
+        ...endSessions(env, me.userId, { keep: me.id }),
+        await forgetCounters(env, me.userId),
       ]);
       return new Response(null, { status: 204 });
     });
@@ -113,6 +117,7 @@ export const provider: AuthProvider = {
     });
 
     registerRegistration(r);
+    registerSecondFactor(r);
   },
 
   async allow() {

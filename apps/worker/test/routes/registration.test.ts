@@ -36,7 +36,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 
 describe("whether there is any", () => {
   test("off by default, and off where no mail can be sent", async () => {
-    expect(await ok(ask("options"))).toEqual({ registration: true, reset: true, turnstile: null, privacy: null });
+    expect(await ok(ask("options"))).toEqual({ registration: true, reset: true, turnstile: null, privacy: null, passkeys: "https://studio.example.org", phone_passkeys: false });
     await env.DB.prepare("DELETE FROM admin_settings").run();
     expect(await ok(ask("options"))).toMatchObject({ registration: false, reset: true });
     expect(await ok(register(address()), 403)).toMatchObject({ reason: "off" });

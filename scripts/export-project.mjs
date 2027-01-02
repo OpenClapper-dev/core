@@ -7,14 +7,15 @@
 //
 // Written for the API of release v0.24.0 (git show v0.24.0:docs/api.md), where drawings are canvases; a later server's
 // files come along as they are, their pictures from the later route. Address, e-mail and password come from the
-// environment only and are never written or printed. What the folder then holds: docs/development.md, "Export of a project".
+// environment only and are never written or printed; the code of a second factor is asked for. What the folder then holds: docs/development.md, "Export of a project".
 import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { createInterface } from "node:readline/promises";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { pathToFileURL } from "node:url";
 
-const LOGIN = "/api/auth/login";
+const LOGIN = "/api/auth/login", STEP = "/api/auth/step";
 /** The most files one page of a list holds (the server's own limit). */
 const PAGE = 2000;
 /** Images fetched at a time. */
@@ -22,9 +23,9 @@ const AT_ONCE = 4;
 const EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif" };
 
 export class ExportError extends Error {}
-/** The one way out: a GET, or the sign-in. */
+/** The one way out: a GET, or the sign-in with its second factor. */
 export function assertReadOnly(method, path) {
-  if (method !== "GET" && !(method === "POST" && path === LOGIN)) throw new ExportError(`refused: ${method} ${path} would write`);
+  if (method !== "GET" && !(method === "POST" && (path === LOGIN || path === STEP))) throw new ExportError(`refused: ${method} ${path} would write`);
 }
 
 /** The address of an installation: https, or http on this machine; the password goes there. */
@@ -57,7 +58,14 @@ function client(origin) {
   return {
     get: (path) => json("GET", path),
     raw: (path) => request("GET", path),
-    async signIn(email, password) { token = (await json("POST", LOGIN, { email, password, client: "mobile" })).token; if (!token) throw new ExportError("the sign-in gave no session"); },
+    /** `askCode`: answers the code of the account's second factor; `by` says where it comes from ("mail" or "app"). */
+    async signIn(email, password, askCode) {
+      let got = await json("POST", LOGIN, { email, password, client: "mobile" });
+      const step = got.step;
+      if (step && ["mail", "app"].includes(step.ask) && askCode) got = await json("POST", STEP, { step: step.token, code: await askCode(step.ask, step.to) });
+      token = got.token;
+      if (!token) throw new ExportError(step ? "this account cannot sign in with a password and a code: take another one" : "the sign-in gave no session");
+    },
   };
 }
 
@@ -103,12 +111,12 @@ async function image(api, path, dir, name, bytes) {
 }
 
 /** Reads the project into the folder. Answers with what it wrote and what could not be fetched. */
-export async function exportProject({ url, email, password, project: asked, out, say = () => {} }) {
+export async function exportProject({ url, email, password, askCode, project: asked, out, say = () => {} }) {
   const origin = originOf(url), api = client(origin);
   const server = await api.get("/api/ping");
   if (server.ok !== true) throw new ExportError("this is no OpenClapper server");
   say(`${origin}: release ${server.version}`);
-  await api.signIn(email, password);
+  await api.signIn(email, password, askCode);
   const project = pickProject((await api.get("/api/projects")).projects, asked);
   say(`Project “${project.name}”`);
 
@@ -160,8 +168,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error('usage: EXPORT_URL=https://… EXPORT_EMAIL=… EXPORT_PASSWORD=… node scripts/export-project.mjs "Name of the project" [folder]');
     process.exit(2);
   }
+  // The account's second factor is asked for here, never taken from the environment: a code works once.
+  const askCode = async (by, to) => {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    try { return (await rl.question(by === "mail" ? `The code sent to ${to}: ` : "The code of your authenticator app: ")).trim(); } finally { rl.close(); }
+  };
   try {
-    const out = resolve(folder), r = await exportProject({ url, email, password, project, out, say: (s) => console.log(s) });
+    const out = resolve(folder), r = await exportProject({ url, email, password, askCode, project, out, say: (s) => console.log(s) });
     console.log(`${r.files.length} files (${Object.entries(r.types).map(([t, n]) => `${n} ${t}`).join(", ")}), ${r.images} images${r.had ? `, ${r.had} of them here already` : ""} → ${out}`);
     if (r.missing.length) { console.error(`${r.missing.length} images could not be fetched (project.json, "missing"); run it again.`); process.exit(1); }
   } catch (e) { console.error(e instanceof ExportError ? e.message : `Failed: ${e?.cause?.message ?? e?.message ?? e}`); process.exit(1); }

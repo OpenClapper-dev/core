@@ -6,6 +6,7 @@ import { FEATURES, type AccountStatus, type Feature } from "@openclapper/model";
 import { createUser, deleteUser, patchUser, resetPassword, type AdminUser } from "./api";
 import { confirm } from "./hosts";
 import { Approve } from "./Registration";
+import { Factors, Reset, resets } from "./SignIn";
 import { day, Section } from "./shared";
 
 export type Act = (fn: () => Promise<unknown>, ok?: string) => Promise<void>;
@@ -27,10 +28,11 @@ const STATUS: Record<AccountStatus, ComponentChildren> = {
 };
 const FILTER = [{ value: "all", label: "Every status" }, { value: "active", label: "Active" }, { value: "unconfirmed", label: "Unconfirmed" }, { value: "rejected", label: "Rejected" }, { value: "blocked", label: "Blocked" }];
 
-export function Users({ users, act }: { users: AdminUser[]; act: Act }) {
+/** `mail`: whether the installation sends any, which says what an account has without doing anything. */
+export function Users({ users, mail, act }: { users: AdminUser[]; mail: boolean; act: Act }) {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
-  const [editing, setEditing] = useState<AdminUser | null>(null), [approving, setApproving] = useState<AdminUser | null>(null);
+  const [editing, setEditing] = useState<AdminUser | null>(null), [approving, setApproving] = useState<AdminUser | null>(null), [resetting, setResetting] = useState<AdminUser | null>(null);
   const [filter, setFilter] = useState("all");
   const list = users.filter((u) => filter === "all" || u.status === filter);
   const create = () => act(async () => {
@@ -62,11 +64,12 @@ export function Users({ users, act }: { users: AdminUser[]; act: Act }) {
         <Button type="submit" size="sm" variant="primary" icon="plus" disabled={!email.trim()}>New account</Button>
       </form>
       <div className="adm-scroll">
-        <Table columns={[{ key: "who", label: "Account" }, { key: "status", label: "Status", width: 120 }, { key: "features", label: "Features", width: 160 }, { key: "sessions", label: "Sessions", numeric: true, width: 80 }, { key: "seen", label: "Last seen", width: 110 }, { key: "ws", label: "Workspaces", numeric: true, width: 100 }, { key: "created", label: "Created", width: 110 }, { key: "act", label: "", width: 340 }]}
+        <Table columns={[{ key: "who", label: "Account" }, { key: "status", label: "Status", width: 120 }, { key: "factors", label: "Second factor", width: 330 }, { key: "features", label: "Features", width: 160 }, { key: "sessions", label: "Sessions", numeric: true, width: 80 }, { key: "seen", label: "Last seen", width: 110 }, { key: "ws", label: "Workspaces", numeric: true, width: 100 }, { key: "created", label: "Created", width: 110 }, { key: "act", label: "", width: 340 }]}
           rows={list.map((u) => ({
             id: u.id,
             who: <span className="adm-who"><strong>{u.name ?? u.email}</strong>{u.name && <span className="adm-meta">{u.email}</span>}{u.no_password && u.status !== "unconfirmed" && <Badge>No password</Badge>}</span>,
             status: STATUS[u.status],
+            factors: (u.status === "active" || u.status === "blocked") && <span className="adm-factors"><Factors has={u.second_factor} mail={mail} />{resets(u.second_factor, mail) && <Button size="sm" variant="quiet" icon="undo" aria-label={`Reset the second factor of ${u.email}`} onClick={() => setResetting(u)}>Reset</Button>}</span>,
             features: u.features.length ? u.features.map((f) => <Badge key={f} icon="extension">{FEATURES[f as Feature] ?? f}</Badge>) : <span className="adm-meta">None</span>,
             sessions: u.sessions, seen: day(u.last_seen), ws: u.workspaces, created: day(u.created_at),
             act: (
@@ -85,6 +88,7 @@ export function Users({ users, act }: { users: AdminUser[]; act: Act }) {
           }))} />
       </div>
       {approving && <Approve user={approving} act={act} onClose={() => setApproving(null)} />}
+      {resetting && <Reset user={resetting} mail={mail} act={act} onClose={() => setResetting(null)} />}
       {editing && <EditUser user={editing} onSaved={(email) => { setEditing(null); void act(async () => {}, `Saved ${email}`); }} onClose={() => setEditing(null)} />}
     </Section>
   );

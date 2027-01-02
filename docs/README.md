@@ -21,7 +21,7 @@ Reference documentation for the whole app. Start with [architecture](architectur
 
 | Page | What it covers |
 | --- | --- |
-| [features/accounts.md](features/accounts.md) | Sign-in, sessions, workspaces and their members and roles, the Account settings |
+| [features/accounts.md](features/accounts.md) | Sign-in, the second factor and passkeys, sessions, workspaces and their members and roles, the Account settings |
 | [features/admin.md](features/admin.md) | The admin plane: its own Worker and board behind its own Access app, accounts and workspaces across the installation |
 | [features/monitoring.md](features/monitoring.md) | Storage monitoring in the admin plane: the daily snapshot, the operator's marks, the optional Cloudflare overlay |
 | [features/projects.md](features/projects.md) | Projects as a hard scope, the active project on both clients |

@@ -229,3 +229,8 @@ html[data-touch] .oc-swatches>*{width:30px;height:30px}
 .oc-find>.oc-input{flex:0 1 170px;min-width:0}
 .oc-find__n{min-width:9ch;text-align:center;color:var(--text-secondary);font:var(--weight-regular) var(--font-size-2xs)/1 var(--font-sans);font-variant-numeric:tabular-nums;white-space:nowrap}
 .oc-find__steps{display:inline-flex}
+
+/* A code from a mail, an app or a list (CodeInput, #544): wide characters, so that six of them read at a glance. */
+.oc-input.oc-code .oc-input__el{font:var(--weight-medium) var(--font-size-lg)/1.2 var(--font-mono);letter-spacing:.24em;font-variant-numeric:tabular-nums}
+.oc-input.oc-code--words .oc-input__el{letter-spacing:.08em;font-size:var(--font-size-md);text-transform:uppercase}
+.oc-input.oc-code--words .oc-input__el::placeholder{text-transform:none}

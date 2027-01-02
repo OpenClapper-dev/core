@@ -52,6 +52,9 @@ on:
         required: false
       TURNSTILE_SECRET:
         required: false
+      # What the keys of authenticator apps are encrypted with; made by the deploy when the Worker has none (docs/self-hosting.md, "The second factor").
+      SECOND_FACTOR_KEY:
+        required: false
 
 # One deploy at a time per instance; two instances do not wait for each other.
 concurrency:
@@ -88,9 +91,12 @@ jobs:
       MAIL_FROM: ${{ vars.MAIL_FROM }}
       TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
       PRIVACY_URL: ${{ vars.PRIVACY_URL }}
+      ANDROID_PACKAGE: ${{ vars.ANDROID_PACKAGE }}
+      ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
       CF_ANALYTICS_TOKEN: ${{ secrets.CF_ANALYTICS_TOKEN }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
+      SECOND_FACTOR_KEY: ${{ secrets.SECOND_FACTOR_KEY }}
     steps:
       - name: Settings
         working-directory: .
@@ -171,6 +177,11 @@ jobs:
           for app in worker admin; do
             (cd "apps/$app" && printf '%s' "$RESEND_API_KEY" | pnpm exec wrangler secret put RESEND_API_KEY --config wrangler.deploy.jsonc)
           done
+
+      # The deployment's own, or a random one the first time. One that is there is never replaced by another random one:
+      # the authenticator apps set up with it would stop working.
+      - name: Key of the second factor
+        run: node scripts/second-factor-key.mjs
 
       - name: Turnstile secret
         if: env.TURNSTILE_SECRET != ''

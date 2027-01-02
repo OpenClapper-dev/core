@@ -1,14 +1,16 @@
 /** The Audit tab (issue #224): every change an operator made in the admin plane, newest first, read-only. */
 import { useEffect, useState } from "preact/hooks";
 import { Badge, Button, EmptyState, Spinner, Table, type IconName } from "@openclapper/design";
-import { FEATURES, type Feature, type RegistrationSettings } from "@openclapper/model";
+import { FEATURES, type Feature, type RegistrationSettings, type SignInSettings } from "@openclapper/model";
 import { fetchAudit, type AuditEntry } from "./api";
-import { bytes, Section } from "./shared";
+import { removes, REQUIRE } from "./SignIn";
+import { bytes, plural, Section } from "./shared";
 
 const ACTION: Record<string, { label: string; icon: IconName }> = {
   "user.create": { label: "Account created", icon: "plus" },
   "user.update": { label: "Account changed", icon: "edit" },
   "user.password": { label: "Password reset", icon: "lock" },
+  "user.second-factor": { label: "Second factor reset", icon: "undo" },
   "user.delete": { label: "Account deleted", icon: "trash" },
   "registration.approve": { label: "Registration approved", icon: "check" },
   "registration.reject": { label: "Registration rejected", icon: "ban" },
@@ -26,6 +28,11 @@ function detail(e: AuditEntry): string {
   }
   const parts: string[] = [];
   if (e.action === "registration.approve" || e.action === "registration.reject") return [d.after === "rejected" ? "after a rejection" : "", d.mail === "sent" ? "mail sent" : d.mail === "failed" ? "the mail was not sent" : "no mail"].filter(Boolean).join(" · ");
+  if (e.action === "user.second-factor") {
+    const has = { app: d.app === true, passkeys: Number(d.passkeys), recovery: Number(d.recovery) };
+    return [removes(has), `${plural(Number(d.sessions), "session")} ended`, d.mail === "sent" ? "mail sent" : d.mail === "failed" ? "the mail was not sent" : "no mail"].filter(Boolean).join(" · ");
+  }
+  if (e.action === "settings.update" && d.sign_in) return `Require a second factor: ${REQUIRE[(d.sign_in as SignInSettings).require]}${Number(d.signed_out) ? ` · ${plural(Number(d.signed_out), "account")} signed out` : ""}`;
   if (e.action === "settings.update" && d.registration) {
     const r = d.registration as Partial<RegistrationSettings>;
     if (r.mode) parts.push(`Registration: ${r.mode === "off" ? "Off" : "With approval"}`);

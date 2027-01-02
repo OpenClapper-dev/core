@@ -16,7 +16,7 @@
   "scripts": {
     "tokens": "node tokens/build-tokens.mjs",
     "typecheck": "tsc -p .",
-    "test": "node --test tokens/*.test.mjs src/core/*.test.ts src/os/*.test.ts src/drag/*.test.ts src/overlays/*.test.ts src/forms/*.test.ts src/layout/*.test.ts src/layouts/*.test.ts"
+    "test": "node --test tokens/*.test.mjs src/core/*.test.ts src/os/*.test.ts src/drag/*.test.ts src/overlays/*.test.ts src/forms/*.test.ts src/data/*.test.ts src/layout/*.test.ts src/layouts/*.test.ts"
   },
   "dependencies": {
     "@openclapper/model": "workspace:*"

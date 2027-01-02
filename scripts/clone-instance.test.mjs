@@ -99,7 +99,9 @@ INSERT INTO "folders" ("id","parent_id","name") VALUES('parent',NULL,'top');
 test("a clone takes over no session, no link of a mail and no registration; an older source has no links", () => {
   assert.match(afterClone("CREATE TABLE auth_tokens (\n  id TEXT"), /DELETE FROM sessions; DELETE FROM auth_tokens; DELETE FROM admin_settings WHERE key IN \('registration'/);
   assert.match(afterClone('CREATE TABLE IF NOT EXISTS "auth_tokens" ('), /auth_tokens/);
-  assert.doesNotMatch(afterClone("CREATE TABLE sessions ("), /auth_tokens/);
+  assert.doesNotMatch(afterClone("CREATE TABLE sessions ("), /auth_tokens|signin_steps/);
+  assert.match(afterClone("CREATE TABLE signin_steps ("), /DELETE FROM signin_steps; DELETE FROM passkey_challenges; DELETE FROM admin_settings/);
+  assert.doesNotMatch(afterClone("CREATE TABLE signin_steps ("), /authenticators|recovery_codes|DELETE FROM passkeys/);
 });
 
 test("required references in a cycle cannot be imported", () => {

@@ -10,8 +10,8 @@ Every JSON answer carries `cache-control: no-store`, `x-content-type-options: no
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/api/auth/login` | Public. `{ email, password, client?: "studio" \| "mobile" }` (anything but `mobile` is stored as `sessions.client = dashboard`) → `{ user: { id, email, name }, expires_at }`. The Studio gets the session as an HttpOnly cookie `openclapper_session`; `client: "mobile"` gets `token` in the body, to send as `Authorization: Bearer <token>`. One `401` for an unknown email and a wrong password , also for an address that is registered but unconfirmed. `429` after fifty tries of a network in a quarter of an hour that did not sign in (no limit per account: #224, [accounts](features/accounts.md)). An account that is not active answers `403 { error, status }`, only after the right password: `status` is `pending`, `rejected` or `blocked` |
-| GET | `/api/auth/options` | Public. What the pages before one is signed in show: `{ registration, reset, turnstile, privacy }`: whether anybody can register, whether a new password comes by mail, Turnstile's site key and the privacy address (both or null) |
+| POST | `/api/auth/login` | Public. `{ email, password, client?: "studio" \| "mobile" }` (anything but `mobile` is stored as `sessions.client = dashboard`) → `{ user: { id, email, name }, expires_at }`. The Studio gets the session as an HttpOnly cookie `openclapper_session`; `client: "mobile"` gets `token` in the body, to send as `Authorization: Bearer <token>`. An account with a second factor gets `{ step }` instead ([below](#the-second-factor-544)) and nothing else. One `401` for an unknown email and a wrong password , also for an address that is registered but unconfirmed. `429` after fifty tries of a network in a quarter of an hour that did not sign in (no limit per account: #224, [accounts](features/accounts.md)). An account that is not active answers `403 { error, status }`, only after the right password: `status` is `pending`, `rejected` or `blocked` |
+| GET | `/api/auth/options` | Public. What the pages before one is signed in show: `{ registration, reset, turnstile, privacy, passkeys, phone_passkeys }`: whether anybody can register, whether a new password comes by mail, Turnstile's site key and the privacy address (both or null), the origin passkeys work at (null: none here) and whether the phone app has them |
 | POST | `/api/auth/register` | Public (#749). `{ email, name, turnstile? }` → `{ sent: true, wait, again }`, the same for every address: `wait` seconds until a mail can be sent again, `again` the token for that. What happens to the address happens after the answer ([accounts](features/accounts.md#registering)) |
 | POST | `/api/auth/again` | Public. `{ again }` → `{ sent: true, wait }`: the same mail once more. `again` is what a form answered (for a day), or the token of a confirmation link, also an old one, while the address is unconfirmed. `410` when it is over |
 | POST | `/api/auth/confirm/check` | Public. `{ token }` (from the link `#/confirm/<token>`) → `{ state }`: `open` or `expired` (both with `email`), `used`, `unknown`. Writes nothing |
@@ -19,7 +19,7 @@ Every JSON answer carries `cache-control: no-store`, `x-content-type-options: no
 | POST | `/api/auth/forgot` | Public. `{ email, turnstile? }` → as `register`; a mail goes only to an active or waiting account |
 | POST | `/api/auth/reset/check`, `/api/auth/reset` | Public. `{ token }` → `{ email }`; `{ token, password }` → `204`: sets the password, ends every session of the account, signs nobody in. `410` when the link is old or used |
 | POST | `/api/auth/logout` | Public. Deletes the request's session if any and clears the cookie; always `204` |
-| POST | `/api/auth/password` | Session required (cookie or bearer; under `/api/auth/` because only the first-party provider has passwords). `{ current, password }` → `204`. The new password follows `passwordProblem` (400), must differ from the current one (400). A wrong current password is `403` (not 401, which the clients read as signed out). Every other session of the account ends (#148), and a link that would set a new password |
+| POST | `/api/auth/password` | Session required (cookie or bearer; under `/api/auth/` because only the first-party provider has passwords). `{ current, password }` → `204`. The new password follows `passwordProblem` (400), must differ from the current one (400). With a second factor: `403 again` unless it was proved within ten minutes. A wrong current password is `403` (not 401, which the clients read as signed out) and counts as a wrong code. Every other session of the account ends (#148), and a link that would set a new password |
 | GET | `/api/me` | `{ user: { id, email, name }, features: [id], workspaces: [{ id, name, role, personal }] }`; the clients' signed-in probe |
 | GET | `/api/ping` | Public. `{ ok: true, version, commit, instance }`: the product version (the phone app works only with exactly its own, [offline](features/offline.md)), the deployed commit (`dev` locally, [releasing](releasing.md)) and the installation (`INSTANCE_LABEL`, `""` for production; the Studio shows it as a badge, even on sign-in); touches nothing |
 | GET | `/api/workspaces` | The caller's: `[{ id, name, role, personal, member_count, project_count, new_members_all, all_projects, created_at }]`, personal first. `project_count`: the projects the caller reaches. `all_projects`: whether their role reaches every project |
@@ -27,6 +27,34 @@ Every JSON answer carries `cache-control: no-store`, `x-content-type-options: no
 | GET | `/api/workspaces/:id/members` | `{ members: [{ user_id, email, name, role, created_at, all_projects }] }`, any member. For an admin each member also has `projects: [{ project_id, role }]`, where a project says otherwise, and the answer has `outside: [{ user_id, email, name, projects }]`, the accounts that are in single projects only |
 | POST | `/api/workspaces/:id/members` | `{ email, role, all_projects? }` (admin, editor, viewer): adds an existing account of this installation (`404` for an unknown email) or changes its role. Admins manage editors and viewers, the owner also admins; the owner's role never changes. `all_projects` absent: a new member gets the workspace's `new_members_all`, another keeps theirs |
 | DELETE | `/api/workspaces/:id/members/:user` | Remove (same rule), or leave (your own id). The owner cannot leave (`400`). What projects of the workspace said about them goes too |
+
+### The second factor (#544)
+
+`factors.ts`, `second-factor.ts`, `passkeys.ts`; what it means is in [accounts](features/accounts.md#the-second-factor). All under `/api/auth/`.
+
+**The step.** `{ step: { ask, to, token?, wait?, spent?, unsent? } }` is what `login` answers instead of a session: `ask` is `mail`, `app`, `passkey` or `setup`, `to` the masked address; with `mail`, `wait` seconds until another code can be sent, or `spent` (the mails are used up, for so long) or `unsent`. The Studio's step is in an HttpOnly cookie `openclapper_signin` (Path `/api/auth`, SameSite Strict); the phone gets `token` and sends it as `step` in the body of each request below. Neither works as the other. `410 gone` when the step is over.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `step` | `{ code }` or `{ recovery }` → a session as `login` gives it (with `recovery_left` after a recovery code), or the step with `ask: setup` |
+| POST | `step/send` | `{}` → `{ wait }`: another code by e-mail |
+| POST | `step/app`, `step/app/confirm` | With `ask: setup`: `{}` → `{ key, uri }` (Base32, and `otpauth://` for the QR code); `{ code }` → a session with `recovery`, the ten codes |
+| POST | `step/passkey/options`, `step/passkey` | The same with a passkey: `{}` → `{ options }`; `{ credential, name? }` → a session |
+| POST | `passkey/options`, `passkey` | `{ client? }` → `{ options }`; `{ credential, client? }` → a session. Options and credentials are WebAuthn's JSON forms. `403 passkey-gone`: it is not known here; `403 passkey`: refused, why is in the log |
+| GET | `security` | Session. `SecurityState` (`packages/model`): what is asked, `can`, `requires`, `may`, the passkeys, recovery codes left, the ways to prove it again and for how long it is proved |
+| POST | `prove` | Session. `{ code }`, `{ recovery }`, `{ credential }`, or `{ password }` for an account without a second factor → `{ proved }` seconds. `prove/send`, `prove/passkey`: the code by e-mail, the options |
+| PUT | `security/mail` | Session. `{ on }` → `204` |
+| POST, DELETE | `security/app`, `security/app/confirm` | Session. As in the step; the second → `{ recovery }`. DELETE removes it |
+| POST | `security/recovery` | Session. `{}` → `{ recovery }`: ten new ones |
+| POST | `passkeys/options`, `passkeys` | Session. → `{ options }`; `{ credential, name? }` → `{ passkey: { id, name } }` (201) |
+| PATCH, DELETE | `passkeys/:id` | Session. `{ name }`; removes it and ends the other sessions that go with it |
+| POST | `open` | The phone's session. → `{ token }` for `#/open/<token>`, once, for a minute. Public: `open/check` `{ token }` → `{ email }`, `open/use` → a session of the browser |
+
+Everything that weakens the account or lets somebody else in (all of `security` and `passkeys` but reading and renaming) is `403 again` unless it was proved within ten minutes. Further reasons: `code` (403, with `left` tries for a mail's), `tries` and `expired` (403: send a new one; 410 for a setup that took too long), `limit` (after ten wrong codes, `retry_after` up to a day) and `spent` (429, `retry_after`), `unsent` (502), `key` (503: the installation cannot read the app's key), `required` (409), `full` (409), `off` (403, 409: not here).
+
+A `401` of any route carries `reason` `reset` or `factor` where the session was ended by the administrator's reset, or by a factor turned on elsewhere or required by the installation.
+
+`GET /.well-known/assetlinks.json`: public, for Google: the phone app's packages and certificates, from `ANDROID_PACKAGE` and `ANDROID_CERT_SHA256`; `404` without them.
 
 **What the public routes refuse** is `{ error, reason, … }`, for the page to say in its own words: `field` (400, with `field`), `off` and `person` (403: no sign-up or no mail here; Turnstile did not pass), `closed` (409: too many wait), `gone` (410), and with `retry_after` in seconds `limit`, `wait` and `spent` (429: too many tries; a minute between two mails; the day's mails to this address). A body over 16 KB is `413`. The limits are constants in `packages/model` (`registration.ts`).
 

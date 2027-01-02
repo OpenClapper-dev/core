@@ -41,10 +41,12 @@ pnpm -C "$root/apps/worker" migrate:local
 
 # The phone always signs in (epic #107); locally a user of its own gets a
 # known login. Local database only.
-echo "Local sign-in: dev@localhost / openclapper-local-dev (and lena@localhost, without Flows and hardware)"
-OPENCLAPPER_PASSWORD="openclapper-local-dev" node "$root/scripts/user.mjs" --email dev@localhost --name Dev --features flows-hardware --iterations 10000 >/dev/null
+echo "Local sign-in: dev@localhost / openclapper-local-dev, without a second factor (and lena@localhost, without Flows and hardware, with a code: the Worker's log shows it)"
+OPENCLAPPER_PASSWORD="openclapper-local-dev" node "$root/scripts/user.mjs" --email dev@localhost --name Dev --features flows-hardware --second-factor off --iterations 10000 >/dev/null
+# Its second factor is off, so that curl and every fresh browser sign in with the password alone: the switch every account
+# has (#544), no rule of its own in the code. Lena below keeps the code by e-mail, so the step can be tried.
 # Somebody else, as most people are (#748): no feature, and nothing but the project the seed lets them into.
-OPENCLAPPER_PASSWORD="openclapper-local-dev" node "$root/scripts/user.mjs" --email lena@localhost --name Lena --features "" --iterations 10000 >/dev/null
+OPENCLAPPER_PASSWORD="openclapper-local-dev" node "$root/scripts/user.mjs" --email lena@localhost --name Lena --features "" --second-factor on --iterations 10000 >/dev/null
 # Registration (#749): on, as no installation is by itself, with somebody who waits for the approval and somebody who has
 # not confirmed the address (and so has no password). Mail is not sent here: the Worker's log shows it with its link.
 echo "Registration is on here: mira@example.com waits for approval (make admin), jonas@example.net is unconfirmed (register him again for a link)"

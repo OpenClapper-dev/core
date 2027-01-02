@@ -21,7 +21,7 @@
   "assets": {
     "directory": "../studio/dist",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/health"]
+    "run_worker_first": ["/api/*", "/health", "/.well-known/assetlinks.json"]
   },
   "r2_buckets": [
     { "binding": "SHOTS_BUCKET", "bucket_name": "openclapper-media" }

@@ -4,10 +4,40 @@ Epic [#107](https://github.com/OpenClapper-dev/core/issues/107). OpenClapper has
 
 ## Accounts
 
-- **Sign-in** is email + password (`apps/worker/src/authn/`). Accounts are made by an administrator: the admin board (#116), or `node scripts/user.mjs --email … [--remote]` ([development](../development.md)). Where the installation has it switched on, people [register](#registering) and an administrator approves them.
+- **Sign-in** is email + password and, where the account has one, a [second factor](#the-second-factor), or a passkey alone (`apps/worker/src/authn/`). Accounts are made by an administrator: the admin board (#116), or `node scripts/user.mjs --email … [--remote]` ([development](../development.md)). Where the installation has it switched on, people [register](#registering) and an administrator approves them.
 - **Sessions** are opaque tokens, stored hashed. The Studio keeps its session in an HttpOnly cookie for 30 days; the phone keeps a bearer token for 180 days. Both slide while in use. A session that ends (it expires, or the account is blocked or signed out elsewhere) shows the sign-in page at the next request.
-- The message for an unknown email and for a wrong password is the same, and both cost the same time. Signing in is limited per network: fifty tries in a quarter of an hour that do not sign in, then, also for the right password, "Too many tries" with the wait (#749). There is **no limit per account** (#224): the account lockout was dropped (anyone could lock an account out with it, and its 429 told a guesser the email exists). That, and a second factor, belong to the sign-in revamp (#544); `users.failed_logins` and `locked_until` stay in the schema, unused.
-- **Changing one's password** (#148): Settings › Account in the Studio, Settings › Account › Change password on the phone. The current password, then the new one twice (at least 10 characters, the same rule as everywhere). A wrong current password is refused (403). Every other session of the account ends; the one that changed it stays signed in. Only an administrator can change an account's email or name (admin board › Edit).
+- The message for an unknown email and for a wrong password is the same, and both cost the same time. Signing in is limited per network: fifty tries in a quarter of an hour that do not sign in, then, also for the right password, "Too many tries" with the wait (#749). Before the right password there is **no limit per account** (#224): the lockout was dropped (anyone could lock an account out with it, and its 429 told a guesser the email exists). After it there is one, on codes ([below](#the-second-factor)). `users.failed_logins` and `locked_until` stay in the schema, unused.
+- **Changing one's password** (#148): Settings › Security in the Studio, Settings › Account › Change password on the phone. With a second factor that is asked for first. The current password, then the new one twice (at least 10 characters, the same rule as everywhere). A wrong current password is refused (403) and counts as a wrong code does. Every other session of the account ends; the one that changed it stays signed in. Only an administrator can change an account's email or name (admin board › Edit).
+
+## The second factor
+
+Issue [#544](https://github.com/OpenClapper-dev/core/issues/544). The constants and the one rule for what is asked (`askAfterPassword`) are in `packages/model/src/secondFactor.ts`; the Worker's part in `apps/worker/src/authn/`: `factors.ts` (the step, the codes, proving it again), `second-factor.ts` and `passkeys.ts` (the routes), `webauthn.ts` and `totp.ts` (the checks, on Web Crypto, without a library), `secrets.ts`, `place.ts`.
+
+| An account has | |
+| --- | --- |
+| A code by e-mail | Every account starts with it where the installation sends [mail](../self-hosting.md#mail), also those from before; each can turn it off |
+| or an authenticator app | In its place, once set up in the Studio: a QR code (or the key to type), proved with a first code |
+| Passkeys | Beside either, at most 20. A passkey is unlocked by its person (screen lock, fingerprint, PIN), so it signs in alone. Password and code stay a way in for a device without one |
+| Recovery codes | Ten, each once, in place of a code. Made with the authenticator app or any time, shown once; new ones end the old |
+
+**Signing in.** After the right password comes the factor, never before, so the page tells a guesser nothing. Between the two is a step that grants nothing: 30 minutes, bound to the browser (an HttpOnly cookie for `/api/auth`) or the phone that started it, ended by a change of the password, a factor or the account's state. Then, in a browser or on a phone that can keep passkeys and has none of the account: "Is this device yours?", the offer of a passkey; "Don't ask" is kept there. Nobody who was signed in when this came was signed out.
+
+- **The code by e-mail**: six digits for ten minutes, for the sign-in that asked for it, once. Five wrong tries end it. Another after a minute; five mails an hour and twenty a day per account; proving it again in a session has as many of its own.
+- **The authenticator app**: the current code or the one before, each once.
+- **Ten wrong codes** of any kind within a day, then a wait: 15 minutes, and in a row an hour, four hours, a day. Each wait mails the person once, since whoever typed them has the password or a session. Signing in with the factor starts all of it anew (a wait that is on goes on); a new password or the administrator's reset ends the wait at once and gives the mails back. Only who has the right password gets there, so nobody locks an account out by knowing its address. A passkey still signs in.
+- **Nothing to get a code with**: an administrator [resets](admin.md#sign-in) the second factor. Nothing else lets one in.
+
+**Passkeys** are made for the hostname of the installation's `APP_URL`, and work at no other. After a move they are listed as "Made for …" and do nothing; everybody signs in with password and code and gets new ones. The same holds for a copy of an installation. The browser lists them by itself under the email field; the button stands first in a browser that made one. A passkey is listed by the name the person gave it, the browser and system that made it (as the request said), the password manager it names, and "Synced" or "On one device", which it says of itself: never as a claimed device. Removing one ends the sessions it signed in or was made in, so a lost phone is signed out by it, and tells the password manager where the browser can.
+
+**Asked again** ("Confirm it is you"): before the password changes, the factor is turned off or on, an app is set up or removed, a passkey is created or removed, or recovery codes are made. With the passkey this session has, else the code; an account without a second factor gives its password. It holds for ten minutes in that session; signing in counts.
+
+**Every change mails the person**: a passkey added or removed, an app set up or removed, the code turned on or off, new recovery codes, a recovery code used, too many wrong codes, the administrator's reset. None of these can be switched off. Turning a factor on signs out every other browser and phone; the phone says why.
+
+**Required** (`sign_in`, [admin](admin.md#sign-in)): a stricter setting signs out at once who has nothing that counts, and the phone says why. With "Any second factor" nobody turns theirs off. With "Authenticator app or passkey" a code by e-mail does not count: who has only that sets up one of the two after it, before getting in. An account that has a passkey and no app is then asked for the passkey, or a recovery code: password and mailbox alone never bring in another factor. Without mail, an account that has nothing sets one up after its password.
+
+**From the phone into the browser**: Settings › Account › Security on the phone opens the Studio's page with a link that works once, for a minute; the browser asks before it signs in as that account.
+
+Another auth provider ([seam](../self-hosting.md#your-own-sign-in)) brings its own factor; all of this belongs to the first-party one.
 
 ## Registering
 
@@ -90,11 +120,10 @@ Some of the app is for accounts that were given it (#748). Today that is one fea
 
 ## Studio
 
-- **Sign-in page** (the design system's `SignIn`): shown by the shell (`wm/Shell.tsx`) while `user.ts` knows no user, with the links "Create an account" and "Forgot password?" where the installation has them. The pages behind them and behind the links of the mails are in `apps/studio/src/signin/` (`#/register`, `#/confirm/<token>`, `#/forgot`, `#/reset/<token>`), on the design system's `BootPanel`. The last two of a mail open also for somebody who is signed in. On the sign-in page an eye button in the password field shows what was typed. Signing in as another account starts from fresh data. Window layouts are per browser, account and place, so they come back and nobody else sees them; preferences are the account's ([desktop](desktop.md#preferences-prefsts-themets)).
+- **Sign-in page** (the design system's `SignIn`): shown by the shell (`wm/Shell.tsx`) while `user.ts` knows no user, with the links "Create an account" and "Forgot password?" where the installation has them. What follows the password, and the passkey's part (`passkey.ts`), is in `signin/SignIn.tsx`. The pages behind the links and behind those of the mails are in `apps/studio/src/signin/` (`#/register`, `#/confirm/<token>`, `#/forgot`, `#/reset/<token>`), on the design system's `BootPanel`. The last two of a mail open also for somebody who is signed in. On the sign-in page an eye button in the password field shows what was typed. Signing in as another account starts from fresh data. Window layouts are per browser, account and place, so they come back and nobody else sees them; preferences are the account's ([desktop](desktop.md#preferences-prefsts-themets)).
 - **Taskbar**: the account button (last before the clock) shows who is signed in, and opens Account or signs out. Signing out empties the address, so whoever signs in next starts on their own desktop. The palette (Ctrl + K) can sign out too.
-- **Settings › Account** (`apps/AccountPage.tsx`, `#/settings/account`):
-  - Who is signed in, and Sign out.
-  - Change password: a dialog with the current password and the new one twice. A wrong current password is said inside the dialog.
+- **Settings › Account** (`apps/AccountPage.tsx`, `#/settings/account`): who is signed in, and Sign out.
+- **Settings › Security** (`apps/SecurityPage.tsx`, `#/settings/security`): the password (a dialog with the current one and the new one twice; a wrong current one is said inside it), the second factor in use, the passkeys, the recovery codes ([above](#the-second-factor)).
 - **Settings › Workspaces**, at home or in a project's "Your settings" ([home](home.md#settings-by-scope)): new workspace, and every workspace on a page of its own with your role and its members.
   - Admins get a role picker per member and a form to add one (email + role), and can rename a shared workspace; editors can make a project in it. Remove or Leave asks first.
   - Admins also see where a project gives somebody another role, who is in single projects only, and the switch "New members reach every project".

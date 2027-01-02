@@ -5,7 +5,7 @@
  */
 import { assertNumber, assertUuid, HttpError } from "@openclapper/service-kit";
 
-export type AuditAction = "user.create" | "user.update" | "user.password" | "user.delete" | "registration.approve" | "registration.reject" | "settings.update";
+export type AuditAction = "user.create" | "user.update" | "user.password" | "user.second-factor" | "user.delete" | "registration.approve" | "registration.reject" | "settings.update";
 
 export interface AuditEntry {
   id: string;

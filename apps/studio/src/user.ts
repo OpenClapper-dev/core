@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { fetchMe, setUnauthorizedHandler, signIn as apiSignIn, signOut as apiSignOut, type Me } from "./api";
+import { fetchMe, setUnauthorizedHandler, signOut as apiSignOut, type Me } from "./api";
 import { main } from "./pages";
 
 /**
@@ -31,11 +31,6 @@ export async function boot(): Promise<void> {
   } catch (e) {
     put({ status: "error", message: (e as Error).message });
   }
-}
-
-export async function signIn(email: string, password: string): Promise<void> {
-  await apiSignIn(email, password);
-  await boot();
 }
 
 export async function signOut(): Promise<void> {

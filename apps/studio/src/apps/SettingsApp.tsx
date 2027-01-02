@@ -12,20 +12,21 @@ import { featuresOf, useUser } from "../user";
 import { AccountPage, useWorkspaceList, WorkspacePage, WorkspacesPage } from "./AccountPage";
 import { PROJECT_TABS, ProjectPage, type ProjectTab } from "./ProjectApp";
 import { usePropertiesView } from "./project/graph/view";
+import { SecurityPage } from "./SecurityPage";
 import { TaskbarPage } from "./TaskbarPage";
 import { appSlate, launch, YOUR_PAGES, type AppProps } from "./registry";
 import type { ResourceRef } from "../wm/wm";
 import { placeRoot } from "../place";
 
-const TABS = ["appearance", "files", "taskbar", "account", "shortcuts", "about", "workspaces", ...PROJECT_TABS] as const;
+const TABS = ["appearance", "files", "taskbar", "account", "security", "shortcuts", "about", "workspaces", ...PROJECT_TABS] as const;
 /** A fixed page, or one workspace's page (`ws:<id>`). */
 type Tab = (typeof TABS)[number] | `ws:${string}`;
 const isTab = (v: unknown): v is Tab => typeof v === "string" && (TABS.includes(v as (typeof TABS)[number]) || v.startsWith("ws:"));
-const TITLE: Record<(typeof TABS)[number], string> = { workspaces: "Workspaces", appearance: "Appearance", files: "Files", taskbar: "Taskbar", account: "Account", shortcuts: "Keyboard shortcuts", about: "About", general: "General", members: "Members", customizations: "Customizations", properties: "Properties", naming: "Naming patterns", extensions: "Extensions", projects: "All projects" };
+const TITLE: Record<(typeof TABS)[number], string> = { workspaces: "Workspaces", appearance: "Appearance", files: "Files", taskbar: "Taskbar", account: "Account", security: "Security", shortcuts: "Keyboard shortcuts", about: "About", general: "General", members: "Members", customizations: "Customizations", properties: "Properties", naming: "Naming patterns", extensions: "Extensions", projects: "All projects" };
 /** The entry of a project's Settings that opens one's own. */
 const YOURS = "yours";
 /** A settings page file's page, as a tab (#426: one file per page; "project" is the General page). */
-const PAGE_TAB: Record<string, Tab> = { general: "general", properties: "properties", naming: "naming", customizations: "customizations", extensions: "extensions", appearance: "appearance", files: "files", taskbar: "taskbar", account: "account", shortcuts: "shortcuts" };
+const PAGE_TAB: Record<string, Tab> = { general: "general", properties: "properties", naming: "naming", customizations: "customizations", extensions: "extensions", appearance: "appearance", files: "files", taskbar: "taskbar", account: "account", security: "security", shortcuts: "shortcuts" };
 
 /** Every shortcut of the registry, scope by scope: the same list as the `?` sheet and docs/shortcuts.md. */
 export function ShortcutList() {
@@ -43,7 +44,7 @@ export function ShortcutList() {
 /**
  * Settings (docs/rewrite/09-shells.md, #426), by scope (#748): in a project the project's pages (General, properties, naming
  * patterns, extensions with the feature) and the way to one's own; at home one's own (appearance, files, taskbar, account,
- * shortcuts), the workspaces and all projects, which a project shows in a window of its own ("Your settings", the app
+ * security, shortcuts), the workspaces and all projects, which a project shows in a window of its own ("Your settings", the app
  * `yours`). Each page is a file in its root's Settings folder; opening one (or a property, a naming pattern, the
  * preferences) shows its page.
  */
@@ -78,7 +79,7 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
   const saved = usePrefsState();
   const instance = useInstance();
   const sections: { label: string; items: { id: string; label: string; icon: IconName }[] }[] = own ? [
-        { label: "You", items: [{ id: "appearance", label: "Appearance", icon: "palette" }, { id: "files", label: "Files", icon: "folder" }, { id: "taskbar", label: "Taskbar", icon: "taskbar" }, { id: "account", label: "Account", icon: "user" }, { id: "shortcuts", label: "Shortcuts", icon: "keyboard" }, { id: "about", label: "About", icon: "info" }] },
+        { label: "You", items: [{ id: "appearance", label: "Appearance", icon: "palette" }, { id: "files", label: "Files", icon: "folder" }, { id: "taskbar", label: "Taskbar", icon: "taskbar" }, { id: "account", label: "Account", icon: "user" }, { id: "security", label: "Security", icon: "lock" }, { id: "shortcuts", label: "Shortcuts", icon: "keyboard" }, { id: "about", label: "About", icon: "info" }] },
         { label: "Workspaces", items: [{ id: "workspaces", label: "All workspaces", icon: "users" }, ...(wsList.list ?? []).map((w) => ({ id: `ws:${w.id}`, label: w.name, icon: (w.personal ? "user" : "users") as "user" | "users" }))] },
         { label: "Projects", items: [{ id: "projects", label: "All projects", icon: "files" }] },
       ] : [
@@ -139,6 +140,7 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
       )}
       {tab === "taskbar" && <TaskbarPage note={note} />}
       {tab === "account" && <AccountPage />}
+      {tab === "security" && <SecurityPage />}
       {tab === "workspaces" && <WorkspacesPage list={wsList.list} error={wsList.error} reload={wsList.reload} onOpen={(id) => setTab(`ws:${id}`)} />}
       {wsOpen && <WorkspacePage ws={wsOpen} onChanged={wsList.reload} />}
       {tab === "shortcuts" && <ShortcutList />}

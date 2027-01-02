@@ -286,7 +286,7 @@ The card "Overlays" of the specimen app (`#/card/overlays`) shows one with subme
 
 ## Before one is signed in
 
-Every page one sees without an account stands on `BootPanel` (`SignIn` is one): a line on what it is for, a notice (`Banner`), its parts (`BootTitle`, `BootText`), and links at the foot. A new password is always typed twice, with `NewPassword`.
+Every page one sees without an account stands on `BootPanel` (`SignIn` is one): a line on what it is for, a notice (`Banner`), its parts (`BootTitle`, `BootText`), and links at the foot. A new password is always typed twice, with `NewPassword`. A code from a mail, an app or a list is typed into `CodeInput` (the phone: `CodeField` in `shell/Factor.tsx`), one field. Two ways to do the same stand apart with `BootOr`; `SignIn` has a place for a passkey, first in a browser that made one. What the browser or Android draws itself (choosing a passkey, the screen lock) is theirs: we only say that it is open. A QR code is `QrCode` (`src/data/qr.ts`, by hand): dark on light in both themes.
 
 ## Dates and times
 

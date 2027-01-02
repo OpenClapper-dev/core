@@ -1,6 +1,6 @@
 /** Base pieces every other component uses: layout measuring, the glyphs, the mark, labels and hints. */
 import { useEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
-import { Image, Keyboard, Text, type LayoutChangeEvent, type TextStyle, type View } from "react-native";
+import { Image, Keyboard, Text, type LayoutChangeEvent, type TextStyle, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { FOLDER_SHAPE, contentFolderLook, folderLook, GLYPHS, type IconName } from "@openclapper/design/glyphs";
 import { TOKENS } from "@openclapper/design/tokens";
@@ -105,6 +105,13 @@ export function SectionLabel({ children, color }: { children: ReactNode; color?:
 export function Hint({ children }: { children: ReactNode }) {
   const s = useStyles();
   return <Text style={s.hint}>{children}</Text>;
+}
+
+/** A word on a file or a row: what state it is in, always with an icon. */
+export function Tag({ icon, label, tone = "neutral" }: { icon: IconName; label: string; tone?: "neutral" | "accent" | "ok" | "warn" }) {
+  const s = useStyles(), { c } = useTheme();
+  const look = { neutral: [c.surface, c.border, c.text], accent: [c.accentTint, c.accent, c.text], ok: [c.okTint, c.ok, c.text], warn: [c.warnTint, c.warn, c.text] }[tone];
+  return <View style={[s.tag, { backgroundColor: look[0], borderColor: look[1] }]}><Icon name={icon} size={14} color={look[2]} /><Text style={[s.tagText, { color: look[2] }]}>{label}</Text></View>;
 }
 
 /** Overline heading above a group of rows, padded to sit between full-width rows (16 / 20 / 8). */

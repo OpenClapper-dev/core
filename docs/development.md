@@ -81,6 +81,8 @@ T=$(curl -s localhost:8787/api/auth/login -H 'content-type: application/json' -d
 curl -H "Authorization: Bearer $T" localhost:8787/api/projects
 ```
 
+**The second factor** (#544) is off for `dev@localhost` (`--second-factor off` of `scripts/user.mjs`, the switch every account has), so curl and a fresh browser sign in with the password alone. `lena@localhost` has the code by e-mail: the Worker's log shows it, its first line. An answer with `step` instead of `token` is that step (`POST /api/auth/step { step, code }`, [api](api.md#the-second-factor-544)). Passkeys work in the local Studio, made for `localhost` and its one port; in headless Chrome through the DevTools protocol (`WebAuthn.addVirtualAuthenticator`, Playwright's `newCDPSession`). Through the tunnel of `make mobile` there is no mail, no passkey and no key for authenticator apps, so the phone signs in to an account without an app with the password alone; to try the app's code there, put a `SECOND_FACTOR_KEY` of 32 characters into `apps/worker/.dev.vars` before setting the app up.
+
 **Registration** (#749) is on locally after `make init`: `mira@example.com` waits for approval (admin board) and `jonas@example.net` has not confirmed the address; Mira has the password above, Jonas none yet: register his address again and set one behind the link. No mail is sent: the Worker's log shows each one with its link (`mail (local, not sent)`). That, and registration with it, is there only for requests to `localhost`: through the tunnel of `make mobile` the phone sees an installation without mail. Turnstile shows with Cloudflare's [testing keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) in `apps/worker/.dev.vars`: `TURNSTILE_SITE_KEY="1x00000000000000000000AA"`, `TURNSTILE_SECRET="1x0000000000000000000000000000000AA"`.
 
 More accounts: `node scripts/user.mjs --email you@example.com` (password from `OPENCLAPPER_PASSWORD` or asked). `--features flows-hardware` gives the account Flows and hardware ([accounts](features/accounts.md#features)); `make init` gives it to `dev@localhost`. A database from before has accounts without: run `make init` again, or use the local admin plane.
@@ -147,7 +149,7 @@ and an entry `photo:wall-corner` in `photos.json`. No real position, name or dev
 
 ## Export of a project
 
-`scripts/export-project.mjs` reads one project of an installation into a local folder: the source the maintained seed (#709) is made from. It only reads: apart from the sign-in it sends GET requests, and refuses anything else before it leaves (tested, `export-project.test.mjs`).
+`scripts/export-project.mjs` reads one project of an installation into a local folder: the source the maintained seed (#709) is made from. It only reads: apart from the sign-in (it asks for the code of a second factor) it sends GET requests, and refuses anything else before it leaves (tested, `export-project.test.mjs`).
 
 ```sh
 read -rs EXPORT_PASSWORD && export EXPORT_PASSWORD      # typed, not shown, not in the shell's history
@@ -207,7 +209,7 @@ export default defineBoard({
 - **Real code**: frames import `@openclapper/design`, and Studio parts through the alias `@studio/…` (`apps/studio/src`). Only parts that need neither the Studio's store nor a server run there: most Studio parts reach the store, the API client or `instance.ts` (which asks the server for its build on import) through `fileKinds.ts` or `shots/picture.ts`; what cannot run without them is rebuilt in the prototype. Check with a build (`pnpm -C apps/specimen build`) that `/api/` calls did not come along.
 - **When it is decided**, the board is removed, or what it settled becomes a design-system component with its card.
 
-One board at the moment: `second-factor` (#544). `menus` and `icons` (#709), `property-graph` (#731), `taskbar-overflow` (#735), `folders-tasks` (#742, #746), `home` (#748), `team` (#743), `content-folders` (#774) and `registration` (#749) are built and gone; what they settled is in [design](design.md), [properties](features/properties.md#the-graph), [desktop](features/desktop.md#taskbar-launcher-palette), [files](features/files.md#default-folders), [home](features/home.md), [accounts](features/accounts.md), [team](features/team.md), [contents](features/files.md#content) and [board](features/board.md#areas). To add one, create `apps/specimen/src/boards/<id>.tsx` as above; it appears in the navigation by itself.
+No board at the moment. `menus` and `icons` (#709), `property-graph` (#731), `taskbar-overflow` (#735), `folders-tasks` (#742, #746), `home` (#748), `team` (#743), `content-folders` (#774) `registration` (#749) and `second-factor` (#544) are built and gone; what they settled is in [design](design.md), [properties](features/properties.md#the-graph), [desktop](features/desktop.md#taskbar-launcher-palette), [files](features/files.md#default-folders), [home](features/home.md), [accounts](features/accounts.md), [team](features/team.md), [contents](features/files.md#content) and [board](features/board.md#areas). To add one, create `apps/specimen/src/boards/<id>.tsx` as above; it appears in the navigation by itself.
 
 ### Links
 

@@ -20,8 +20,9 @@ import { forgetPrefs, loadPrefs, taskbarOf, usePrefs, usePrefsState } from "../p
 import { HOME, isHome } from "../place";
 import { lastPlace, setProjectId, switchProject, useProjectId } from "../project";
 import { clearProjects, loadProjects, refreshProjects, useProjects } from "../projects";
-import { EntryPage, SignInPage } from "../signin/Pages";
+import { EntryPage } from "../signin/Pages";
 import { entryOf } from "../signin/route";
+import { SignInPage } from "../signin/SignIn";
 import { THEMES, setTheme, useTheme } from "../theme";
 import { boot, featuresOf, signOut, useUser } from "../user";
 import { requestClose, setCloser } from "./closeGuards";
@@ -116,7 +117,7 @@ export function Shell() {
 function useEntry(signedOut: boolean) {
   const [entry, setEntry] = useState(() => entryOf(main.location.hash));
   useEffect(() => { const cb = () => setEntry(entryOf(main.location.hash)); main.addEventListener("hashchange", cb); return () => main.removeEventListener("hashchange", cb); }, []);
-  return entry && (signedOut || entry.page === "confirm" || entry.page === "reset") ? entry : null;
+  return entry && (signedOut || entry.page === "confirm" || entry.page === "reset" || entry.page === "open") ? entry : null;
 }
 
 function ShellBody() {
