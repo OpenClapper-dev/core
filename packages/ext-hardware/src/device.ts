@@ -4,9 +4,13 @@
  * its owner. The body names the catalogue model and how the phone reaches it; the mesh address and the battery
  * that powers a light are set only by the extension's routes (they keep cross-device rules).
  */
-import { registerDeviceKind } from "@openclapper/model";
+import { registerDeviceKind, registersHere, type RunModule } from "@openclapper/model";
 import { HARDWARE_TYPES, TYPE_LABELS, modelOf, type HardwareType } from "./catalogue.ts";
 import { isBleAddress, MESH_UNICAST_MAX } from "./lighting.ts";
+
+/** The module itself, where Metro runs it (registry.ts of the model). */
+declare const module: RunModule | undefined;
+registersHere(typeof module === "undefined" ? undefined : module);
 
 export interface HardwareBody {
   kind: HardwareType;

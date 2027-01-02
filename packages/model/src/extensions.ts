@@ -5,6 +5,8 @@
  * Switched off, an extension's files stay where they are and show as needing it.
  */
 
+import { addOnce } from "./registry.ts";
+
 export interface ExtensionDef {
   /** Lower-case id, stored in a project's list of enabled extensions. */
   id: string;
@@ -25,10 +27,8 @@ const registry = new Map<string, ExtensionDef>();
 
 /** Adds an extension; the same id twice is a programming error, except with the very same object. */
 export function registerExtension(e: ExtensionDef): void {
-  const have = registry.get(e.id);
-  if (have && have !== e) throw new Error(`extension "${e.id}" is registered twice`);
   if (!/^[a-z][a-z0-9-]{1,30}$/.test(e.id)) throw new Error(`extension "${e.id}": lower-case letters, digits and hyphens`);
-  registry.set(e.id, e);
+  addOnce(registry, e.id, e, "extension");
 }
 export const extensionDef = (id: string): ExtensionDef | undefined => registry.get(id);
 export const extensionDefs = (): ExtensionDef[] => [...registry.values()];
@@ -82,10 +82,8 @@ export interface DeviceKind {
 
 const kinds = new Map<string, DeviceKind>();
 export function registerDeviceKind(k: DeviceKind): void {
-  const have = kinds.get(k.kind);
-  if (have && have !== k) throw new Error(`device kind "${k.kind}" is registered twice`);
   if (k.kind === "phone" || k.kind === "tablet") throw new Error("phone and tablet are the core's");
-  kinds.set(k.kind, k);
+  addOnce(kinds, k.kind, k, "device kind");
 }
 export const deviceKind = (kind: unknown): DeviceKind | undefined => (typeof kind === "string" ? kinds.get(kind) : undefined);
 export const deviceKinds = (): DeviceKind[] => [...kinds.values()];

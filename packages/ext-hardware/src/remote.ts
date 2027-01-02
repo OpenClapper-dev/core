@@ -4,10 +4,14 @@
  * file of the account home, like the devices it controls and a camera layout. It has panes; a pane is one device
  * with the controls picked from its catalogue model, in the owner's order. Made and edited in the Studio.
  */
-import { registerDefaultFolder, registerFileType, type FileType } from "@openclapper/model";
+import { registerDefaultFolder, registerFileType, registersHere, type FileType, type RunModule } from "@openclapper/model";
 import { CCU_TYPE, type CameraTelemetry } from "./cameraControl.ts";
 import { OUTPUT_ROWS, OUTPUTS, controlCommand, controlValue, outputBits, type Control, type Model } from "./catalogue.ts";
 import type { FixtureLive, LightCommand } from "./lightProxy.ts";
+
+/** The module itself, where Metro runs it (registry.ts of the model). */
+declare const module: RunModule | undefined;
+registersHere(typeof module === "undefined" ? undefined : module);
 
 /** A camera's monitoring tools and overlays a remote can switch (the rows of the outputs table), by a stable id. */
 export const REMOTE_TOOLS = [

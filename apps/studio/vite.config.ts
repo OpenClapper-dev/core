@@ -23,7 +23,9 @@ export default defineConfig(({ command }) => {
   const ownSet = /^[a-z0-9-]+$/.test(instance) && existsSync(fileURLToPath(new URL(`./public/icons/${instance}`, import.meta.url)));
   process.env.VITE_ICON_SET = command !== "build" ? "dev" : ownSet ? instance : "prod";
   return {
-    plugins: [preact(), watchShared],
+    // Not the model's and the extensions' code: it has no components, and a file type in capitals (`FOLDER`) is taken for one, so
+    // the module would be swapped on its own, its types registered twice (#802). Without that the page reloads.
+    plugins: [preact({ exclude: [/node_modules/, /\/packages\/(model|ext-[^/]+)\/src\//] }), watchShared],
     define: build,
     // surface.html: the page of an extra OS window (src/surface.ts).
     build: { outDir: "dist", emptyOutDir: true, sourcemap: false, rollupOptions: { input: ["index.html", "surface.html"].map((f) => fileURLToPath(new URL(f, import.meta.url))) } },

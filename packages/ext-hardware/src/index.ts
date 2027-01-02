@@ -3,7 +3,11 @@
  * in the account's device registry, a catalogue of the supported models, pairing, and the phone as proxy.
  * What the Worker, the Studio and the phone share lives here; each registers it from its own `extensions.ts`.
  */
-import { registerCameraControl, registerExtension, type ExtensionDef } from "@openclapper/model";
+import { registerCameraControl, registerExtension, registersHere, type ExtensionDef, type RunModule } from "@openclapper/model";
+
+/** The module itself, where Metro runs it (registry.ts of the model). */
+declare const module: RunModule | undefined;
+registersHere(typeof module === "undefined" ? undefined : module);
 
 export const HARDWARE: ExtensionDef = {
   id: "hardware",
