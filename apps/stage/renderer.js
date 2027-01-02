@@ -210,7 +210,7 @@ export function viewport(host, preview, select, commit, addWall) {
   const tint = new T.Color();
   // Keep the object's transform and picking identity on its parent. Batch by
   // primitive within each editable object, with per-instance material color.
-  function batch(g, parts, level, o) {
+  function batch(g, parts, level, o, placed = false) {
     for (const [shape, list] of Object.entries(
       Object.groupBy(parts, (p) => p.shape),
     )) {
@@ -222,6 +222,11 @@ export function viewport(host, preview, select, commit, addWall) {
       m.castShadow = m.receiveShadow = true;
       m.userData.shape = shape;
       m.userData.level = level;
+      if (placed) {
+        m.position.fromArray(o.position);
+        m.rotation.set(...o.rotation.map((a) => a * rad), "YXZ");
+        m.scale.fromArray(o.scale);
+      }
       list.forEach((p, i) => {
         transform.position.fromArray(p.position);
         transform.scale.fromArray(p.size);
@@ -241,17 +246,19 @@ export function viewport(host, preview, select, commit, addWall) {
     groups.forEach((g, i) => {
       if (!g.userData.asset) return;
       if (!g.userData[level]) {
-        const o = items[i];
-        batch(
-          g,
-          level !== "Blockout"
-            ? detailedParts(o)
-            : o.kind === "wall"
-              ? wallParts(o)
-              : o.parts,
-          level,
-          o,
-        );
+        const instance = items[i].kind === "instance";
+        for (const o of instance ? items[i].source : [items[i]])
+          batch(
+            g,
+            level !== "Blockout"
+              ? detailedParts(o)
+              : o.kind === "wall"
+                ? wallParts(o)
+                : o.parts,
+            level,
+            o,
+            instance,
+          );
         g.userData[level] = true;
       }
       if (level === "Textured" && items[i].decal && !g.userData.photo) {
@@ -286,7 +293,7 @@ export function viewport(host, preview, select, commit, addWall) {
       g.position.fromArray(o.position);
       g.rotation.set(...o.rotation.map((v) => v * rad), "YXZ");
       g.scale.fromArray(o.scale);
-      if (o.kind === "prop" || o.kind === "wall") {
+      if (o.kind === "prop" || o.kind === "wall" || o.kind === "instance") {
         g.userData.asset = true;
       } else if (o.kind === "haze") {
         g.userData.haze = { density: o.density, edge: o.edge };

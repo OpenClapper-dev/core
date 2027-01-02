@@ -1,3 +1,4 @@
+import { placement, refresh, packScene } from "./placements.js";
 import { aimAt } from "./practical.js";
 import { poses, eyeDistance, eyesOf } from "./blocking.js";
 import { formats, applyPreset, focusModel, framing } from "./optics.js";
@@ -27,7 +28,8 @@ const view = viewport(
   (patch) => edit((o) => Object.assign(o, patch)),
   append,
 );
-const scalable = (o) => o.kind === "haze" || (o.kind === "prop" && !o.actor);
+const scalable = (o) =>
+  o.kind === "instance" || o.kind === "haze" || (o.kind === "prop" && !o.actor);
 function select(index) {
   selected = index;
   if (items[index].kind === "camera") active = index;
@@ -417,6 +419,20 @@ function inspector(o) {
         o.daylight ?? 1,
         (obj, v) => (obj.daylight = v),
       ).step = 0.05;
+  } else if (o.kind === "instance") {
+    const note = document.createElement("p");
+    note.textContent =
+      o.source.length +
+      " scenery items · " +
+      items.filter((m) => m.sourceId === o.sourceId).length +
+      " linked placements";
+    panel.append(
+      note,
+      button("Refresh all placements…", () => pickSource(o.sourceId)),
+      button("Make independent", () =>
+        edit((obj) => (obj.sourceId = crypto.randomUUID())),
+      ),
+    );
   } else if (o.kind === "haze") {
     field("Density · 0–1", "number", o.density, (obj, v) => (obj.density = v));
     field(
@@ -579,6 +595,7 @@ function render() {
       wall: "▰",
       light: "☼",
       haze: "▧",
+      instance: "◈",
     }[o.kind];
     b.prepend(icon);
     $("list").append(b);
@@ -698,10 +715,16 @@ for (const name of [
   "Light",
   "Spotlight",
   "Haze volume",
+  "Place Stage…",
 ])
   $("add").add(new Option(name, name));
 $("add").onchange = () => {
   const key = $("add").value;
+  if (key === "Place Stage…") {
+    $("add").value = "";
+    pickSource();
+    return;
+  }
   const kit = {
     "Steel door": [steelDoor, ["Width", "Height"], [1.12, 2.08]],
     Vault: [vault, ["Width", "Depth", "Rise"], [3, 5.5, 0.48]],
@@ -758,7 +781,28 @@ function save(doc) {
   download(url, "stage-" + doc.type + ".json");
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
-$("save").onclick = () => save({ version: 1, type: "scene", items, lighting });
+$("save").onclick = () => save(packScene(items, lighting));
+function pickSource(id) {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".json";
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    const before = items;
+    try {
+      if (file.size > 5000000) throw Error("Maximum file size is 5 MB.");
+      const doc = JSON.parse(await file.text());
+      if (before !== items)
+        throw Error("Scene changed during import. Please try again.");
+      if (id) change(refresh(items, id, doc), selected);
+      else append(placement(doc, file.name.replace(/\.json$/i, "")));
+    } catch (e) {
+      alert(e.message);
+    }
+  };
+  input.click();
+}
 $("still").onclick = () => {
   const frame = view.frame();
   if (!frame) return download(view.still(), "frame.png");

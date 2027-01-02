@@ -13,7 +13,9 @@ const color = (value) =>
 const range = (n, min, max) => Number.isFinite(n) && n >= min && n <= max;
 
 // Only copy known data into the editor. Each part uses full dimensions in metres.
-export function readDocument(doc) {
+export function readDocument(doc, embedded = false) {
+  const cache = new Map();
+  let count = 0;
   function check(condition) {
     if (!condition)
       throw Error(
@@ -36,6 +38,32 @@ export function readDocument(doc) {
       scale: o.scale,
       kind: o.kind,
     };
+    check(++count <= 300);
+    if (o.kind === "instance") {
+      if (embedded)
+        throw Error("Nested Stage placements are not supported yet.");
+      const id = o.sourceId;
+      check(typeof id === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(id));
+      if (!cache.has(id)) {
+        const raw =
+          doc.sources && Object.hasOwn(doc.sources, id)
+            ? doc.sources[id]
+            : o.source;
+        check(Array.isArray(raw) && raw.length > 0 && raw.length <= 300);
+        const source = raw.map(
+          (item) => readDocument({ version: 1, type: "object", item }, true)[0],
+        );
+        check(source.every((m) => m.kind === "prop" || m.kind === "wall"));
+        cache.set(id, source);
+      }
+      const source = cache.get(id);
+      count += source.length;
+      for (const m of source)
+        budget -=
+          m.kind === "wall" ? 1 + 4 * m.openings.length : m.parts.length;
+      check(count <= 300 && budget >= 0);
+      return { ...item, sourceId: id, source };
+    }
     if (o.finish !== undefined) {
       check(finishes.includes(o.finish));
       item.finish = o.finish;

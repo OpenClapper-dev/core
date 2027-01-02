@@ -106,3 +106,17 @@ Bunkerschanze uses **Interior haze**. Select it from the list to see and place t
 ## Spotlight
 
 Choose **Spotlight** from Add object or change an existing light's Fixture. In Cinematic the light falls off within a 9 m reach and respects the same wall and door shadows as practicals. Set the full beam angle and edge softness. In Plan or Orbit the selected light shows a guide cone. Aim at object turns the light towards an object's pivot or an actor's eyes once. Aiming does not create a tracking constraint. The beam models illumination on surfaces. Haze shafts currently use sunlight only.
+
+## Place another Stage
+
+Use **Add object → Place Stage…** to bring a Stage scene or object JSON into this scene as one movable placement. Duplicate it for linked copies. **Refresh all placements…** reads a revised file and updates that group of copies together. Undo reverses the update. **Make independent** splits one copy from its group. Each import creates a new group. The saved host embeds one copy of each group's scenery, so no external path or file permission is needed to reopen it. The standalone editor does not watch the filesystem.
+
+Stage placements use the source's origin, walls and props. Cameras, lights and haze stay with their own scene. Nested links are rejected. Linked walls are rendered as geometry and do not participate in the host's automatic cutaways or point-light wall atlas. The host's item and part budgets include every placement.
+
+### Requesting an object from an agent
+
+Provide reference photos and at least one measured dimension. A suggested request follows.
+
+> Read apps/stage/README.md and examples/lamp.json. Return one version 1 object JSON file. Fit the silhouette to the supplied dimensions in metres. Use a floor-centred pivot, Y up, front toward +Z and local YXZ rotations in degrees. Use simple coloured primitives without images or external links. Keep the main material colours distinct so I can edit them. Explain uncertain dimensions separately. Validate the file with node apps/stage/validate.mjs followed by the filename.
+
+Use **Import JSON** for direct material edits or **Place Stage…** for linked copies. The validator uses the editor's parsing and resource checks. It cannot verify likeness or physical accuracy.
