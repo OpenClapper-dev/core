@@ -64,7 +64,7 @@ export function Registration({ settings: { registration: reg, mail, turnstile },
   return (
     <Section icon="user" title="Registration">
       <div className="adm-settings">
-        {!can && <Banner tone="warning" title="Registration needs outgoing mail">This installation sends no mail: {mail.missing.join(" and ")} {mail.missing.length === 1 ? "is" : "are"} not set. How: docs/self-hosting.md, “Mail”.</Banner>}
+        {!can && <Banner tone="warning" title="Registration needs outgoing mail">This installation sends no mail: {mail.missing.join(", ").replace(/, ([^,]+)$/, " and $1")} {mail.missing.length === 1 ? "is" : "are"} not set. How: docs/self-hosting.md, “Mail”.</Banner>}
         <FormField label="Registration" hint={open ? "Anyone who reaches this installation can register. Nobody signs in before you approve them." : "Only you make accounts. The sign-in page has no link to register."}>
           <div className="adm-line"><Segmented label="Registration" value={open ? "approval" : "off"} onChange={(v) => void save({ mode: v as RegistrationSettings["mode"] })} disabled={!can} options={[{ value: "off", label: "Off" }, { value: "approval", label: "With approval" }]} /></div>
         </FormField>
