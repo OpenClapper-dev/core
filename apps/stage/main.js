@@ -1,4 +1,4 @@
-import { formats, applyPreset, focusModel } from "./optics.js";
+import { formats, applyPreset, focusModel, framing } from "./optics.js";
 import { focalsOf } from "@openclapper/model";
 import { looks, controls, readLook } from "./cinema.js";
 import { finishes, finishFor } from "./surfaces.js";
@@ -202,6 +202,15 @@ function cameraInspector(o) {
   field("Focus · m", "number", defaults.focus, set("focus"));
   field("Aperture · f/", "number", defaults.aperture, set("aperture")).step =
     0.1;
+  const toggle = button(
+    "Depth preview",
+    () => edit((obj) => set("dof")(obj, !o.dof)),
+    !!o.dof,
+  );
+  toggle.disabled = ["Progressive", "Compare45"].includes($("fidelity").value);
+  if (toggle.disabled)
+    toggle.title = "Use a real-time fidelity level to preview depth";
+  $("inspector").append(toggle);
   const limits = focusModel(defaults);
   const info = document.createElement("p");
   info.textContent =
@@ -211,6 +220,63 @@ function cameraInspector(o) {
     (Number.isFinite(limits.far) ? limits.far.toFixed(2) : "∞") +
     " m";
   $("inspector").append(info);
+  const lensButton = button("Compare lenses", () => compareLenses(o));
+  lensButton.disabled =
+    $("fidelity").value.startsWith("Compare") ||
+    $("fidelity").value === "Progressive";
+  if (lensButton.disabled)
+    lensButton.title = "Choose a single real-time fidelity level";
+  $("inspector").append(lensButton);
+}
+function compareLenses(cam) {
+  const dialog = $("lensDialog");
+  const grid = $("lensGrid");
+  grid.replaceChildren();
+  const list = cam.preset
+    ? focalsOf(cam.preset.body.lenses)
+    : Array.from(new Set([16, 24, 28, 35, 50, 85, 105, 135, cam.lens])).sort(
+        (a, b) => a - b,
+      );
+  const index = list.indexOf(cam.lens);
+  for (const initial of [
+    cam.lens,
+    list[index + 1] ?? list[index - 1] ?? cam.lens,
+  ]) {
+    const column = document.createElement("div");
+    const lens = document.createElement("select");
+    lens.setAttribute(
+      "aria-label",
+      grid.children.length ? "Right lens" : "Left lens",
+    );
+    for (const n of list) lens.add(new Option(n + " mm", n));
+    lens.value = initial;
+    const image = document.createElement("img");
+    const caption = document.createElement("p");
+    const use = button("Use lens", () => {
+      dialog.close();
+      edit((obj) => (obj.lens = +lens.value));
+    });
+    lens.onchange = () => {
+      const n = +lens.value;
+      const other = {
+        ...cam,
+        ...(cam.preset ? framing(cam.preset, n) : { lens: n }),
+      };
+      const valid =
+        !other.focus ||
+        other.focus * 1000 > n * (other.preset?.body.multiplier ?? 1);
+      use.disabled = !valid;
+      image.hidden = !valid;
+      caption.textContent = valid
+        ? angleOfViewDeg(other.width, n).toFixed(1) + "° horizontal"
+        : "Increase focus distance for this lens";
+      if (valid) image.src = view.still(other);
+    };
+    column.append(lens, image, caption, use);
+    grid.append(column);
+    lens.onchange();
+  }
+  dialog.showModal();
 }
 function inspector(o) {
   const panel = $("inspector");

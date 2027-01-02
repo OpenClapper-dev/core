@@ -1,3 +1,4 @@
+import { depthPreview } from "./depth.js";
 import { buildPanel, bulbLevel } from "./practical.js";
 import { snapshot } from "./trace/snapshot.js";
 import { progressive } from "./trace/progressive.js";
@@ -350,11 +351,12 @@ export function viewport(host, preview, select, commit, addWall) {
     });
     invalidate();
   }
-  function draw() {
+  let blurPass;
+  function draw(override) {
     renderer.info.reset();
     const w = host.clientWidth,
       h = host.clientHeight;
-    const cam = items[active],
+    const cam = override ?? items[active],
       group = groups[active];
     const main = mode === "Plan" ? plan : orbit;
     shot.position.copy(group.position);
@@ -442,7 +444,10 @@ export function viewport(host, preview, select, commit, addWall) {
         items,
         groups,
       );
-      renderer.render(scene, shot);
+      if (cam.dof && !trace.active) {
+        blurPass ??= depthPreview(renderer);
+        blurPass(scene, shot, cam, width, height);
+      } else renderer.render(scene, shot);
     };
     if (compare) {
       const [x, y] = rect;
@@ -651,10 +656,10 @@ export function viewport(host, preview, select, commit, addWall) {
       invalidate();
       return hidePreview;
     },
-    still() {
+    still(override) {
       const old = mode;
       mode = "Camera";
-      draw();
+      draw(override);
       const out = document.createElement("canvas");
       out.width = Math.min(canvas.width, canvas.height * shot.aspect);
       out.height = out.width / shot.aspect;

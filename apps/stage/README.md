@@ -92,3 +92,5 @@ Double-click a visible surface in Camera to focus. The distance is measured perp
 ### Resume notes for #799
 
 Keep the prototype isolated through blocking. Use Graphite AppFrame, panels and controls when moving into Studio. Reusable objects can be referenced Stage files. A shot should keep its own framing snapshot with a live environment reference. Progressions own changes over time. Existing Sketch, Board and Composition stay independent. Keep fixture profiles optional, prefer Cinematic thumbnails, and defer scanning and cross-project libraries.
+
+**Depth preview** adds a real-time screen-space approximation to the shot and PNG export. Choose a close subject, a longer lens and a wider aperture to see it clearly. The blur radius is limited to 18 render pixels. Depth discontinuities, transparency, the shape of anamorphic blur and occluded backgrounds are approximate. Progressive remains a pinhole renderer. **Compare lenses** shows two stills from the current position. Use lens applies one focal length as a single undoable edit.

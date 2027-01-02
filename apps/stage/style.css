@@ -441,3 +441,18 @@ nav {
   height: 5px;
   accent-color: #ffc587;
 }
+#lensDialog {
+  width: min(94vw, 1500px);
+}
+#lensGrid {
+  gap: 16px;
+  margin-bottom: 12px;
+}
+#lensGrid img:not([hidden]) {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+  margin-top: 12px;
+  background: black;
+}
