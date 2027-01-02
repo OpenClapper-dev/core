@@ -16,6 +16,8 @@ export const useStyles = makeStyles((c) => ({
   headBtnPressed: { backgroundColor: c.accentTint },
   headBtnText: { ...type("body", "bold"), color: c.accent },
   section: { ...type("overline", "bold"), color: c.textDim },
+  tag: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: RADIUS.sm, borderWidth: BORDER.badge },
+  tagText: { ...type("caption", "semibold") },
   row: { paddingVertical: 14, borderTopWidth: 1, borderTopColor: c.borderSubtle },
   rowLabel: { ...type("overline", "bold"), color: c.text, marginBottom: 10 },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

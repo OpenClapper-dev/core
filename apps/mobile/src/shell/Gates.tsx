@@ -1,23 +1,26 @@
-import { useEffect, useState } from "react";
-import { Linking, ScrollView, Text, View } from "react-native";
-import { inWords } from "@openclapper/model";
-import { ApiError, signIn, signInOptions } from "../api";
-import { API_URL } from "../config";
+import { useEffect, useRef, useState } from "react";
+import { ScrollView, Text, View } from "react-native";
+import { ApiError, signIn, signInOptions, type SignInAnswer, type SignInOptions, type SignInStep } from "../api";
+import { endedWhy, type Ended } from "../auth";
+import { hasPasskeys } from "../../modules/passkeys";
 import { log } from "../log";
+import { passkeyHere, signInByPasskey } from "../passkeys";
 import { isHome } from "../place";
 import { activePlace, createProject, HOME_ENTRY, projects as projectStore, type ProjectEntry } from "../projects";
-import { ActionBar, Banner, Button, Header, Hint, Icon, Input, ListRow, makeStyles, Mark, PasswordInput, SectionLabel, Sheet, toast, type, type IconName } from "../ui";
+import { ActionBar, Banner, Button, Header, Hint, Icon, Input, ListRow, makeStyles, Mark, PasswordInput, SectionLabel, Sheet, type, type IconName } from "../ui";
 import { useBack } from "./back";
+import { finish, openStudio, Or, problem, SignInStepPage } from "./Factor";
 
 /** On launch without a session, and whenever a request finds it gone. Buttons at the thumb. */
 export function SignInGate({ onSignIn, onSkip }: { onSignIn: () => void; onSkip: () => void }) {
-  const s = useStyles();
+  const s = useStyles(), ended = endedWhy.use();
   return (
     <View style={s.root}>
       <ScrollView contentContainerStyle={s.body}>
         <View style={s.brandRow}><Mark size={32} /><Text style={s.brand}>OpenClapper</Text></View>
         <Text style={s.title}>Sign in</Text>
         <Text style={s.text}>Sign in with your Studio account to send photos to your projects.</Text>
+        {ended && <Notice of={ended} />}
       </ScrollView>
       <ActionBar style={{ flexDirection: "column" }}>
         <Button icon="login" label="Sign in" onPress={onSignIn} />
@@ -26,19 +29,6 @@ export function SignInGate({ onSignIn, onSkip }: { onSignIn: () => void; onSkip:
       </ActionBar>
     </View>
   );
-}
-
-/** What a failed sign-in tells the person: ours for a wrong password or no network, the server's for the rest. */
-function problem(e: unknown): string {
-  const wait = e instanceof ApiError && e.status === 429 ? (e.body as { retry_after?: number } | null)?.retry_after : undefined;
-  if (wait) return `Too many tries. Try again ${inWords(wait)}.`;
-  if (e instanceof ApiError) return e.status === 401 ? "Wrong email or password." : e.message;
-  return "Couldn't reach the server. Check the connection; photos you take meanwhile stay on this device.";
-}
-
-/** A page of the Studio in this device's browser: registering and a new password have their forms there alone (#749). */
-async function openStudio(page: "register" | "forgot") {
-  try { await Linking.openURL(`${API_URL}/#/${page}`); } catch (e) { log("info", "the browser did not open", e); toast("No browser opened on this device", "neutral"); }
 }
 
 /** Why the right password does not sign in (#749). */
@@ -67,42 +57,80 @@ function NotActive({ refused, busy, error, onRetry, onBack, onSkip }: { refused:
   );
 }
 
-/** Email and password, the same account as the Studio. The button sits under the fields, so the keyboard never covers it. */
-export function LoginForm({ onDone, onCancel, onSkip }: { onDone: () => void; onCancel: () => void; onSkip: () => void }) {
-  const s = useStyles();
+/** What the sign-in says first, after the server ended the session or a passkey did not sign in (#544). */
+type Said = Ended | "gone" | "none" | "refused" | "long";
+const NOTICE: Record<Said, { kind: "info" | "warn"; icon: IconName; title: string; meta: string }> = {
+  reset: { kind: "warn", icon: "lock", title: "You were signed out", meta: "An administrator reset the second factor of your account. Sign in with your password again. Photos you took stay on this device until then." },
+  factor: { kind: "info", icon: "lock", title: "You were signed out", meta: "A second factor was turned on for your account in another place. Sign in again." },
+  gone: { kind: "warn", icon: "key", title: "This passkey no longer works here", meta: "It was removed from your account. Sign in with your password; you can create a new one afterwards." },
+  none: { kind: "info", icon: "key", title: "No passkey was used", meta: "Sign in with your password, or try the passkey again." },
+  refused: { kind: "warn", icon: "key", title: "This passkey was not accepted", meta: "Sign in with your password, or try the passkey again." },
+  long: { kind: "warn", icon: "clock", title: "This sign-in took too long", meta: "Start again with your password." },
+};
+const Notice = ({ of }: { of: Said }) => <Banner {...NOTICE[of]} />;
+
+/**
+ * Email and password, the same account as the Studio, or a passkey where this build, this phone and the installation have
+ * them (#544). The button sits under the fields, so the keyboard never covers it. What follows the right password is in Factor.tsx.
+ */
+export function LoginForm({ onCancel, onSkip }: { onCancel: () => void; onSkip: () => void }) {
+  const s = useStyles(), ended = endedWhy.use();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"password" | "passkey" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [refused, setRefused] = useState<Refused | null>(null);
+  const [refused, setRefused] = useState<Refused | null>(null), [said, setSaid] = useState<Said | null>(ended), [step, setStep] = useState<SignInStep | null>(null);
   // Unreachable: neither is offered, and nothing is said about it.
-  const [offers, setOffers] = useState<{ registration: boolean; reset: boolean } | null>(null);
-  useEffect(() => { signInOptions().then(setOffers, (e) => log("debug", "sign-in options not read", e)); }, []);
+  const [offers, setOffers] = useState<SignInOptions | null>(null);
+  const keys = !!offers?.phone_passkeys && hasPasskeys(), first = passkeyHere(), asked = useRef(false);
+  /** `quiet`: asked by the form itself, so nothing is said where there is none. */
+  const passkey = async (quiet: boolean) => {
+    if (busy) return;
+    // Asked by itself it holds nobody up: the form stays open to type in.
+    if (!quiet) { setBusy("passkey"); setError(null); setRefused(null); setSaid(null); }
+    const r = await signInByPasskey(quiet);
+    if (r === "in") return;
+    if (!quiet) setBusy(null);
+    if (r === "none") { if (!quiet) setSaid("none"); } else if (r === "gone" || r === "refused") setSaid(r);
+    else { const why = refusedBy(r); setRefused(why); if (!why) setError(problem(r)); }
+  };
+  useEffect(() => {
+    signInOptions().then((o) => {
+      setOffers(o);
+      // Android asks by itself when this phone has one at hand; after something that has to be read first, it waits for the button.
+      if (o.phone_passkeys && hasPasskeys() && !ended && !asked.current) { asked.current = true; void passkey(true); }
+    }, (e) => log("debug", "sign-in options not read", e));
+  }, []);
   useBack(onCancel);
   const ready = !!email.trim() && !!password && !busy;
+  const answered = (a: SignInAnswer) => { if ("step" in a) setStep(a.step); else finish(a, !!offers?.phone_passkeys); };
   const submit = async () => {
     if (!ready) return;
-    setBusy(true);
-    setError(null);
-    try { await signIn(email.trim(), password); onDone(); } catch (e) {
+    setBusy("password"); setError(null); setSaid(null);
+    try { const a = await signIn(email.trim(), password); setRefused(null); setBusy(null); answered(a); } catch (e) {
       const why = refusedBy(e);
       // Nothing heard: what was known of the account stays on screen.
       if (why || (e instanceof ApiError && e.status > 0)) setRefused(why);
       if (!why) setError(problem(e));
-      setBusy(false);
+      setBusy(null);
     }
   };
-  if (refused) return <NotActive refused={refused} busy={busy} error={error} onRetry={() => void submit()} onBack={() => { setRefused(null); setError(null); }} onSkip={onSkip} />;
+  if (step) return <SignInStepPage key={step.ask} step={step} offers={offers} onAnswer={answered} onBack={(long) => { setStep(null); setSaid(long ? "long" : null); }} />;
+  if (refused) return <NotActive refused={refused} busy={!!busy} error={error} onRetry={() => void submit()} onBack={() => { setRefused(null); setError(null); }} onSkip={onSkip} />;
+  const key = <Button kind={first ? "primary" : "secondary"} icon="key" label={busy === "passkey" ? "Waiting for the passkey…" : "Sign in with a passkey"} busy={busy === "passkey"} disabled={!!busy} onPress={() => void passkey(false)} />;
   return (
     <View style={s.root}>
       <Header title="Sign in" onBack={onCancel} offline={false} />
       <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
+        {said && <Notice of={said} />}
+        {keys && first && <>{key}<Or /></>}
         <SectionLabel>Email</SectionLabel>
         <Input value={email} onChangeText={setEmail} editable={!busy} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" textContentType="username" returnKeyType="next" />
         <SectionLabel>Password</SectionLabel>
         <PasswordInput value={password} onChangeText={setPassword} editable={!busy} autoComplete="password" textContentType="password" returnKeyType="go" onSubmitEditing={() => void submit()} />
         {error && <Banner kind="danger" title={error} />}
-        <Button icon="login" label={busy ? "Signing in…" : "Sign in"} busy={busy} disabled={!ready} onPress={() => void submit()} />
+        <Button kind={keys && first ? "secondary" : "primary"} icon="login" label={busy === "password" ? "Signing in…" : "Sign in"} busy={busy === "password"} disabled={!ready} onPress={() => void submit()} />
+        {keys && !first && <><Or />{key}</>}
         {offers?.reset && <Button kind="ghost" label="Forgot password?" onPress={() => void openStudio("forgot")} />}
         {offers?.registration && <View style={s.or}><Hint>No account yet? Registering opens in your browser.</Hint><Button kind="secondary" icon="external" label="Create an account" onPress={() => void openStudio("register")} /></View>}
         {offers && !offers.registration && <Hint>There is no sign-up: an administrator makes accounts.</Hint>}

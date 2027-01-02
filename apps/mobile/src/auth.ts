@@ -1,5 +1,6 @@
 import * as SecureStore from "expo-secure-store";
 import { scopedKey } from "./kv";
+import { persisted } from "./store";
 
 /**
  * The session (epic #107): an opaque token from signing in with email and password
@@ -36,7 +37,13 @@ export function getSession(): Session | null {
   return cached;
 }
 
-export function setSession(s: Session | null) {
+/** Why the session ended, where the server says it (#544): the operator reset the second factor, or one was turned on elsewhere. Kept until somebody signs in. */
+export type Ended = "reset" | "factor";
+export const endedWhy = persisted<Ended | null>("signedOutWhy.v1", null);
+
+export function setSession(s: Session | null, why: unknown = null) {
+  // A second request that finds the session gone does not take back what the first one heard.
+  endedWhy.set(s ? null : why === "reset" || why === "factor" ? why : cached ? null : endedWhy.get());
   cached = s;
   try {
     if (s) SecureStore.setItem(KEY, JSON.stringify(s));

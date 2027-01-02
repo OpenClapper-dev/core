@@ -1,5 +1,5 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
-import { withAndroidManifest, withAppBuildGradle, withGradleProperties, withMainApplication } from "expo/config-plugins";
+import { AndroidConfig, withAndroidManifest, withAppBuildGradle, withGradleProperties, withMainApplication, withStringsXml } from "expo/config-plugins";
 import { version } from "../../package.json";
 
 /**
@@ -151,8 +151,29 @@ const withDevClientInRelease = (config: ExpoConfig): ExpoConfig =>
     },
   ) as ExpoConfig;
 
+/**
+ * Names the server's association file in the manifest, as Android asks of an app that shares credentials with a site (#544;
+ * developer.android.com/identity/credential-manager/prerequisites). Passkeys go by the file on the server itself; only where
+ * the server has an https address, so not in the dev client, which gets its server from Metro.
+ */
+const withAssetStatements = (config: ExpoConfig): ExpoConfig => {
+  const at = (process.env.EXPO_PUBLIC_API_URL ?? "").replace(/\/$/, "");
+  if (!at.startsWith("https://")) return config;
+  const text = JSON.stringify([{ include: `${at}/.well-known/assetlinks.json` }]).replace(/"/g, '\\"');
+  return withAndroidManifest(
+    withStringsXml(config, (c) => {
+      c.modResults = AndroidConfig.Strings.setStringItem([{ $: { name: "asset_statements", translatable: "false" }, _: text }], c.modResults);
+      return c;
+    }) as ExpoConfig,
+    (c) => {
+      AndroidConfig.Manifest.addMetaDataItemToMainApplication(AndroidConfig.Manifest.getMainApplicationOrThrow(c.modResults), "asset_statements", "@string/asset_statements", "resource");
+      return c;
+    },
+  ) as ExpoConfig;
+};
+
 /** Every build's config plugins of our own. */
-const withOwnPlugins = (config: ExpoConfig): ExpoConfig => withUncappedLocation(withReleaseSigning(config));
+const withOwnPlugins = (config: ExpoConfig): ExpoConfig => withAssetStatements(withUncappedLocation(withReleaseSigning(config)));
 
 /**
  * The builds besides production (app.json), by APP_VARIANT. Each has its own package id, so it sits next

@@ -19,6 +19,7 @@ import { showCompositionParts } from "@openclapper/model";
 import { usePlace, useWhere } from "./src/projects";
 import { apply as applySettings, settings } from "./src/settings";
 import { handleBack } from "./src/shell/back";
+import { PasskeyOffer } from "./src/shell/Factor";
 import { LoginForm, PlaceGate, SignInGate } from "./src/shell/Gates";
 import { PlacesHost } from "./src/shell/places";
 import { useHeld } from "./src/shell/hold";
@@ -122,7 +123,7 @@ function App() {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (blocked) return false;
       // The form takes it itself: from why the account does not sign in back to the fields, from there to where it was opened.
-      if (login === "form" || login === "formFromApp") return handleBack();
+      if (login === "form" || login === "formFromApp" || login === "offer") return handleBack();
       if (login) return false;
       if (handleBack()) return true;
       if (current.id !== tabs[0].id) { go(tabs[0].id); return true; }
@@ -132,13 +133,13 @@ function App() {
   }, [blocked, login, current.id, tabs]);
 
   const bg = PALETTES[themeName];
-  if (blocked || login === "gate" || login === "form" || login === "formFromApp") {
+  if (blocked || login !== null) {
     return (
       <View style={{ flex: 1, backgroundColor: bg.bg, paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }}>
         <StatusBar style={themeName === "dark" ? "light" : "dark"} />
-        {blocked ? <VersionGate other={other!} /> : login === "gate"
+        {blocked ? <VersionGate other={other!} /> : login === "offer" ? <PasskeyOffer onDone={() => loginState.set(null)} /> : login === "gate"
           ? <SignInGate onSignIn={() => loginState.set("form")} onSkip={() => { skipped.set(true); loginState.set(null); }} />
-          : <LoginForm onDone={() => loginState.set(null)} onCancel={() => loginState.set(login === "form" ? "gate" : null)} onSkip={() => { skipped.set(true); loginState.set(null); }} />}
+          : <LoginForm onCancel={() => loginState.set(login === "form" ? "gate" : null)} onSkip={() => { skipped.set(true); loginState.set(null); }} />}
         <ToastHost bottom={SIZE.edgePad + 64} />
         <ConfirmHost />
       </View>
